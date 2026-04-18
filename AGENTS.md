@@ -1,6 +1,7 @@
 # AGENTS.md
 
 Android app for browsing, searching, saving, and managing song chords.
+Use `scripts/run-debug.ps1` for local Windows install/run on a connected Android device.
 
 ## Stack
 

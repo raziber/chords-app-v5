@@ -4,6 +4,26 @@ Android app for browsing, searching, saving, and managing song chords.
 
 The long-term goal is a polished consumer app for chords, closer in spirit to a music app than to a utility app: fast to open, easy to search, clean to read, and pleasant to use.
 
+## Run on a physical Android phone
+
+Make sure:
+
+- Developer options are enabled
+- USB debugging or Wireless debugging is enabled
+- the phone is connected through ADB
+
+Verify connection:
+
+```powershell
+adb devices
+```
+
+Install and launch on Windows:
+
+```powershell
+.\scripts\run-debug.ps1
+```
+
 ## Current status
 
 This repository currently contains the **base Android foundation**, not the full product.
