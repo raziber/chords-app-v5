@@ -1,18 +1,70 @@
 # chords-app-v5
 
-Android app for browsing, searching, and managing song chords with a fast, minimal-friction user experience.
+Android app for browsing, searching, saving, and managing song chords.
 
-## Starter foundation
+The long-term goal is a polished consumer app for chords, closer in spirit to a music app than to a utility app: fast to open, easy to search, clean to read, and pleasant to use.
 
-This repository now includes a minimal, production-ready Android foundation with:
+## Current status
+
+This repository currently contains the **base Android foundation**, not the full product.
+
+Included so far:
 
 - Kotlin + Jetpack Compose
 - MVVM with one ViewModel per screen
-- Navigation Compose (`Auth`, `Home`, `Song`, `Library`)
+- Navigation Compose
 - Hilt dependency injection
-- Room local storage for songs
-- DataStore session/preferences support
-- Retrofit network interface placeholder
+- Room local storage foundation
+- DataStore preferences/session foundation
+- Retrofit remote placeholder
 - Coroutines + Flow state handling
+- Basic screen skeletons:
+  - Auth
+  - Home
+  - Song
+  - Library
 
-Architecture is organized by `data/`, `domain/`, and `ui/` layers to keep extension points clear for future feature work.
+Not implemented yet:
+
+- Real authentication
+- Real backend/API integration
+- Full song/chord rendering engine
+- Advanced search/discovery
+- Playlists / sync / premium-level UI polish
+
+---
+
+## Tech stack
+
+- **Language:** Kotlin
+- **UI:** Jetpack Compose
+- **Architecture:** MVVM
+- **Dependency Injection:** Hilt
+- **Local storage:** Room
+- **Preferences/session:** DataStore
+- **Networking:** Retrofit
+- **Async/state:** Coroutines + Flow
+
+---
+
+## Architecture
+
+The project follows a layered structure:
+
+```text
+data/
+  local/
+  remote/
+  repository/
+
+domain/
+  model/
+  repository/
+  usecase/
+
+ui/
+  screen/
+  component/
+  viewmodel/
+  navigation/
+```
