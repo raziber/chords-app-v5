@@ -1,10 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    kotlin("plugin.serialization") version "1.9.24"
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
     kotlin("kapt")
 }
+
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").inputStream().use { input ->
+        load(input)
+    }
+}
+
+fun propertyOrEmpty(name: String): String = localProperties.getProperty(name)?.trim().orEmpty()
 
 android {
     namespace = "com.raziber.chordsapp"
@@ -41,6 +52,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {
@@ -52,10 +64,21 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    defaultConfig {
+        buildConfigField("String", "SUPABASE_URL", "\"${propertyOrEmpty("SUPABASE_URL")}\"")
+        buildConfigField(
+            "String",
+            "SUPABASE_PUBLISHABLE_KEY",
+            "\"${propertyOrEmpty("SUPABASE_PUBLISHABLE_KEY")}\""
+        )
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propertyOrEmpty("GOOGLE_WEB_CLIENT_ID")}\"")
+    }
 }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    val supabaseBom = platform("io.github.jan-tennert.supabase:bom:2.5.3")
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
@@ -86,9 +109,16 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-moshi:2.11.0")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation(supabaseBom)
+    implementation("io.github.jan-tennert.supabase:gotrue-kt")
+    implementation("io.ktor:ktor-client-android:2.3.12")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

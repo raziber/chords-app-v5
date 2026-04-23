@@ -75,7 +75,10 @@ fun ChordsNavGraph() {
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
                 AuthScreen(
                     state = state.value,
-                    onSignInClicked = viewModel::onSignInClicked,
+                    onSignInStarted = viewModel::onSignInStarted,
+                    onGoogleTokenReceived = viewModel::onGoogleTokenReceived,
+                    onSignInCancelled = viewModel::onSignInCancelled,
+                    onSignInFailed = viewModel::onSignInFailed,
                     onSignedIn = {
                         navController.navigate(Routes.HOME) {
                             popUpTo(Routes.AUTH) { inclusive = true }

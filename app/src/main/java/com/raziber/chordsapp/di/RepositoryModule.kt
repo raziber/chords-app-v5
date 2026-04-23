@@ -1,7 +1,7 @@
 package com.raziber.chordsapp.di
 
-import com.raziber.chordsapp.data.repository.FakeAuthRepository
 import com.raziber.chordsapp.data.repository.FakeSongRepository
+import com.raziber.chordsapp.data.repository.SupabaseAuthRepository
 import com.raziber.chordsapp.domain.repository.AuthRepository
 import com.raziber.chordsapp.domain.repository.SongRepository
 import dagger.Binds
@@ -20,5 +20,5 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindAuthRepository(repository: FakeAuthRepository): AuthRepository
+    abstract fun bindAuthRepository(repository: SupabaseAuthRepository): AuthRepository
 }

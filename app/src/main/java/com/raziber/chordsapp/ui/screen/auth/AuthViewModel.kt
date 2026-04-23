@@ -13,7 +13,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class AuthUiState(
-    val isSignedIn: Boolean = false
+    val isSignedIn: Boolean = false,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 )
 
 @HiltViewModel
@@ -22,17 +24,55 @@ class AuthViewModel @Inject constructor(
     private val signInWithGoogleUseCase: SignInWithGoogleUseCase
 ) : ViewModel() {
 
-    val uiState: StateFlow<AuthUiState> = observeCurrentUserUseCase()
-        .map { user -> AuthUiState(isSignedIn = user != null) }
+    private val transientState = kotlinx.coroutines.flow.MutableStateFlow(
+        AuthUiState()
+    )
+
+    val uiState: StateFlow<AuthUiState> = kotlinx.coroutines.flow.combine(
+        observeCurrentUserUseCase(),
+        transientState
+    ) { user, transient ->
+        transient.copy(isSignedIn = user != null)
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = AuthUiState()
         )
 
-    fun onSignInClicked() {
+    fun onSignInStarted() {
+        transientState.value = transientState.value.copy(
+            isLoading = true,
+            errorMessage = null
+        )
+    }
+
+    fun onSignInCancelled() {
+        transientState.value = transientState.value.copy(isLoading = false)
+    }
+
+    fun onSignInFailed(message: String) {
+        transientState.value = transientState.value.copy(
+            isLoading = false,
+            errorMessage = message
+        )
+    }
+
+    fun onGoogleTokenReceived(idToken: String, rawNonce: String?) {
         viewModelScope.launch {
-            signInWithGoogleUseCase()
+            runCatching {
+                signInWithGoogleUseCase(idToken = idToken, rawNonce = rawNonce)
+            }.onSuccess {
+                transientState.value = transientState.value.copy(
+                    isLoading = false,
+                    errorMessage = null
+                )
+            }.onFailure { throwable ->
+                transientState.value = transientState.value.copy(
+                    isLoading = false,
+                    errorMessage = throwable.message ?: "Google sign-in failed."
+                )
+            }
         }
     }
 }
