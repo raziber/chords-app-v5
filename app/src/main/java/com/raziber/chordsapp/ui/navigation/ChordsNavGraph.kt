@@ -3,11 +3,19 @@ package com.raziber.chordsapp.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
@@ -16,6 +24,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import coil.compose.AsyncImage
+import com.raziber.chordsapp.ui.AppViewModel
 import com.raziber.chordsapp.ui.screen.auth.AuthScreen
 import com.raziber.chordsapp.ui.screen.auth.AuthViewModel
 import com.raziber.chordsapp.ui.screen.home.HomeScreen
@@ -25,6 +35,7 @@ import com.raziber.chordsapp.ui.screen.library.LibraryViewModel
 import com.raziber.chordsapp.ui.screen.song.SongScreen
 import com.raziber.chordsapp.ui.screen.song.SongViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChordsNavGraph() {
     val navController = rememberNavController()
@@ -32,8 +43,43 @@ fun ChordsNavGraph() {
     val currentRoute = backStackEntry?.destination?.route
     val topLevelRoutes = setOf(Routes.HOME, Routes.LIBRARY)
     val showBottomBar = currentRoute in topLevelRoutes
+    val showTopBar = currentRoute != Routes.AUTH
+
+    val appViewModel: AppViewModel = hiltViewModel()
+    val currentUser by appViewModel.currentUser.collectAsStateWithLifecycle()
 
     Scaffold(
+        topBar = {
+            if (showTopBar) {
+                TopAppBar(
+                    title = {
+                        TextButton(onClick = {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }) {
+                            Text("Chords")
+                        }
+                    },
+                    actions = {
+                        val avatarUrl = currentUser?.avatarUrl.orEmpty()
+                        if (avatarUrl.isNotBlank()) {
+                            IconButton(onClick = {}) {
+                                AsyncImage(
+                                    model = avatarUrl,
+                                    contentDescription = "User avatar",
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {

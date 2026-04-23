@@ -45,9 +45,11 @@ class SupabaseAuthRepository @Inject constructor(
 private fun io.github.jan.supabase.gotrue.user.UserInfo.toDomainUser(): User {
     val metadataName = userMetadata?.get("name")?.toString()?.trim('"')
     val fullName = metadataName?.takeIf { it.isNotBlank() } ?: email.orEmpty()
+    val avatarUrl = userMetadata?.get("avatar_url")?.toString()?.trim('"').orEmpty()
     return User(
         id = id,
         name = fullName,
-        email = email.orEmpty()
+        email = email.orEmpty(),
+        avatarUrl = avatarUrl
     )
 }

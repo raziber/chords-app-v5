@@ -11,6 +11,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.raziber.chordsapp.BuildConfig
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 sealed interface GoogleSignInResult {
@@ -34,10 +35,11 @@ object GoogleCredentialSignIn {
         }
 
         val nonce = generateNonce()
+        val hashedNonce = sha256(nonce)
         val credentialManager = CredentialManager.create(activity)
         val googleOption = GetSignInWithGoogleOption.Builder(
             serverClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
-        ).setNonce(nonce).build()
+        ).setNonce(hashedNonce).build()
 
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleOption)
@@ -84,5 +86,10 @@ object GoogleCredentialSignIn {
             randomBytes,
             Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING
         )
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 }
