@@ -73,31 +73,38 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const { data: cached, error } = await supabase
-      .from("songs")
-      .select("id, title, artist, source_url, content_version")
-      .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
-      .order("title")
-      .limit(20);
+    // Run DB lookup and UG search in parallel.
+    const [{ data: cached, error }, ugResults] = await Promise.all([
+      supabase
+        .from("songs")
+        .select("id, title, artist, source_url, content_version")
+        .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
+        .order("title")
+        .limit(20),
+      searchUG(query),
+    ]);
 
     if (error) throw error;
 
-    if (cached && cached.length > 0) {
-      const results: SearchResult[] = cached.map((row) => ({
-        id: row.id,
-        title: row.title,
-        artist: row.artist,
-        type: "Chords",
-        rating: 0,
-        votes: 0,
-        tab_url: row.source_url ?? "",
-        content_version: row.content_version ?? null,
-      }));
-      return json({ results, source: "cache" });
-    }
+    // DB results come first (already fetched, show instantly).
+    const dbResults: SearchResult[] = (cached ?? []).map((row) => ({
+      id: row.id,
+      title: row.title,
+      artist: row.artist,
+      type: "Chords",
+      rating: 0,
+      votes: 0,
+      tab_url: row.source_url ?? "",
+      content_version: row.content_version ?? null,
+    }));
 
-    const results = await searchUG(query);
-    return json({ results, source: "ug" });
+    // Append UG results that aren't already represented in the DB results.
+    const savedUrls = new Set(
+      (cached ?? []).map((r) => r.source_url).filter(Boolean),
+    );
+    const newUgResults = ugResults.filter((r) => !savedUrls.has(r.tab_url));
+
+    return json({ results: [...dbResults, ...newUgResults] });
   } catch (err) {
     return json({ error: (err as Error).message }, 500);
   }
