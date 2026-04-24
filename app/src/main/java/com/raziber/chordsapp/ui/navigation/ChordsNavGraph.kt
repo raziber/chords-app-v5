@@ -1,6 +1,7 @@
 package com.raziber.chordsapp.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,14 @@ fun ChordsNavGraph() {
     val appViewModel: AppViewModel = hiltViewModel()
     val currentUser by appViewModel.currentUser.collectAsStateWithLifecycle()
 
+    LaunchedEffect(currentUser) {
+        if (currentUser == null && currentRoute != null && currentRoute != Routes.AUTH) {
+            navController.navigate(Routes.AUTH) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             if (showTopBar) {
@@ -98,9 +107,6 @@ fun ChordsNavGraph() {
                                     onClick = {
                                         menuExpanded = false
                                         appViewModel.signOut()
-                                        navController.navigate(Routes.AUTH) {
-                                            popUpTo(0) { inclusive = true }
-                                        }
                                     }
                                 )
                             }
