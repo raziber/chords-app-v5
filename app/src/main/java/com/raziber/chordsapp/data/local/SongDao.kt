@@ -17,6 +17,6 @@ interface SongDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(songs: List<SongEntity>)
 
-    @Query("SELECT COUNT(*) FROM songs")
-    suspend fun countSongs(): Int
+    @Query("DELETE FROM songs")
+    suspend fun deleteAll()
 }

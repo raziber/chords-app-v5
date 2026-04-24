@@ -3,6 +3,7 @@ package com.raziber.chordsapp.data.auth
 import com.raziber.chordsapp.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.Auth
+import io.github.jan.supabase.postgrest.Postgrest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,5 +24,6 @@ class SupabaseClientProvider @Inject constructor() {
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
         install(Auth)
+        install(Postgrest)
     }
 }

@@ -6,5 +6,6 @@ import kotlinx.coroutines.flow.Flow
 interface SongRepository {
     fun observeSongs(): Flow<List<Song>>
     suspend fun getSong(songId: String): Song?
+    suspend fun saveSong(song: Song)
     suspend fun seedSongsIfEmpty()
 }

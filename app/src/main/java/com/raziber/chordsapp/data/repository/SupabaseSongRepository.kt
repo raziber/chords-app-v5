@@ -1,0 +1,52 @@
+package com.raziber.chordsapp.data.repository
+
+import com.raziber.chordsapp.data.auth.SupabaseClientProvider
+import com.raziber.chordsapp.data.local.SongDao
+import com.raziber.chordsapp.data.local.toDomain
+import com.raziber.chordsapp.data.local.toEntity
+import com.raziber.chordsapp.data.remote.SongDto
+import com.raziber.chordsapp.data.remote.toEntity
+import com.raziber.chordsapp.domain.model.Song
+import com.raziber.chordsapp.domain.repository.SongRepository
+import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SupabaseSongRepository @Inject constructor(
+    private val songDao: SongDao,
+    private val supabaseClientProvider: SupabaseClientProvider
+) : SongRepository {
+
+    private val client get() = supabaseClientProvider.client
+
+    override fun observeSongs(): Flow<List<Song>> =
+        songDao.observeSongs().map { songs -> songs.map { it.toDomain() } }
+
+    override suspend fun getSong(songId: String): Song? =
+        songDao.getSongById(songId)?.toDomain()
+
+    override suspend fun saveSong(song: Song) {
+        val userId = client.auth.currentUserOrNull()?.id ?: return
+        val dto = SongDto(
+            id = song.id,
+            title = song.title,
+            artist = song.artist,
+            rawContent = song.rawContent,
+            metadata = song.metadata,
+            userId = userId
+        )
+        client.from("songs").upsert(dto)
+        songDao.insertAll(listOf(song.toEntity()))
+    }
+
+    override suspend fun seedSongsIfEmpty() {
+        client.auth.currentUserOrNull()?.id ?: return
+        val remote = client.from("songs").select().decodeList<SongDto>()
+        songDao.deleteAll()
+        if (remote.isNotEmpty()) songDao.insertAll(remote.map { it.toEntity() })
+    }
+}
