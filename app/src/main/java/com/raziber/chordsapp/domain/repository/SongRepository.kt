@@ -1,5 +1,6 @@
 package com.raziber.chordsapp.domain.repository
 
+import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.model.Song
 import kotlinx.coroutines.flow.Flow
@@ -10,4 +11,5 @@ interface SongRepository {
     suspend fun saveSong(song: Song)
     suspend fun seedSongsIfEmpty()
     suspend fun searchSongs(query: String): List<SearchResult>
+    suspend fun getTabSong(tabUrl: String): ParsedSongDto
 }

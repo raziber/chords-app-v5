@@ -4,6 +4,8 @@ import com.raziber.chordsapp.data.auth.SupabaseClientProvider
 import com.raziber.chordsapp.data.local.SongDao
 import com.raziber.chordsapp.data.local.toDomain
 import com.raziber.chordsapp.data.local.toEntity
+import com.raziber.chordsapp.data.remote.GetSongResponse
+import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SearchResponse
 import com.raziber.chordsapp.data.remote.SongDto
 import com.raziber.chordsapp.data.remote.toDomain
@@ -15,8 +17,10 @@ import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
+import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
@@ -63,5 +67,17 @@ class SupabaseSongRepository @Inject constructor(
             body = buildJsonObject { put("query", query) }
         )
         return response.body<SearchResponse>().results.map { it.toDomain() }
+    }
+
+    override suspend fun getTabSong(tabUrl: String): ParsedSongDto {
+        val response = client.functions.invoke(
+            function = "get-song",
+            body = buildJsonObject { put("tab_url", tabUrl) }
+        )
+        return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
+    }
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
     }
 }
