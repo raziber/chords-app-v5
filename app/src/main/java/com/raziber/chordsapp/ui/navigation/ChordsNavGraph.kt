@@ -2,12 +2,17 @@ package com.raziber.chordsapp.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -32,6 +37,7 @@ import com.raziber.chordsapp.ui.screen.home.HomeScreen
 import com.raziber.chordsapp.ui.screen.home.HomeViewModel
 import com.raziber.chordsapp.ui.screen.library.LibraryScreen
 import com.raziber.chordsapp.ui.screen.library.LibraryViewModel
+import com.raziber.chordsapp.ui.screen.settings.SettingsScreen
 import com.raziber.chordsapp.ui.screen.song.SongScreen
 import com.raziber.chordsapp.ui.screen.song.SongViewModel
 
@@ -66,13 +72,36 @@ fun ChordsNavGraph() {
                     actions = {
                         val avatarUrl = currentUser?.avatarUrl.orEmpty()
                         if (avatarUrl.isNotBlank()) {
-                            IconButton(onClick = {}) {
+                            var menuExpanded by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menuExpanded = true }) {
                                 AsyncImage(
                                     model = avatarUrl,
                                     contentDescription = "User avatar",
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(CircleShape)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        navController.navigate(Routes.SETTINGS)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Sign out") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        appViewModel.signOut()
+                                        navController.navigate(Routes.AUTH) {
+                                            popUpTo(0) { inclusive = true }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -160,6 +189,10 @@ fun ChordsNavGraph() {
                 val viewModel: LibraryViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
                 LibraryScreen(state = state.value)
+            }
+
+            composable(Routes.SETTINGS) {
+                SettingsScreen()
             }
         }
     }
