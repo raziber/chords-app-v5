@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import coil.compose.AsyncImage
 import com.raziber.chordsapp.ui.AppViewModel
+import android.net.Uri
 import com.raziber.chordsapp.ui.screen.auth.AuthScreen
 import com.raziber.chordsapp.ui.screen.auth.AuthViewModel
 import com.raziber.chordsapp.ui.screen.home.HomeScreen
@@ -180,7 +181,7 @@ fun ChordsNavGraph() {
                 HomeScreen(
                     state = state.value,
                     onSearchChanged = viewModel::onSearchChanged,
-                    onSongClick = { songId -> navController.navigate("${Routes.SONG}/$songId") }
+                    onSongClick = { tabUrl -> navController.navigate("${Routes.SONG}/${Uri.encode(tabUrl)}") }
                 )
             }
 
