@@ -1,17 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-// Browsers headers to avoid UG blocking the fetch
-const UG_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.5",
-};
+import { CORS_HEADERS, UG_HEADERS, extractJson } from "../_shared/ug.ts";
 
 export interface SearchResult {
   id: string;
@@ -22,29 +11,6 @@ export interface SearchResult {
   votes: number;
   tab_url: string;
   content_version: number | null;
-}
-
-// Every UG page encodes its full state as HTML-entity-encoded JSON in data-content.
-function decodeHtmlEntities(str: string): string {
-  return str
-    .replace(/&quot;/g, '"')
-    .replace(/&#34;/g, '"')
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
-
-function extractJson(html: string): Record<string, unknown> | null {
-  const match = html.match(/data-content="([^"]+)"/);
-  if (!match) return null;
-  try {
-    return JSON.parse(decodeHtmlEntities(match[1])) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 interface UGRawResult {
@@ -72,13 +38,10 @@ async function searchUG(query: string): Promise<SearchResult[]> {
       !r.tab_url.startsWith("https://www.ultimate-guitar.com/pro"),
   );
 
-  // One entry per song_id — keep the tab with most votes
   const bySongId = new Map<number, UGRawResult>();
   for (const r of filtered) {
     const existing = bySongId.get(r.song_id);
-    if (!existing || r.votes > existing.votes) {
-      bySongId.set(r.song_id, r);
-    }
+    if (!existing || r.votes > existing.votes) bySongId.set(r.song_id, r);
   }
 
   return Array.from(bySongId.values()).map((r) => ({
@@ -110,7 +73,6 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Step 2: DB cache lookup
     const { data: cached, error } = await supabase
       .from("songs")
       .select("id, title, artist, source_url, content_version")
@@ -134,7 +96,6 @@ serve(async (req: Request) => {
       return json({ results, source: "cache" });
     }
 
-    // Step 3: fetch from UG
     const results = await searchUG(query);
     return json({ results, source: "ug" });
   } catch (err) {
