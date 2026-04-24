@@ -10,3 +10,8 @@ data class SearchResult(
     val tabUrl: String,
     val contentVersion: Int?
 )
+
+data class SearchPage(
+    val results: List<SearchResult>,
+    val hasMore: Boolean
+)

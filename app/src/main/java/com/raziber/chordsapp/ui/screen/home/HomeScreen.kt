@@ -7,14 +7,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,7 +28,8 @@ import androidx.compose.ui.unit.dp
 fun HomeScreen(
     state: HomeUiState,
     onSearchChanged: (String) -> Unit,
-    onSongClick: (String) -> Unit
+    onSongClick: (String) -> Unit,
+    onLoadMore: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -61,22 +67,45 @@ fun HomeScreen(
                 Text("No results for \"${state.query}\"")
             }
 
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                items(state.results) { result ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSongClick(result.tabUrl.ifBlank { result.id }) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp)
-                    ) {
-                        Text(result.title, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${result.artist} · ${result.type} · ${result.votes} votes",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            else -> {
+                val listState = rememberLazyListState()
+                val nearBottom = remember {
+                    derivedStateOf {
+                        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+                        lastVisible >= listState.layoutInfo.totalItemsCount - 3
                     }
-                    HorizontalDivider()
+                }
+                LaunchedEffect(nearBottom.value) {
+                    if (nearBottom.value && state.canLoadMore) onLoadMore()
+                }
+
+                LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    items(state.results) { result ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSongClick(result.tabUrl.ifBlank { result.id }) }
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
+                        ) {
+                            Text(result.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "${result.artist} · ${result.type} · ${result.votes} votes",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                    if (state.isLoadingMore) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
                 }
             }
         }

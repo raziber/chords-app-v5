@@ -23,8 +23,8 @@ interface UGRawResult {
   rating: number;
 }
 
-async function searchUG(query: string): Promise<SearchResult[]> {
-  const url = `https://www.ultimate-guitar.com/search.php?search_type=title&page=1&value=${encodeURIComponent(query)}`;
+async function searchUG(query: string, page = 1): Promise<SearchResult[]> {
+  const url = `https://www.ultimate-guitar.com/search.php?search_type=title&page=${page}&value=${encodeURIComponent(query)}`;
   const html = await fetch(url, { headers: UG_HEADERS }).then((r) => r.text());
 
   const data = extractJson(html);
@@ -62,10 +62,10 @@ serve(async (req: Request) => {
   }
 
   try {
-    const { query } = (await req.json()) as { query: string };
+    const { query, page = 1 } = (await req.json()) as { query: string; page?: number };
 
     if (!query || query.trim().length === 0) {
-      return json({ results: [] });
+      return json({ results: [], hasMore: false });
     }
 
     const supabase = createClient(
@@ -73,7 +73,12 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Run DB lookup and UG search in parallel.
+    if (page > 1) {
+      const ugResults = await searchUG(query, page);
+      return json({ results: ugResults, hasMore: ugResults.length > 0 });
+    }
+
+    // Page 1: run DB lookup and UG search in parallel.
     const [{ data: cached, error }, ugResults] = await Promise.all([
       supabase
         .from("songs")
@@ -81,7 +86,7 @@ serve(async (req: Request) => {
         .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
         .order("title")
         .limit(20),
-      searchUG(query),
+      searchUG(query, 1),
     ]);
 
     if (error) throw error;
@@ -104,7 +109,7 @@ serve(async (req: Request) => {
     );
     const newUgResults = ugResults.filter((r) => !savedUrls.has(r.tab_url));
 
-    return json({ results: [...dbResults, ...newUgResults] });
+    return json({ results: [...dbResults, ...newUgResults], hasMore: ugResults.length > 0 });
   } catch (err) {
     return json({ error: (err as Error).message }, 500);
   }

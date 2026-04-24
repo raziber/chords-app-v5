@@ -18,7 +18,8 @@ data class SearchResultDto(
 
 @Serializable
 data class SearchResponse(
-    val results: List<SearchResultDto> = emptyList()
+    val results: List<SearchResultDto> = emptyList(),
+    @SerialName("hasMore") val hasMore: Boolean = true
 )
 
 fun SearchResultDto.toDomain() = SearchResult(

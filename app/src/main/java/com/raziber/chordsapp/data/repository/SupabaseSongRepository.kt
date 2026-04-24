@@ -10,6 +10,7 @@ import com.raziber.chordsapp.data.remote.SearchResponse
 import com.raziber.chordsapp.data.remote.SongDto
 import com.raziber.chordsapp.data.remote.toDomain
 import com.raziber.chordsapp.data.remote.toEntity
+import com.raziber.chordsapp.domain.model.SearchPage
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.model.Song
 import com.raziber.chordsapp.domain.repository.SongRepository
@@ -61,12 +62,13 @@ class SupabaseSongRepository @Inject constructor(
         if (remote.isNotEmpty()) songDao.insertAll(remote.map { it.toEntity() })
     }
 
-    override suspend fun searchSongs(query: String): List<SearchResult> {
+    override suspend fun searchSongs(query: String, page: Int): SearchPage {
         val response = client.functions.invoke(
             function = "search-songs",
-            body = buildJsonObject { put("query", query) }
+            body = buildJsonObject { put("query", query); put("page", page) }
         )
-        return response.body<SearchResponse>().results.map { it.toDomain() }
+        val sr = response.body<SearchResponse>()
+        return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
     }
 
     override suspend fun getTabSong(tabUrl: String): ParsedSongDto {

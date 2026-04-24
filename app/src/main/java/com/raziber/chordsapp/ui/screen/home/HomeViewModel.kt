@@ -20,6 +20,8 @@ data class HomeUiState(
     val query: String = "",
     val results: List<SearchResult> = emptyList(),
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val canLoadMore: Boolean = false,
     val error: String? = null
 )
 
@@ -33,6 +35,7 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private val _query = MutableStateFlow("")
+    private var currentPage = 1
 
     init {
         viewModelScope.launch {
@@ -40,14 +43,15 @@ class HomeViewModel @Inject constructor(
                 .debounce(300)
                 .distinctUntilChanged()
                 .collectLatest { q ->
+                    currentPage = 1
                     if (q.isBlank()) {
-                        _uiState.update { it.copy(results = emptyList(), isLoading = false, error = null) }
+                        _uiState.update { it.copy(results = emptyList(), isLoading = false, error = null, canLoadMore = false) }
                         return@collectLatest
                     }
-                    _uiState.update { it.copy(isLoading = true, error = null) }
+                    _uiState.update { it.copy(isLoading = true, error = null, results = emptyList(), canLoadMore = false) }
                     try {
-                        val results = songRepository.searchSongs(q)
-                        _uiState.update { it.copy(results = results, isLoading = false) }
+                        val page = songRepository.searchSongs(q, page = 1)
+                        _uiState.update { it.copy(results = page.results, isLoading = false, canLoadMore = page.hasMore) }
                     } catch (e: Exception) {
                         _uiState.update { it.copy(isLoading = false, error = "Search failed. Try again.") }
                     }
@@ -59,5 +63,32 @@ class HomeViewModel @Inject constructor(
     fun onSearchChanged(value: String) {
         _query.value = value
         _uiState.update { it.copy(query = value) }
+    }
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoadingMore || !state.canLoadMore || state.query.isBlank()) return
+        val query = state.query
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true) }
+            try {
+                val nextPage = currentPage + 1
+                val result = songRepository.searchSongs(query, page = nextPage)
+                if (_uiState.value.query == query) {
+                    currentPage = nextPage
+                    _uiState.update {
+                        it.copy(
+                            results = it.results + result.results,
+                            isLoadingMore = false,
+                            canLoadMore = result.hasMore
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(isLoadingMore = false) }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoadingMore = false) }
+            }
+        }
     }
 }

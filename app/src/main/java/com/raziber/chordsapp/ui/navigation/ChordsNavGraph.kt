@@ -184,7 +184,8 @@ fun ChordsNavGraph() {
                     onSongClick = { tabUrlOrId ->
                         val arg = if (tabUrlOrId.startsWith("http")) Uri.encode(tabUrlOrId) else tabUrlOrId
                         navController.navigate("${Routes.SONG}/$arg")
-                    }
+                    },
+                    onLoadMore = viewModel::loadNextPage
                 )
             }
 
