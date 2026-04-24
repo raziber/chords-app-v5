@@ -54,7 +54,7 @@ export interface ChordShape {
 
 // ─── HTML / JSON extraction ──────────────────────────────────────────────────
 
-function decodeHtmlEntities(str: string): string {
+export function decodeHtmlEntities(str: string): string {
   return str
     .replace(/&quot;/g, '"')
     .replace(/&#34;/g, '"')
@@ -62,6 +62,14 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&apos;/g, "'")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&lsquo;/g, "‘")
+    .replace(/&rdquo;/g, "”")
+    .replace(/&ldquo;/g, "“")
+    .replace(/&ndash;/g, "–")
+    .replace(/&mdash;/g, "—")
+    .replace(/&hellip;/g, "…")
+    .replace(/&nbsp;/g, " ")
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
       String.fromCharCode(parseInt(hex, 16))
@@ -123,9 +131,11 @@ function classifyLine(line: string, currentLines: SongLine[]): void {
 }
 
 export function parseContent(rawContent: string): Section[] {
+  // Normalize line endings so \r never appears in output
+  const normalized = rawContent.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   // Discard preamble before the first [Intro] section
-  const introIdx = rawContent.indexOf("[Intro]");
-  const body = introIdx >= 0 ? rawContent.slice(introIdx) : rawContent;
+  const introIdx = normalized.indexOf("[Intro]");
+  const body = introIdx >= 0 ? normalized.slice(introIdx) : normalized;
 
   const sections: Section[] = [];
   let sectionName = "";
@@ -160,10 +170,19 @@ export function parseContent(rawContent: string): Section[] {
     // Tab block: collect non-empty lines
     const tabLines = tabMatch[1]
       .split("\n")
-      .map((l) => l.trimEnd())
+      .map((l) => l.replace(/\r/g, "").trimEnd())
       .filter((l) => l.length > 0);
     if (tabLines.length > 0) {
-      lines.push({ type: "tab", lines: tabLines });
+      if (tabLines.some((l) => hasChordTags(l))) {
+        // Some UG tabs wrap chord-over-lyric pairs inside [tab] blocks.
+        // Detect this and process each line normally instead of treating
+        // the whole block as raw guitar tab notation.
+        for (const line of tabLines) {
+          classifyLine(line, lines);
+        }
+      } else {
+        lines.push({ type: "tab", lines: tabLines });
+      }
     }
 
     lastIndex = tabMatch.index + tabMatch[0].length;

@@ -5,13 +5,14 @@ import {
   CORS_HEADERS,
   Section,
   UG_HEADERS,
+  decodeHtmlEntities,
   extractJson,
   parseChordShapes,
   parseContent,
 } from "../_shared/ug.ts";
 
 // Bump when the parser changes. Rows with an older version will be re-fetched from UG.
-const CONTENT_VERSION = 1;
+const CONTENT_VERSION = 2;
 
 export interface ParsedSong {
   id: string | null;
@@ -56,7 +57,7 @@ serve(async (req: Request) => {
     if (cached) {
       const meta = cached.metadata ? JSON.parse(cached.metadata) : {};
       const song: ParsedSong = {
-        id: cached.id,
+        id: meta.ug_tab_id ?? null,
         title: cached.title,
         artist: cached.artist,
         tonality: meta.tonality ?? null,
@@ -84,17 +85,30 @@ serve(async (req: Request) => {
     // deno-lint-ignore no-explicit-any
     const pageData = (data as any)?.store?.page?.data;
     const tab = pageData?.tab;
-    const rawContent: string = pageData?.tab_view?.wiki_tab?.content ?? "";
-    const applicature: Record<string, unknown> = pageData?.applicature ?? {};
+    // tab_view.meta is the authoritative source for capo/tonality/tuning.
+    // The sibling fields on tab (tab.capo, tab.tonality_name, tab.tuning) are
+    // often absent; fall back to them only for older tab formats.
+    const meta = pageData?.tab_view?.meta ?? {};
+    // Chord shapes live at tab_view.applicature, not at pageData.applicature.
+    const applicature: Record<string, unknown> =
+      pageData?.tab_view?.applicature ?? pageData?.applicature ?? {};
+    const rawContent: string = decodeHtmlEntities(
+      pageData?.tab_view?.wiki_tab?.content ?? "",
+    );
+    const ugTabId = tab?.id != null ? String(tab.id) : null;
+
+    // Tuning: skip "Standard" — it's the default and not worth showing.
+    const tuningRaw = meta?.tuning?.name ?? meta?.tuning?.value ?? tab?.tuning;
+    const tuning = (tuningRaw && tuningRaw !== "Standard") ? tuningRaw : null;
 
     const song: ParsedSong = {
-      id: tab?.id != null ? String(tab.id) : null,
+      id: ugTabId,
       title: tab?.song_name ?? "",
       artist: tab?.artist_name ?? "",
-      tonality: tab?.tonality_name ?? null,
-      capo: tab?.capo ?? null,
-      tuning: tab?.tuning ?? null,
-      difficulty: tab?.difficulty ?? null,
+      tonality: meta?.tonality ?? tab?.tonality_name ?? null,
+      capo: meta?.capo ?? tab?.capo ?? null,
+      tuning,
+      difficulty: meta?.difficulty || tab?.difficulty || null,
       sections: parseContent(rawContent),
       chord_shapes: parseChordShapes(applicature),
       raw_content: rawContent,
@@ -110,11 +124,14 @@ serve(async (req: Request) => {
         artist: song.artist,
         raw_content: song.raw_content,
         metadata: JSON.stringify({
+          ug_tab_id: ugTabId,
           tonality: song.tonality,
           capo: song.capo,
           tuning: song.tuning,
           difficulty: song.difficulty,
-          chord_shapes: song.chord_shapes,
+          chord_shapes: Object.keys(song.chord_shapes).length > 0
+            ? song.chord_shapes
+            : undefined,
         }),
         source_url: song.source_url,
         content_version: CONTENT_VERSION,
