@@ -1,6 +1,7 @@
 param(
     [string]$PackageName = "com.raziber.chordsapp",
-    [string]$MainActivity = ".MainActivity"
+    [string]$MainActivity = ".MainActivity",
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,8 +25,10 @@ if ($serial -eq "List") {
 
 Write-Host "Using device: $serial"
 
-Write-Host "Building debug APK..."
-.\gradlew.bat assembleDebug
+if (-not $NoBuild) {
+    Write-Host "Building debug APK..."
+    .\gradlew.bat assembleDebug
+}
 
 $apkPath = Join-Path $PSScriptRoot "..\app\build\outputs\apk\debug\app-debug.apk"
 $apkPath = [System.IO.Path]::GetFullPath($apkPath)
@@ -35,7 +38,7 @@ if (-not (Test-Path $apkPath)) {
 }
 
 Write-Host "Installing APK..."
-adb -s $serial install -r $apkPath
+adb -s $serial install -r --fastdeploy $apkPath
 
 Write-Host "Launching app..."
 adb -s $serial shell am start -n "$PackageName/$MainActivity"

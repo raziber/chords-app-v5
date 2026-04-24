@@ -1,5 +1,7 @@
 package com.raziber.chordsapp.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -149,7 +151,11 @@ fun ChordsNavGraph() {
         NavHost(
             navController = navController,
             startDestination = Routes.AUTH,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None }
         ) {
             composable(Routes.AUTH) {
                 val viewModel: AuthViewModel = hiltViewModel()
