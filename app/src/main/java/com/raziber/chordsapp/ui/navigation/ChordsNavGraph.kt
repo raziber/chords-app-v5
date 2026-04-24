@@ -181,7 +181,10 @@ fun ChordsNavGraph() {
                 HomeScreen(
                     state = state.value,
                     onSearchChanged = viewModel::onSearchChanged,
-                    onSongClick = { tabUrl -> navController.navigate("${Routes.SONG}/${Uri.encode(tabUrl)}") }
+                    onSongClick = { tabUrlOrId ->
+                        val arg = if (tabUrlOrId.startsWith("http")) Uri.encode(tabUrlOrId) else tabUrlOrId
+                        navController.navigate("${Routes.SONG}/$arg")
+                    }
                 )
             }
 

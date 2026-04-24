@@ -66,7 +66,7 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSongClick(result.tabUrl) }
+                            .clickable { onSongClick(result.tabUrl.ifBlank { result.id }) }
                             .padding(horizontal = 4.dp, vertical = 12.dp)
                     ) {
                         Text(result.title, style = MaterialTheme.typography.bodyLarge)
