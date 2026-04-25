@@ -181,24 +181,28 @@ fun ChordsNavGraph() {
                 HomeScreen(
                     state = state.value,
                     onSearchChanged = viewModel::onSearchChanged,
-                    onSongClick = { tabUrlOrId ->
+                    onSongClick = { tabUrlOrId, votes ->
                         val arg = if (tabUrlOrId.startsWith("http")) Uri.encode(tabUrlOrId) else tabUrlOrId
-                        navController.navigate("${Routes.SONG}/$arg")
+                        navController.navigate("${Routes.SONG}/$arg?${Routes.SONG_VOTES_ARG}=$votes")
                     },
                     onLoadMore = viewModel::loadNextPage
                 )
             }
 
             composable(
-                route = "${Routes.SONG}/{${Routes.SONG_ID_ARG}}",
-                arguments = listOf(navArgument(Routes.SONG_ID_ARG) { type = NavType.StringType })
+                route = "${Routes.SONG}/{${Routes.SONG_ID_ARG}}?${Routes.SONG_VOTES_ARG}={${Routes.SONG_VOTES_ARG}}",
+                arguments = listOf(
+                    navArgument(Routes.SONG_ID_ARG) { type = NavType.StringType },
+                    navArgument(Routes.SONG_VOTES_ARG) { type = NavType.IntType; defaultValue = 0 }
+                )
             ) { songBackStackEntry ->
                 val viewModel: SongViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
+                val votes = songBackStackEntry.arguments?.getInt(Routes.SONG_VOTES_ARG) ?: 0
                 SongScreen(
                     songId = songBackStackEntry.arguments?.getString(Routes.SONG_ID_ARG).orEmpty(),
                     state = state.value,
-                    onLoadSong = viewModel::loadSong
+                    onLoadSong = { arg -> viewModel.loadSong(arg, votes) }
                 )
             }
 

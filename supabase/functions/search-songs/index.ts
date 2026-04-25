@@ -82,7 +82,7 @@ serve(async (req: Request) => {
     const [{ data: cached, error }, ugResults] = await Promise.all([
       supabase
         .from("songs")
-        .select("id, title, artist, source_url, content_version")
+        .select("id, title, artist, source_url, content_version, votes")
         .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
         .order("title")
         .limit(20),
@@ -91,17 +91,24 @@ serve(async (req: Request) => {
 
     if (error) throw error;
 
+    // Index UG results by tab_url so DB rows missing votes can borrow the fresh value.
+    const ugByUrl = new Map(ugResults.map((r) => [r.tab_url, r]));
+
     // DB results come first (already fetched, show instantly).
-    const dbResults: SearchResult[] = (cached ?? []).map((row) => ({
-      id: row.id,
-      title: row.title,
-      artist: row.artist,
-      type: "Chords",
-      rating: 0,
-      votes: 0,
-      tab_url: row.source_url ?? "",
-      content_version: row.content_version ?? null,
-    }));
+    const dbResults: SearchResult[] = (cached ?? []).map((row) => {
+      const ug = row.source_url ? ugByUrl.get(row.source_url) : undefined;
+      const dbVotes = row.votes ?? 0;
+      return {
+        id: row.id,
+        title: row.title,
+        artist: row.artist,
+        type: "Chords",
+        rating: ug?.rating ?? 0,
+        votes: dbVotes > 0 ? dbVotes : (ug?.votes ?? 0),
+        tab_url: row.source_url ?? "",
+        content_version: row.content_version ?? null,
+      };
+    });
 
     // Append UG results that aren't already represented in the DB results.
     const savedUrls = new Set(

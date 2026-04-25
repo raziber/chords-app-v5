@@ -30,7 +30,8 @@ data class ParsedSongDto(
     @SerialName("artist_cover_url") val artistCoverUrl: String? = null,
     val strummings: List<StrummingDto> = emptyList(),
     val versions: List<TabVersionDto> = emptyList(),
-    val stats: SongStatsDto? = null
+    val stats: SongStatsDto? = null,
+    val votes: Int = 0
 )
 
 @Serializable

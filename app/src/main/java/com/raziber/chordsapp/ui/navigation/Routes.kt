@@ -7,4 +7,5 @@ object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val SONG_ID_ARG = "songId"
+    const val SONG_VOTES_ARG = "votes"
 }

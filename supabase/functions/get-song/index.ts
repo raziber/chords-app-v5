@@ -107,6 +107,13 @@ serve(async (req: Request) => {
         stats: cached.song_stats ?? null,
         votes: cached.votes ?? 0,
       };
+
+      // Backfill votes if the cached row has none but we know the value from the search result.
+      if (votes > 0 && (cached.votes ?? 0) === 0) {
+        await supabase.from("songs").update({ votes }).eq("source_url", tab_url);
+        song.votes = votes;
+      }
+
       return json({ song, source: "cache" });
     }
 

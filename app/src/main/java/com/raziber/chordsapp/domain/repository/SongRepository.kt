@@ -12,5 +12,5 @@ interface SongRepository {
     suspend fun saveSong(song: Song)
     suspend fun seedSongsIfEmpty()
     suspend fun searchSongs(query: String, page: Int = 1): SearchPage
-    suspend fun getTabSong(tabUrl: String): ParsedSongDto
+    suspend fun getTabSong(tabUrl: String, votes: Int = 0): ParsedSongDto
 }

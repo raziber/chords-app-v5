@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 fun HomeScreen(
     state: HomeUiState,
     onSearchChanged: (String) -> Unit,
-    onSongClick: (String) -> Unit,
+    onSongClick: (String, Int) -> Unit,
     onLoadMore: () -> Unit
 ) {
     Column(
@@ -84,7 +84,7 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSongClick(result.tabUrl.ifBlank { result.id }) }
+                                .clickable { onSongClick(result.tabUrl.ifBlank { result.id }, result.votes) }
                                 .padding(horizontal = 4.dp, vertical = 12.dp)
                         ) {
                             Text(result.title, style = MaterialTheme.typography.bodyLarge)

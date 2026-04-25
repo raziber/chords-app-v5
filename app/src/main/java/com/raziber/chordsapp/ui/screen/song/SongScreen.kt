@@ -73,6 +73,7 @@ private fun ParsedSongContent(song: ParsedSongDto) {
                 song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
                 song.tuning?.let { add("Tuning: $it") }
                 song.difficulty?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
+                if (song.votes > 0) add("${song.votes} votes")
             }.joinToString("  ·  ")
             if (meta.isNotBlank()) {
                 Text(meta, style = MaterialTheme.typography.bodySmall,
