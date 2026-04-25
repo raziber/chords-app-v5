@@ -46,10 +46,43 @@ export interface ChordPosition {
 }
 
 export interface ChordShape {
+  id: string;
   frets: number[];
   fingers: number[];
   fret: number; // base fret for barre chords
   type: string;
+  note_index: number | null;
+  notes: number[]; // MIDI note per string
+  list_capos: unknown[];
+  base_display_note: string;
+}
+
+export interface Strumming {
+  part: string;
+  denominator: number; // UG source spells it "denuminator" — we correct it
+  bpm: number;
+  is_triplet: boolean;
+  measures: number[]; // raw UG-encoded strum direction values
+}
+
+export interface TabVersion {
+  id: number;
+  song_name: string;
+  artist_name: string;
+  type: string;
+  part: string;
+  version: number;
+  votes: number;
+  rating: number;
+  difficulty: string | null;
+  tonality_name: string | null;
+  tab_url: string;
+  album_cover_url: string | null;
+}
+
+export interface SongStats {
+  view_total: number;
+  favorites_count: number;
 }
 
 // ─── HTML / JSON extraction ──────────────────────────────────────────────────
@@ -213,11 +246,67 @@ export function parseChordShapes(
   for (const [name, variants] of Object.entries(applicature)) {
     if (!Array.isArray(variants)) continue;
     shapes[name] = variants.map((v) => ({
+      id: v.id ?? "",
       frets: v.frets ?? [],
       fingers: v.fingers ?? [],
       fret: v.fret ?? 0,
       type: v.type ?? "",
+      note_index: v.noteIndex ?? null,
+      notes: v.notes ?? [],
+      list_capos: v.listCapos ?? [],
+      base_display_note: v.baseDisplayNote ?? "",
     }));
   }
   return shapes;
+}
+
+export function parseStrummings(
+  // deno-lint-ignore no-explicit-any
+  raw: any[]
+): Strumming[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s) => ({
+    part: s.part ?? "",
+    denominator: s.denuminator ?? 16, // UG typo: "denuminator"
+    bpm: s.bpm ?? 0,
+    is_triplet: Boolean(s.is_triplet),
+    measures: Array.isArray(s.measures)
+      // deno-lint-ignore no-explicit-any
+      ? s.measures.map((m: any) =>
+        typeof m === "object" ? (m.measure ?? 0) : Number(m)
+      )
+      : [],
+  }));
+}
+
+export function parseVersions(
+  // deno-lint-ignore no-explicit-any
+  raw: any[]
+): TabVersion[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((v) => ({
+    id: v.id ?? 0,
+    song_name: v.song_name ?? "",
+    artist_name: v.artist_name ?? "",
+    type: v.type ?? "",
+    part: v.part ?? "",
+    version: v.version ?? 0,
+    votes: v.votes ?? 0,
+    rating: v.rating ?? 0,
+    difficulty: v.difficulty || null,
+    tonality_name: v.tonality_name || null,
+    tab_url: v.tab_url ?? "",
+    album_cover_url: v.album_cover?.web_album_cover?.small ?? null,
+  }));
+}
+
+export function parseSongStats(
+  // deno-lint-ignore no-explicit-any
+  raw: any
+): SongStats | null {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    view_total: raw.view_total ?? 0,
+    favorites_count: raw.favorites_count ?? 0,
+  };
 }

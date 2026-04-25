@@ -4,11 +4,17 @@ import {
   ChordShape,
   CORS_HEADERS,
   Section,
+  SongStats,
+  Strumming,
+  TabVersion,
   UG_HEADERS,
   decodeHtmlEntities,
   extractJson,
   parseChordShapes,
   parseContent,
+  parseSongStats,
+  parseStrummings,
+  parseVersions,
 } from "../_shared/ug.ts";
 
 // Bump when the parser changes. Rows with an older version will be re-fetched from UG.
@@ -26,6 +32,14 @@ export interface ParsedSong {
   chord_shapes: Record<string, ChordShape[]>;
   raw_content: string;
   source_url: string;
+  // Extended metadata — null means fetched but not available on this page.
+  // A missing key means the row pre-dates this field being tracked.
+  bpm: number | null;
+  album_cover_url: string | null;
+  artist_cover_url: string | null;
+  strummings: Strumming[];
+  versions: TabVersion[];
+  stats: SongStats | null;
 }
 
 serve(async (req: Request) => {
@@ -68,6 +82,12 @@ serve(async (req: Request) => {
         chord_shapes: meta.chord_shapes ?? {},
         raw_content: cached.raw_content,
         source_url: cached.source_url,
+        bpm: meta.bpm ?? null,
+        album_cover_url: meta.album_cover_url ?? null,
+        artist_cover_url: meta.artist_cover_url ?? null,
+        strummings: meta.strummings ?? [],
+        versions: meta.versions ?? [],
+        stats: meta.stats ?? null,
       };
       return json({ song, source: "cache" });
     }
@@ -85,34 +105,45 @@ serve(async (req: Request) => {
     // deno-lint-ignore no-explicit-any
     const pageData = (data as any)?.store?.page?.data;
     const tab = pageData?.tab;
+    const tabView = pageData?.tab_view ?? {};
+
     // tab_view.meta is the authoritative source for capo/tonality/tuning.
-    // The sibling fields on tab (tab.capo, tab.tonality_name, tab.tuning) are
-    // often absent; fall back to them only for older tab formats.
-    const meta = pageData?.tab_view?.meta ?? {};
+    // tab.capo / tab.tonality_name are often absent; fall back only for old formats.
+    const tabMeta = tabView?.meta ?? {};
+
     // Chord shapes live at tab_view.applicature, not at pageData.applicature.
-    const applicature: Record<string, unknown> =
-      pageData?.tab_view?.applicature ?? pageData?.applicature ?? {};
+    const applicature = tabView?.applicature ?? pageData?.applicature ?? {};
     const rawContent: string = decodeHtmlEntities(
-      pageData?.tab_view?.wiki_tab?.content ?? "",
+      tabView?.wiki_tab?.content ?? "",
     );
     const ugTabId = tab?.id != null ? String(tab.id) : null;
 
-    // Tuning: skip "Standard" — it's the default and not worth showing.
-    const tuningRaw = meta?.tuning?.name ?? meta?.tuning?.value ?? tab?.tuning;
+    // Tuning: skip "Standard" — it's the default and not worth surfacing.
+    const tuningRaw = tabMeta?.tuning?.name ?? tabMeta?.tuning?.value ??
+      tab?.tuning;
     const tuning = (tuningRaw && tuningRaw !== "Standard") ? tuningRaw : null;
+
+    const strummings = parseStrummings(tabView?.strummings ?? []);
+    const bpm = strummings.length > 0 ? strummings[0].bpm : null;
 
     const song: ParsedSong = {
       id: ugTabId,
       title: tab?.song_name ?? "",
       artist: tab?.artist_name ?? "",
-      tonality: meta?.tonality ?? tab?.tonality_name ?? null,
-      capo: meta?.capo ?? tab?.capo ?? null,
+      tonality: tabMeta?.tonality ?? tab?.tonality_name ?? null,
+      capo: tabMeta?.capo ?? tab?.capo ?? null,
       tuning,
-      difficulty: meta?.difficulty || tab?.difficulty || null,
+      difficulty: tabMeta?.difficulty || tab?.difficulty || null,
       sections: parseContent(rawContent),
       chord_shapes: parseChordShapes(applicature),
       raw_content: rawContent,
       source_url: tab_url,
+      bpm,
+      album_cover_url: tab?.album_cover?.web_album_cover?.small ?? null,
+      artist_cover_url: tab?.artist_cover?.web_artist_cover?.small ?? null,
+      strummings,
+      versions: parseVersions(tabView?.versions ?? []),
+      stats: parseSongStats(tabView?.stats ?? null),
     };
 
     // Save to DB. On conflict (same source_url already exists with a different
@@ -124,14 +155,21 @@ serve(async (req: Request) => {
         artist: song.artist,
         raw_content: song.raw_content,
         metadata: JSON.stringify({
+          // Every field is always explicitly set.
+          // null = fetched but not available on this page.
+          // Missing key = row pre-dates this field being tracked.
           ug_tab_id: ugTabId,
           tonality: song.tonality,
           capo: song.capo,
           tuning: song.tuning,
           difficulty: song.difficulty,
-          chord_shapes: Object.keys(song.chord_shapes).length > 0
-            ? song.chord_shapes
-            : undefined,
+          bpm: song.bpm,
+          album_cover_url: song.album_cover_url,
+          artist_cover_url: song.artist_cover_url,
+          chord_shapes: song.chord_shapes,
+          strummings: song.strummings,
+          versions: song.versions,
+          stats: song.stats,
         }),
         source_url: song.source_url,
         content_version: CONTENT_VERSION,
