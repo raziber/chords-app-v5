@@ -32,14 +32,13 @@ export interface ParsedSong {
   chord_shapes: Record<string, ChordShape[]>;
   raw_content: string;
   source_url: string;
-  // Extended metadata — null means fetched but not available on this page.
-  // A missing key means the row pre-dates this field being tracked.
   bpm: number | null;
   album_cover_url: string | null;
   artist_cover_url: string | null;
   strummings: Strumming[];
   versions: TabVersion[];
   stats: SongStats | null;
+  votes: number;
 }
 
 serve(async (req: Request) => {
@@ -48,7 +47,11 @@ serve(async (req: Request) => {
   }
 
   try {
-    const { tab_url } = (await req.json()) as { tab_url: string };
+    const { tab_url, votes = 0, html: providedHtml } = (await req.json()) as {
+      tab_url: string;
+      votes?: number;
+      html?: string; // pre-fetched by the app to bypass Cloudflare IP blocks
+    };
 
     if (!tab_url) {
       return json({ error: "tab_url is required" }, 400);
@@ -60,42 +63,55 @@ serve(async (req: Request) => {
     );
 
     // Check DB first — only use cached row if content_version matches.
-    // A version mismatch means the parser changed; fall through to re-fetch.
     const { data: cached } = await supabase
       .from("songs")
-      .select("id, title, artist, raw_content, metadata, source_url, content_version")
+      .select(`
+        id, title, artist, raw_content, parsed_content, source_url, content_version,
+        ug_tab_id, tonality, capo, tuning, difficulty, bpm,
+        album_cover_url, artist_cover_url, votes,
+        chord_shapes, other_versions, song_stats,
+        song_strummings ( sort_order, part, bpm, denominator, is_triplet, measures )
+      `)
       .eq("source_url", tab_url)
       .eq("content_version", CONTENT_VERSION)
       .maybeSingle();
 
     if (cached) {
-      const meta = cached.metadata ? JSON.parse(cached.metadata) : {};
+      const strummings: Strumming[] = (cached.song_strummings ?? [])
+        .sort((a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order)
+        .map((s: { part: string; bpm: number; denominator: number; is_triplet: boolean; measures: number[] }) => ({
+          part: s.part,
+          bpm: s.bpm,
+          denominator: s.denominator,
+          is_triplet: s.is_triplet,
+          measures: s.measures ?? [],
+        }));
+
       const song: ParsedSong = {
-        id: meta.ug_tab_id ?? null,
+        id: cached.ug_tab_id ?? null,
         title: cached.title,
         artist: cached.artist,
-        tonality: meta.tonality ?? null,
-        capo: meta.capo ?? null,
-        tuning: meta.tuning ?? null,
-        difficulty: meta.difficulty ?? null,
-        sections: parseContent(cached.raw_content),
-        chord_shapes: meta.chord_shapes ?? {},
+        tonality: cached.tonality ?? null,
+        capo: cached.capo ?? null,
+        tuning: cached.tuning ?? null,
+        difficulty: cached.difficulty ?? null,
+        sections: cached.parsed_content ?? parseContent(cached.raw_content),
+        chord_shapes: cached.chord_shapes ?? {},
         raw_content: cached.raw_content,
         source_url: cached.source_url,
-        bpm: meta.bpm ?? null,
-        album_cover_url: meta.album_cover_url ?? null,
-        artist_cover_url: meta.artist_cover_url ?? null,
-        strummings: meta.strummings ?? [],
-        versions: meta.versions ?? [],
-        stats: meta.stats ?? null,
+        bpm: cached.bpm ?? null,
+        album_cover_url: cached.album_cover_url ?? null,
+        artist_cover_url: cached.artist_cover_url ?? null,
+        strummings,
+        versions: cached.other_versions ?? [],
+        stats: cached.song_stats ?? null,
+        votes: cached.votes ?? 0,
       };
       return json({ song, source: "cache" });
     }
 
-    // Fetch from UG
-    const html = await fetch(tab_url, { headers: UG_HEADERS }).then((r) =>
-      r.text()
-    );
+    // Fetch from UG — use app-provided HTML if present (avoids Cloudflare IP blocks on datacenter IPs)
+    const html = providedHtml ?? await fetch(tab_url, { headers: UG_HEADERS }).then((r) => r.text());
     const data = extractJson(html);
 
     if (!data) {
@@ -106,25 +122,18 @@ serve(async (req: Request) => {
     const pageData = (data as any)?.store?.page?.data;
     const tab = pageData?.tab;
     const tabView = pageData?.tab_view ?? {};
-
-    // tab_view.meta is the authoritative source for capo/tonality/tuning.
-    // tab.capo / tab.tonality_name are often absent; fall back only for old formats.
     const tabMeta = tabView?.meta ?? {};
 
-    // Chord shapes live at tab_view.applicature, not at pageData.applicature.
     const applicature = tabView?.applicature ?? pageData?.applicature ?? {};
-    const rawContent: string = decodeHtmlEntities(
-      tabView?.wiki_tab?.content ?? "",
-    );
+    const rawContent: string = decodeHtmlEntities(tabView?.wiki_tab?.content ?? "");
     const ugTabId = tab?.id != null ? String(tab.id) : null;
 
-    // Tuning: skip "Standard" — it's the default and not worth surfacing.
-    const tuningRaw = tabMeta?.tuning?.name ?? tabMeta?.tuning?.value ??
-      tab?.tuning;
+    const tuningRaw = tabMeta?.tuning?.name ?? tabMeta?.tuning?.value ?? tab?.tuning;
     const tuning = (tuningRaw && tuningRaw !== "Standard") ? tuningRaw : null;
 
     const strummings = parseStrummings(tabView?.strummings ?? []);
     const bpm = strummings.length > 0 ? strummings[0].bpm : null;
+    const sections = parseContent(rawContent);
 
     const song: ParsedSong = {
       id: ugTabId,
@@ -134,7 +143,7 @@ serve(async (req: Request) => {
       capo: tabMeta?.capo ?? tab?.capo ?? null,
       tuning,
       difficulty: tabMeta?.difficulty || tab?.difficulty || null,
-      sections: parseContent(rawContent),
+      sections,
       chord_shapes: parseChordShapes(applicature),
       raw_content: rawContent,
       source_url: tab_url,
@@ -144,20 +153,19 @@ serve(async (req: Request) => {
       strummings,
       versions: parseVersions(tabView?.versions ?? []),
       stats: parseSongStats(tabView?.stats ?? null),
+      votes,
     };
 
-    // Save to DB. On conflict (same source_url already exists with a different
-    // content_version) update the row so it gets the latest parsed content.
-    const { error: saveError } = await supabase.from("songs").upsert(
-      {
-        id: crypto.randomUUID(),
-        title: song.title,
-        artist: song.artist,
-        raw_content: song.raw_content,
-        metadata: JSON.stringify({
-          // Every field is always explicitly set.
-          // null = fetched but not available on this page.
-          // Missing key = row pre-dates this field being tracked.
+    // Save to DB — upsert song row, then replace strummings.
+    const { data: savedSong, error: saveError } = await supabase
+      .from("songs")
+      .upsert(
+        {
+          id: crypto.randomUUID(),
+          title: song.title,
+          artist: song.artist,
+          raw_content: song.raw_content,
+          parsed_content: song.sections,
           ug_tab_id: ugTabId,
           tonality: song.tonality,
           capo: song.capo,
@@ -166,20 +174,34 @@ serve(async (req: Request) => {
           bpm: song.bpm,
           album_cover_url: song.album_cover_url,
           artist_cover_url: song.artist_cover_url,
+          votes: song.votes,
           chord_shapes: song.chord_shapes,
-          strummings: song.strummings,
-          versions: song.versions,
-          stats: song.stats,
-        }),
-        source_url: song.source_url,
-        content_version: CONTENT_VERSION,
-      },
-      { onConflict: "source_url" },
-    );
+          other_versions: song.versions,
+          song_stats: song.stats,
+          source_url: song.source_url,
+          content_version: CONTENT_VERSION,
+        },
+        { onConflict: "source_url" },
+      )
+      .select("id")
+      .single();
 
     if (saveError) {
-      // Log but don't fail the request — the user still gets the song.
       console.error("Failed to save song to DB:", saveError.message);
+    } else if (savedSong && song.strummings.length > 0) {
+      // Replace strummings atomically: delete old rows then insert fresh ones.
+      await supabase.from("song_strummings").delete().eq("song_id", savedSong.id);
+      await supabase.from("song_strummings").insert(
+        song.strummings.map((s, i) => ({
+          song_id: savedSong.id,
+          sort_order: i,
+          part: s.part,
+          bpm: s.bpm,
+          denominator: s.denominator,
+          is_triplet: s.is_triplet,
+          measures: s.measures,
+        })),
+      );
     }
 
     return json({ song, source: "ug" });

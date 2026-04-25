@@ -1,5 +1,6 @@
 package com.raziber.chordsapp.data.repository
 
+import android.util.Log
 import com.raziber.chordsapp.data.auth.SupabaseClientProvider
 import com.raziber.chordsapp.data.local.SongDao
 import com.raziber.chordsapp.data.local.toDomain
@@ -19,11 +20,15 @@ import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,7 +53,6 @@ class SupabaseSongRepository @Inject constructor(
             title = song.title,
             artist = song.artist,
             rawContent = song.rawContent,
-            metadata = song.metadata,
             userId = userId
         )
         client.from("songs").upsert(dto)
@@ -71,12 +75,37 @@ class SupabaseSongRepository @Inject constructor(
         return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
     }
 
-    override suspend fun getTabSong(tabUrl: String): ParsedSongDto {
+    override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
+        // Fetch the UG page from the device — mobile IPs are not blocked by Cloudflare,
+        // unlike Supabase's datacenter IPs which get consistently blocked on tab pages.
+        val html = fetchUGHtml(tabUrl)
         val response = client.functions.invoke(
             function = "get-song",
-            body = buildJsonObject { put("tab_url", tabUrl) }
+            body = buildJsonObject {
+                put("tab_url", tabUrl)
+                put("votes", votes)
+                if (html != null) put("html", html)
+            }
         )
         return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
+    }
+
+    private suspend fun fetchUGHtml(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.6099.115 Mobile Safari/537.36"
+            )
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 15_000
+            connection.inputStream.bufferedReader().readText()
+        } catch (e: Exception) {
+            Log.w("SongRepository", "UG prefetch failed, falling back to edge function fetch: ${e.message}")
+            null
+        }
     }
 
     companion object {

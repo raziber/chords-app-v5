@@ -10,7 +10,6 @@ data class SongDto(
     val title: String,
     val artist: String,
     @SerialName("raw_content") val rawContent: String,
-    val metadata: String? = null,
     @SerialName("user_id") val userId: String? = null
 )
 
@@ -19,5 +18,5 @@ fun SongDto.toEntity() = SongEntity(
     title = title,
     artist = artist,
     rawContent = rawContent,
-    metadata = metadata
+    metadata = null
 )
