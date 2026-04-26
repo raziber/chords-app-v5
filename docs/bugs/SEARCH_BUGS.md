@@ -28,7 +28,7 @@ Each entry links to a per-bug file with reproduction, hypotheses, evidence, and 
 | ID  | Status | Title |
 | --- | ------ | ----- |
 | [B04](b04-no-db-vs-ug-section-separator.md) | OPEN | DB results and UG results are not visually distinguished |
-| [B05](b05-loading-spinner-hides-fast-db-hits.md) | OPEN | Page-1 response waits for slow UG fetch before showing fast DB hits |
+| [B05](b05-loading-spinner-hides-fast-db-hits.md) | FIXED | Page-1 response waits for slow UG fetch before showing fast DB hits |
 | [B06](b06-distinctuntilchanged-blocks-retry.md) | OPEN | Re-typing the same query (or hitting Enter) cannot retry a failed search |
 | [B07](b07-postgrest-or-filter-injection.md) | OPEN | User query is injected raw into PostgREST `.or(...)` filter |
 | [B08](b08-hasmore-is-broken-heuristic.md) | OPEN | `hasMore = ugResults.length > 0` over-promises and under-promises |

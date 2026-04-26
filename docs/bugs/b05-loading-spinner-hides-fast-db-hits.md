@@ -1,6 +1,6 @@
 # B05 — Page-1 response waits for slow UG fetch before showing fast DB hits
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-26
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -39,4 +39,12 @@ Will also expose [B14](b14-no-loading-affordance-for-ug-section.md) — once DB 
 
 ## Resolution
 
-—
+Took approach (1) from the fix sketch.
+
+- Edge function ([supabase/functions/search-songs/index.ts](../../supabase/functions/search-songs/index.ts)) gained a `mode` param (`db` | `ug` | `both`, defaults to `both` for backwards compat). `mode=db` returns just the DB rows; `mode=ug` returns just the UG rows; `both` keeps the old merged behavior.
+- `SongRepository.searchSongs` now returns `Flow<SearchPage>` ([SongRepository.kt](../../app/src/main/java/com/raziber/chordsapp/domain/repository/SongRepository.kt)). On page 1 the repository fires the DB and UG calls in parallel, emits DB rows as soon as they arrive, then re-emits a merged page (with DB votes/rating enriched from UG and UG dups removed by `tab_url`) when UG returns. UG failures are caught — the DB-only emission stands.
+- [HomeViewModel.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeViewModel.kt) collects the flow. The spinner clears on the first non-empty emission, or unconditionally on the final emission.
+
+Commits: `680a79c` (edge function), `b6bc116` (Kotlin).
+
+Note: B14 ("loading more from UG" affordance below the DB rows) is now visible — when the DB returns rows fast and UG is still pending, the user sees DB results with no indication more are coming.
