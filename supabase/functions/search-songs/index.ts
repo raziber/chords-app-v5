@@ -23,15 +23,23 @@ interface UGRawResult {
   rating: number;
 }
 
-async function searchUG(query: string, page = 1): Promise<SearchResult[]> {
-  const url = `https://www.ultimate-guitar.com/search.php?search_type=title&page=${page}&value=${encodeURIComponent(query)}`;
-  const html = await fetch(url, { headers: UG_HEADERS }).then((r) => r.text());
-
+async function fetchUGResults(searchType: string, query: string, page: number, providedHtml?: string): Promise<UGRawResult[]> {
+  const html = providedHtml ?? await fetch(
+    `https://www.ultimate-guitar.com/search.php?search_type=${searchType}&page=${page}&value=${encodeURIComponent(query)}`,
+    { headers: UG_HEADERS },
+  ).then((r) => r.text());
   const data = extractJson(html);
   // deno-lint-ignore no-explicit-any
-  const raw: UGRawResult[] = (data as any)?.store?.page?.data?.results ?? [];
+  return (data as any)?.store?.page?.data?.results ?? [];
+}
 
-  const filtered = raw.filter(
+async function searchUG(query: string, page = 1, titleHtml?: string, artistHtml?: string): Promise<SearchResult[]> {
+  const [titleRaw, artistRaw] = await Promise.all([
+    fetchUGResults("title", query, page, titleHtml),
+    fetchUGResults("artist", query, page, artistHtml),
+  ]);
+
+  const filtered = [...titleRaw, ...artistRaw].filter(
     (r) =>
       r.type !== "Official" &&
       r.type !== "Pro" &&
@@ -62,7 +70,13 @@ serve(async (req: Request) => {
   }
 
   try {
-    const { query, page = 1 } = (await req.json()) as { query: string; page?: number };
+    const { query, page = 1, title_html, artist_html, mode = "both" } = (await req.json()) as {
+      query: string;
+      page?: number;
+      title_html?: string;
+      artist_html?: string;
+      mode?: "db" | "ug" | "both";
+    };
 
     if (!query || query.trim().length === 0) {
       return json({ results: [], hasMore: false });
@@ -73,12 +87,36 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    if (page > 1) {
-      const ugResults = await searchUG(query, page);
+    // Page > 1 is always UG-only (DB is paged at page 1 only).
+    if (page > 1 || mode === "ug") {
+      const ugResults = await searchUG(query, page, title_html, artist_html);
       return json({ results: ugResults, hasMore: ugResults.length > 0 });
     }
 
-    // Page 1: run DB lookup and UG search in parallel.
+    if (mode === "db") {
+      const { data: cached, error } = await supabase
+        .from("songs")
+        .select("id, title, artist, source_url, content_version, votes")
+        .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
+        .order("title")
+        .limit(20);
+      if (error) throw error;
+      // deno-lint-ignore no-explicit-any
+      const dbResults: SearchResult[] = ((cached ?? []) as any[]).map((row) => ({
+        id: row.id,
+        title: row.title,
+        artist: row.artist,
+        type: "Chords",
+        rating: 0,
+        votes: row.votes ?? 0,
+        tab_url: row.source_url ?? "",
+        content_version: row.content_version ?? null,
+      }));
+      // hasMore is determined by the UG leg the client fetches separately.
+      return json({ results: dbResults, hasMore: false });
+    }
+
+    // mode === "both": run DB lookup and UG search in parallel.
     const [{ data: cached, error }, ugResults] = await Promise.all([
       supabase
         .from("songs")
@@ -86,7 +124,7 @@ serve(async (req: Request) => {
         .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
         .order("title")
         .limit(20),
-      searchUG(query, 1),
+      searchUG(query, 1, title_html, artist_html),
     ]);
 
     if (error) throw error;
