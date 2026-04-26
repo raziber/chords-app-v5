@@ -62,6 +62,7 @@ When a task is repetitive or touches many files (renames, codegen, migrations, f
 - keep files reasonably focused
 - preserve a clean path for future growth
 
-## Gotchas
+## Verification
 
-(Add real ones here as they come up -- this is the highest-signal section over time.)
+- After touching any API call logic, run the call and inspect the actual response — do not assume the shape or content is correct.
+- After any code change, run `.\scripts\run-debug.ps1`. If no device is connected, build only. Do not skip this step.
