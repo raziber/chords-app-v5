@@ -12,6 +12,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,6 +42,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _query
                 .debounce(300)
+                .map { it.trim() }
                 .distinctUntilChanged()
                 .collectLatest { q ->
                     currentPage = 1
@@ -50,8 +52,21 @@ class HomeViewModel @Inject constructor(
                     }
                     _uiState.update { it.copy(isLoading = true, error = null, results = emptyList(), canLoadMore = false) }
                     try {
-                        val page = songRepository.searchSongs(q, page = 1)
-                        _uiState.update { it.copy(results = page.results, isLoading = false, canLoadMore = page.hasMore) }
+                        var emissionIndex = 0
+                        songRepository.searchSongs(q, page = 1).collect { page ->
+                            val isFinal = emissionIndex > 0
+                            _uiState.update {
+                                it.copy(
+                                    results = page.results,
+                                    // Keep the spinner up only while DB returned nothing AND UG hasn't responded yet.
+                                    isLoading = !isFinal && page.results.isEmpty(),
+                                    canLoadMore = page.hasMore
+                                )
+                            }
+                            emissionIndex++
+                        }
+                        // Guard against the rare case where the flow completes with zero emissions.
+                        _uiState.update { if (it.isLoading) it.copy(isLoading = false) else it }
                     } catch (e: Exception) {
                         _uiState.update { it.copy(isLoading = false, error = "Search failed. Try again.") }
                     }
@@ -73,19 +88,18 @@ class HomeViewModel @Inject constructor(
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
                 val nextPage = currentPage + 1
-                val result = songRepository.searchSongs(query, page = nextPage)
-                if (_uiState.value.query == query) {
-                    currentPage = nextPage
-                    _uiState.update {
-                        it.copy(
-                            results = it.results + result.results,
-                            isLoadingMore = false,
-                            canLoadMore = result.hasMore
-                        )
+                songRepository.searchSongs(query, page = nextPage).collect { result ->
+                    if (_uiState.value.query == query) {
+                        currentPage = nextPage
+                        _uiState.update {
+                            it.copy(
+                                results = it.results + result.results,
+                                canLoadMore = result.hasMore
+                            )
+                        }
                     }
-                } else {
-                    _uiState.update { it.copy(isLoadingMore = false) }
                 }
+                _uiState.update { it.copy(isLoadingMore = false) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoadingMore = false) }
             }

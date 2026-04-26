@@ -21,7 +21,10 @@ import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -66,13 +69,73 @@ class SupabaseSongRepository @Inject constructor(
         if (remote.isNotEmpty()) songDao.insertAll(remote.map { it.toEntity() })
     }
 
-    override suspend fun searchSongs(query: String, page: Int): SearchPage {
+    override fun searchSongs(query: String, page: Int): Flow<SearchPage> = flow {
+        if (page > 1) {
+            emit(invokeUgSearch(query, page))
+            return@flow
+        }
+        coroutineScope {
+            val ugDeferred = async { runCatching { invokeUgSearch(query, page) } }
+            val dbResults = invokeDbSearch(query).results
+            // Emit DB rows immediately so the UI doesn't wait for the slow UG leg.
+            emit(SearchPage(results = dbResults, hasMore = false))
+
+            val ugPage = ugDeferred.await().getOrElse {
+                Log.w("SongRepository", "UG search failed: ${it.message}")
+                return@coroutineScope
+            }
+            emit(mergeDbAndUg(dbResults, ugPage))
+        }
+    }
+
+    private suspend fun invokeDbSearch(query: String): SearchPage {
         val response = client.functions.invoke(
             function = "search-songs",
-            body = buildJsonObject { put("query", query); put("page", page) }
+            body = buildJsonObject {
+                put("query", query)
+                put("page", 1)
+                put("mode", "db")
+            }
         )
         val sr = response.body<SearchResponse>()
         return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
+    }
+
+    private suspend fun invokeUgSearch(query: String, page: Int): SearchPage {
+        val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
+        val baseUrl = "https://www.ultimate-guitar.com/search.php?page=$page&value=$encodedQuery"
+        val (titleHtml, artistHtml) = coroutineScope {
+            val title = async { fetchUGHtml("$baseUrl&search_type=title") }
+            val artist = async { fetchUGHtml("$baseUrl&search_type=artist") }
+            title.await() to artist.await()
+        }
+        val response = client.functions.invoke(
+            function = "search-songs",
+            body = buildJsonObject {
+                put("query", query)
+                put("page", page)
+                put("mode", "ug")
+                if (titleHtml != null) put("title_html", titleHtml)
+                if (artistHtml != null) put("artist_html", artistHtml)
+            }
+        )
+        val sr = response.body<SearchResponse>()
+        return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
+    }
+
+    private fun mergeDbAndUg(dbResults: List<SearchResult>, ugPage: SearchPage): SearchPage {
+        val ugByUrl = ugPage.results.associateBy { it.tabUrl }
+        val enrichedDb = dbResults.map { db ->
+            val ug = if (db.tabUrl.isNotBlank()) ugByUrl[db.tabUrl] else null
+            if (ug == null) db
+            else db.copy(
+                rating = if (db.rating == 0f) ug.rating else db.rating,
+                votes = if (db.votes <= 0) ug.votes else db.votes
+            )
+        }
+        val savedUrls = dbResults.mapNotNull { it.tabUrl.ifBlank { null } }.toSet()
+        val newUg = ugPage.results.filterNot { it.tabUrl in savedUrls }
+        return SearchPage(results = enrichedDb + newUg, hasMore = ugPage.hasMore)
     }
 
     override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
