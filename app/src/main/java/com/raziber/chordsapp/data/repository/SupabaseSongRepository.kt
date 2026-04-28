@@ -9,6 +9,9 @@ import com.raziber.chordsapp.data.remote.GetSongResponse
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SearchResponse
 import com.raziber.chordsapp.data.remote.SongDto
+import com.raziber.chordsapp.data.remote.UgScrapedResult
+import com.raziber.chordsapp.data.remote.UgSearchPage
+import com.raziber.chordsapp.data.remote.UgWebViewFetcher
 import com.raziber.chordsapp.data.remote.toDomain
 import com.raziber.chordsapp.data.remote.toEntity
 import com.raziber.chordsapp.domain.model.SearchPage
@@ -20,25 +23,22 @@ import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.net.HttpURLConnection
-import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SupabaseSongRepository @Inject constructor(
     private val songDao: SongDao,
-    private val supabaseClientProvider: SupabaseClientProvider
+    private val supabaseClientProvider: SupabaseClientProvider,
+    private val ugWebViewFetcher: UgWebViewFetcher
 ) : SongRepository {
 
     private val client get() = supabaseClientProvider.client
@@ -84,6 +84,7 @@ class SupabaseSongRepository @Inject constructor(
                 Log.w("SongRepository", "UG search failed: ${it.message}")
                 return@coroutineScope
             }
+            Log.d("SongRepository", "UG page returned: results=${ugPage.results.size} hasMore=${ugPage.hasMore}")
             emit(mergeDbAndUg(dbResults, ugPage))
         }
     }
@@ -102,25 +103,51 @@ class SupabaseSongRepository @Inject constructor(
     }
 
     private suspend fun invokeUgSearch(query: String, page: Int): SearchPage {
+        // UG search is fully client-side now: WebView loads the page (passing CF), JS
+        // extractor reads the rendered DOM. Bypasses the edge function entirely for UG.
         val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
-        val baseUrl = "https://www.ultimate-guitar.com/search.php?page=$page&value=$encodedQuery"
-        val (titleHtml, artistHtml) = coroutineScope {
-            val title = async { fetchUGHtml("$baseUrl&search_type=title") }
-            val artist = async { fetchUGHtml("$baseUrl&search_type=artist") }
-            title.await() to artist.await()
+        val url = "https://www.ultimate-guitar.com/search.php?page=$page&value=$encodedQuery&search_type=title"
+        val ugPage = ugWebViewFetcher.fetchSearchResults(url) ?: return SearchPage(emptyList(), false)
+        return toSearchPage(ugPage)
+    }
+
+    private fun toSearchPage(ug: UgSearchPage): SearchPage {
+        // UG's data-tab-id is per-transcription, not per-song, so the same song appears
+        // multiple times (different uploaders). Group by URL slug — /tab/<artist>/<title>
+        // is identical across transcriptions of the same song — and keep the top-voted.
+        val collapsed = ug.results
+            .filter { keepableUgResult(it) }
+            .groupBy { ugSongKey(it.tabUrl) }
+            .values
+            .map { group -> group.maxByOrNull { it.votes } ?: group.first() }
+        val results = collapsed.map { r ->
+            SearchResult(
+                id = r.songId.toString(),
+                title = r.songName,
+                artist = r.artistName,
+                type = r.type,
+                rating = r.rating.toFloat(),
+                votes = r.votes,
+                tabUrl = r.tabUrl,
+                contentVersion = null
+            )
         }
-        val response = client.functions.invoke(
-            function = "search-songs",
-            body = buildJsonObject {
-                put("query", query)
-                put("page", page)
-                put("mode", "ug")
-                if (titleHtml != null) put("title_html", titleHtml)
-                if (artistHtml != null) put("artist_html", artistHtml)
-            }
+        return SearchPage(results = results, hasMore = ug.hasMore)
+    }
+
+    private fun keepableUgResult(r: UgScrapedResult): Boolean =
+        r.type != "Official" &&
+            r.type != "Pro" &&
+            !r.tabUrl.startsWith("https://www.ultimate-guitar.com/pro")
+
+    private fun ugSongKey(tabUrl: String): String {
+        // /tab/<artist-slug>/<title-slug>-<typename>-<tabId>  →  /tab/<artist-slug>/<title-slug>
+        val path = tabUrl.substringBefore('?').substringBefore('#')
+        val withoutId = path.replace(Regex("-\\d+$"), "")
+        return withoutId.replace(
+            Regex("-(?:chords|tab|tabs|bass|ukulele|official|tab-pro|pro|guitar-pro|power|drums|video)$"),
+            ""
         )
-        val sr = response.body<SearchResponse>()
-        return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
     }
 
     private fun mergeDbAndUg(dbResults: List<SearchResult>, ugPage: SearchPage): SearchPage {
@@ -139,8 +166,6 @@ class SupabaseSongRepository @Inject constructor(
     }
 
     override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
-        // Fetch the UG page from the device — mobile IPs are not blocked by Cloudflare,
-        // unlike Supabase's datacenter IPs which get consistently blocked on tab pages.
         val html = fetchUGHtml(tabUrl)
         val response = client.functions.invoke(
             function = "get-song",
@@ -153,22 +178,14 @@ class SupabaseSongRepository @Inject constructor(
         return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
     }
 
-    private suspend fun fetchUGHtml(url: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.6099.115 Mobile Safari/537.36"
-            )
-            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            connection.inputStream.bufferedReader().readText()
-        } catch (e: Exception) {
-            Log.w("SongRepository", "UG prefetch failed, falling back to edge function fetch: ${e.message}")
-            null
+    // Cloudflare blocks plain HttpURLConnection / OkHttp on UG (TLS/HTTP fingerprinting).
+    // Route through a hidden WebView that runs the JS challenge and persists cf_clearance.
+    private suspend fun fetchUGHtml(url: String): String? {
+        val html = ugWebViewFetcher.fetchHtml(url)
+        if (html == null) {
+            Log.w("SongRepository", "UG WebView fetch returned null for $url")
         }
+        return html
     }
 
     companion object {

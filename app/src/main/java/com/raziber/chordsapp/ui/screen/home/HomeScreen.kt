@@ -69,14 +69,16 @@ fun HomeScreen(
 
             else -> {
                 val listState = rememberLazyListState()
-                val nearBottom = remember {
-                    derivedStateOf {
-                        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-                        lastVisible >= listState.layoutInfo.totalItemsCount - 3
-                    }
+                // Trigger more loads when the viewport isn't full yet (auto-fill on first
+                // search) OR the user has scrolled near the bottom. Reading state and
+                // listState directly recomposes only when those values flip.
+                val needsMore = state.canLoadMore && !state.isLoadingMore && run {
+                    if (!listState.canScrollForward) return@run true
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@run false
+                    lastVisible >= listState.layoutInfo.totalItemsCount - 3
                 }
-                LaunchedEffect(nearBottom.value) {
-                    if (nearBottom.value && state.canLoadMore) onLoadMore()
+                LaunchedEffect(needsMore) {
+                    if (needsMore) onLoadMore()
                 }
 
                 LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(0.dp)) {

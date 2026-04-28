@@ -50,7 +50,7 @@ class HomeViewModel @Inject constructor(
                         _uiState.update { it.copy(results = emptyList(), isLoading = false, error = null, canLoadMore = false) }
                         return@collectLatest
                     }
-                    _uiState.update { it.copy(isLoading = true, error = null, results = emptyList(), canLoadMore = false) }
+                    _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null, results = emptyList(), canLoadMore = false) }
                     try {
                         var emissionIndex = 0
                         songRepository.searchSongs(q, page = 1).collect { page ->
@@ -58,17 +58,19 @@ class HomeViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     results = page.results,
-                                    // Keep the spinner up only while DB returned nothing AND UG hasn't responded yet.
+                                    // Spinner: top-level until the first non-empty emission; inline (isLoadingMore)
+                                    // while UG is still fetching after DB has shown.
                                     isLoading = !isFinal && page.results.isEmpty(),
+                                    isLoadingMore = !isFinal && page.results.isNotEmpty(),
                                     canLoadMore = page.hasMore
                                 )
                             }
                             emissionIndex++
                         }
-                        // Guard against the rare case where the flow completes with zero emissions.
-                        _uiState.update { if (it.isLoading) it.copy(isLoading = false) else it }
+                        // Flow ended (UG may have failed silently). Clear any leftover spinners.
+                        _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
                     } catch (e: Exception) {
-                        _uiState.update { it.copy(isLoading = false, error = "Search failed. Try again.") }
+                        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, error = "Search failed. Try again.") }
                     }
                 }
         }
