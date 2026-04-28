@@ -37,4 +37,10 @@ Anything else: related bugs, screenshots, log snippets, decisions.
 
 ## Resolution
 
-Filled in once FIXED / WONTFIX / INVALID. Link the commit or PR.
+Filled in once FIXED / WONTFIX / INVALID. Link the commit or PR. Include:
+
+### How to verify the fix
+
+Concrete steps the user can run to confirm the issue is gone — actual queries, screens, expected outcomes. Cover both:
+- Positive case: the bug scenario, now resolved.
+- Negative case: any path that previously worked, still works.

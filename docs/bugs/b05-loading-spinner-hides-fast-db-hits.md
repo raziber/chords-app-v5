@@ -48,3 +48,27 @@ Took approach (1) from the fix sketch.
 Commits: `680a79c` (edge function), `b6bc116` (Kotlin).
 
 Note: B14 ("loading more from UG" affordance below the DB rows) is now visible — when the DB returns rows fast and UG is still pending, the user sees DB results with no indication more are coming.
+
+### How to verify the fix
+
+1. **DB hit shows before UG.**
+   - Pick a query with a known DB row (e.g. one of the seeded songs — `wonderwall`, `everlong`).
+   - Throttle the network or use a slow connection so the UG fetch takes a couple of seconds.
+   - Type the query. The DB row should render within a few hundred ms — *before* UG returns.
+   - The spinner should clear once the DB row appears, not wait for the UG leg.
+   - A moment later, additional UG rows should append below the DB row(s).
+2. **UG-only query (regression check).**
+   - Pick a query the DB does not have (e.g. an obscure song).
+   - Type it. The list should populate normally once UG returns.
+   - The spinner should stay until the final emission for that query (no DB rows means the first emission is empty and the VM should not clear the spinner on it).
+3. **UG failure tolerance.**
+   - Force the device prefetch to fail (airplane mode after typing, or temporarily break the UG URL in `SupabaseSongRepository.fetchUGHtml`).
+   - Search a query with DB rows. DB rows should still appear; the search should not error out.
+   - The error banner should not replace the DB results.
+4. **No stale results across query changes.**
+   - Type a query, wait for partial results, then quickly type a different query.
+   - Confirm the first query's results don't leak into the second's list (the VM's `collectLatest` should cancel the older flow).
+5. **Edge-function smoke test for the new modes.**
+   - `mode=db`: `curl -s -X POST <SUPABASE_URL>/functions/v1/search-songs -H 'Authorization: Bearer <ANON>' -d '{"query":"wonderwall","mode":"db"}' | jq` — should return only DB rows, no UG fetch latency.
+   - `mode=ug`: same but `"mode":"ug"` — should return only UG rows.
+   - `mode=both` (default): merged response, same shape as before.

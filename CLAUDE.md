@@ -66,3 +66,8 @@ When a task is repetitive or touches many files (renames, codegen, migrations, f
 
 - After touching any API call logic, run the call and inspect the actual response — do not assume the shape or content is correct.
 - After any code change, run `.\scripts\run-debug.ps1`. If no device is connected, build only. Do not skip this step.
+- After each change, describe how to verify it manually: which screen to open, what to tap, and what the expected result is.
+- When writing new logic, write a unit test for it in the same change.
+- Run the test with `./gradlew test` and fix any failures before finishing.
+- Prefer writing the test first, then implementing until it passes.
+- When fixing a bug, first write a test that reproduces it (it should fail), then fix the code until the test passes.
