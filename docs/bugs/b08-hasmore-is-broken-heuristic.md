@@ -1,6 +1,6 @@
 # B08 — `hasMore` is a broken heuristic
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-26
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -38,4 +38,31 @@ This bug is a force multiplier — fixing it unblocks B02 and lessens the impact
 
 ## Resolution
 
-—
+Drive `hasMore` off UG's pagination metadata (`store.page.data.pagination.current` vs `total`)
+when present. Combine across the title and artist legs — there are more pages if either leg
+reports more. Fall back to the old "got any unfiltered results" heuristic only when neither leg
+exposes pagination (Cloudflare block, parser miss); the false-positive of one wasted request at
+the end is bounded.
+
+Eliminates the false-positive case (page 1 returns 1 UG result → page 2 wasted) and reduces the
+false-negative case to genuine UG outages where there's no metadata to read either way. DB
+overflow remains tracked under [B09](b09-page2-loses-db-overflow.md).
+
+Changed: [supabase/functions/search-songs/index.ts](../../supabase/functions/search-songs/index.ts) — `fetchUGResults` now returns `{ results, hasMore }`; `searchUG` aggregates the legs; the handler surfaces UG's pagination signal.
+
+### How to verify the fix
+
+1. **False-positive case (was: page 1 returns 1 UG result → spinner triggers a wasted page 2 fetch).**
+   - Search a query whose UG response has only 1 page total (typically a long, unique-ish query: e.g. `wonderwall acoustic` or any obscure artist name).
+   - Scroll to the bottom — the loading spinner under the list should NOT appear.
+   - Watch the network: no second call to the `search-songs` edge function should fire.
+2. **Healthy multi-page case (regression check).**
+   - Search a popular query (e.g. `love`).
+   - Scroll to the bottom — the spinner appears, more rows load.
+   - Repeat scroll-to-bottom and confirm pages keep coming until UG runs out, at which point the spinner stops appearing.
+3. **Cloudflare-block fallback (regression check).**
+   - Force the device prefetch to fail (airplane mode → toggle wifi back on quickly so the UG HTML fetch fails but Supabase is reachable; or temporarily change the UG URL in `SupabaseSongRepository.fetchUGHtml` to a bogus host).
+   - Search anything. Pagination should still attempt one more fetch (`hasMore` falls back to `results.length > 0`) instead of being permanently disabled.
+4. **Edge-function smoke test (optional, faster than running the app).**
+   - `curl -s -X POST <SUPABASE_URL>/functions/v1/search-songs -H 'Authorization: Bearer <ANON>' -d '{"query":"wonderwall","page":1}' | jq '.hasMore, (.results|length)'`
+   - With UG reachable, `hasMore` should be a boolean and reflect UG's `pagination.current < pagination.total`, not just `results.length > 0`.
