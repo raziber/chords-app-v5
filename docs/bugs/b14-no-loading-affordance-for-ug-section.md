@@ -1,6 +1,6 @@
 # B14 — When UG is slow/failing, user has no signal that UG was even tried
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-29
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -27,4 +27,16 @@ Pair with B05.
 
 ## Resolution
 
-—
+[HomeViewModel](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeViewModel.kt)
+now flips `isLoadingMore = true` on the DB emission and clears it once UG arrives, so the
+inline spinner already rendered for pagination doubles as the "UG is still fetching" affordance
+below the DB rows. Commit `a488aa8`.
+
+UG-error messaging (a quiet inline note instead of silent emptiness) was not added — the
+WebView path in B01 means UG outright failure is rare. Revisit if it becomes a real symptom.
+
+### How to verify the fix
+
+1. Search a query with a known DB hit on a slow connection. DB rows render first; an inline
+   spinner appears below them while UG is being fetched, then disappears when UG rows append.
+2. Search a query with no DB hit. Top-level spinner shows until UG returns.

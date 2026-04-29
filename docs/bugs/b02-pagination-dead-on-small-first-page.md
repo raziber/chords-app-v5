@@ -1,6 +1,6 @@
 # B02 — Pagination never triggers when page 1 returns very few results
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-29
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -44,4 +44,15 @@ Strongly related to [B08](b08-hasmore-is-broken-heuristic.md) — the pagination
 
 ## Resolution
 
-—
+H1 confirmed once UG started returning real results again (see B01/B03). The remaining
+"pagination feels dead on a tiny page" symptom is gone because [HomeScreen.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt)
+now triggers `onLoadMore` when the list isn't yet scrollable (auto-fill) in addition to the
+near-bottom check, and `hasMore` is no longer a "got any results" heuristic ([B08](b08-hasmore-is-broken-heuristic.md)).
+Commit `a488aa8`.
+
+### How to verify the fix
+
+1. Search a query whose page 1 returns a handful of rows. The list keeps fetching pages until
+   the viewport is full or UG runs out — you should not be stuck staring at 2 rows.
+2. Scroll down once the list IS scrollable; pagination still fires near the bottom (3 items
+   before the end).

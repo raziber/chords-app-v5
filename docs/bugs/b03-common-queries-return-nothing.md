@@ -1,6 +1,6 @@
 # B03 — Obvious queries (e.g. `how`) return zero results
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-29
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -42,4 +42,14 @@ Likely the same root cause as [B01](b01-ug-results-not-appended-after-db.md) (UG
 
 ## Resolution
 
-—
+Cause was a combination of H1 and H3. Cloudflare 403'd the UG fetch (device + datacenter), and
+UG had also dropped the `data-content="..."` JSON the regex parsed — so even an HTML response
+that got through wouldn't yield results.
+
+Fixed alongside B01 by routing UG through a hidden WebView and scraping the rendered DOM. See
+commit `a488aa8`.
+
+### How to verify the fix
+
+1. Type `how`. The list should populate with UG matches within a couple of seconds.
+2. Try a long-tail query (`hotel`, `wonder`, `live`). All should return non-empty results.

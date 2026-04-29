@@ -1,6 +1,6 @@
 # B01 — UG results don't appear when DB has matches
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-29
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -43,4 +43,17 @@ Likely overlaps with [B03](b03-common-queries-return-nothing.md), [B05](b05-load
 
 ## Resolution
 
-—
+H1 was the cause. Cloudflare 403'd both the device prefetch (TLS fingerprint, not just headers)
+and the edge-function fallback (datacenter IP), so the UG leg always returned `[]` while the
+DB leg surfaced any cached rows on its own.
+
+Routed UG through a hidden WebView (commit `a488aa8`) that runs the JS challenge and persists
+`cf_clearance`. Search results now come from a JS scrape of the rendered DOM rather than the
+old `data-content` regex.
+
+### How to verify the fix
+
+1. Search a query with a known DB match (e.g. `wonderwall`). DB row appears first; UG rows
+   append below within a couple of seconds.
+2. Search a non-DB query (e.g. `bohemian rhapsody`). UG rows fill the screen without any DB
+   rows.

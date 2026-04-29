@@ -1,6 +1,6 @@
 # B10 — DB↔UG dedup keyed on `tab_url`, so the same song with a different URL duplicates
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-04-29
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -33,4 +33,18 @@ User has not reported this directly yet, but it's worth tracking because it'll s
 
 ## Resolution
 
-—
+UG no longer exposes a per-song `song_id` in the rendered page — only the per-transcription
+`data-tab-id`. The closest stable per-song key we still get is the URL slug:
+`/tab/<artist-slug>/<title-slug>` is identical across every transcription of the same song.
+
+Within-UG dedup now groups by that slug and keeps the highest-voted entry
+([SupabaseSongRepository.kt](../../app/src/main/java/com/raziber/chordsapp/data/repository/SupabaseSongRepository.kt)
+`ugSongKey` + `toSearchPage`). DB-vs-UG dedup uses the same `tab_url` Set as before, which is
+now sufficient because UG's de-duped result set carries one URL per song. Commit `a488aa8`.
+
+### How to verify the fix
+
+1. Search a song with many transcriptions on UG (e.g. `wonderwall`). The list shows one row
+   per song, not one per uploader.
+2. Save the top-voted version, search again — only one row appears (the saved DB row), not a
+   duplicate UG entry for a different transcription of the same song.
