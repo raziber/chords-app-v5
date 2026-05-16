@@ -32,8 +32,12 @@ internal fun groupResultsBySong(results: List<SearchResult>): List<SearchResultG
         buckets.getOrPut(groupKey(r)) { mutableListOf() }.add(r)
     }
     return buckets.values.map { bucket ->
+        // Primary is the first-seen variant, not the highest-voted one. This pins the
+        // row's title/subtitle so it doesn't flip when UG arrives a moment after the
+        // DB-only first emission and adds higher-voted variants for the same song.
+        // Variants are still sorted by votes desc for the dropdown.
         val sorted = bucket.sortedWith(compareByDescending<SearchResult> { it.votes }.thenBy { it.type })
-        SearchResultGroup(primary = sorted.first(), variants = sorted)
+        SearchResultGroup(primary = bucket.first(), variants = sorted)
     }
 }
 

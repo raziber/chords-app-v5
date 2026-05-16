@@ -1,5 +1,11 @@
 package com.raziber.chordsapp.ui.screen.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,6 +156,7 @@ private fun SearchField(
     )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ResultsList(
     state: HomeUiState,
@@ -181,7 +188,8 @@ private fun ResultsList(
                 },
                 onVariantClick = { v ->
                     onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
-                }
+                },
+                modifier = Modifier.animateItemPlacement()
             )
         }
         if (state.isLoadingMore) {
@@ -205,10 +213,11 @@ private fun SongRow(
     group: SearchResultGroup,
     onClick: () -> Unit,
     onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val primary = group.primary
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -218,7 +227,8 @@ private fun SongRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .animateContentSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -235,10 +245,21 @@ private fun SongRow(
                     maxLines = 1,
                 )
             }
-            if (primary.votes > 0) {
+            // Chips can pop in on the second emission (UG arrives with vote counts and
+            // additional transcription types). Fade + expand horizontally so the row
+            // settles smoothly instead of jumping.
+            AnimatedVisibility(
+                visible = primary.votes > 0,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
                 VotesChip(votes = primary.votes)
             }
-            if (group.variants.size > 1) {
+            AnimatedVisibility(
+                visible = group.variants.size > 1,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
                 VersionsChip(group = group, onVariantClick = onVariantClick)
             }
         }
