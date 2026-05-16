@@ -261,6 +261,18 @@ class SupabaseSongRepository @Inject constructor(
  */
 private val ALLOWED_SEARCH_TYPES = setOf("Chords", "Tab", "Bass", "Ukulele")
 
+// UG emits different type strings depending on the surface: search rows use
+// "Tab"/"Ukulele" (singular, scraped from URL slugs) while `tab_view.versions`
+// uses "Tabs"/"Ukulele Chords"/"Bass Tabs" (compound, scraped from UG's own
+// versions sidebar). Both refer to the same instrument variant, so we collapse
+// them onto a single canonical label.
+private val TYPE_ALIASES = mapOf(
+    "Tabs" to "Tab",
+    "Bass Tab" to "Bass",
+    "Bass Tabs" to "Bass",
+    "Ukulele Chords" to "Ukulele",
+)
+
 internal fun isAllowedSearchType(type: String): Boolean =
     canonicalSearchType(type) != null
 
@@ -270,5 +282,7 @@ internal fun isAllowedSearchType(type: String): Boolean =
  * when displaying or grouping by type so casing stays consistent regardless of
  * what the scraper emitted.
  */
-internal fun canonicalSearchType(type: String): String? =
-    ALLOWED_SEARCH_TYPES.firstOrNull { it.equals(type, ignoreCase = true) }
+internal fun canonicalSearchType(type: String): String? {
+    ALLOWED_SEARCH_TYPES.firstOrNull { it.equals(type, ignoreCase = true) }?.let { return it }
+    return TYPE_ALIASES.entries.firstOrNull { it.key.equals(type, ignoreCase = true) }?.value
+}

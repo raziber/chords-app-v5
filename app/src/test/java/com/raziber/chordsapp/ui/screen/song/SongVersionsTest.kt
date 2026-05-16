@@ -91,6 +91,48 @@ class SongVersionsTest {
     }
 
     @Test
+    fun `normalizes UG aliases used in tab_view versions field`() {
+        // UG's tab_view.versions emits compound labels ("Tabs", "Ukulele Chords",
+        // "Bass Tabs") that mean the same instrument variant as the singular names
+        // used in search rows. They should collapse onto the canonical labels and
+        // not be dropped by the allowlist.
+        val options = groupTypesFromTabVersions(
+            listOf(
+                v("Chords", votes = 421),
+                v("Tabs", votes = 734),
+                v("Ukulele Chords", votes = 1484),
+                v("Bass Tabs", votes = 50),
+            )
+        )
+
+        assertEquals(listOf("Ukulele", "Tab", "Chords", "Bass"), options.map { it.type })
+    }
+
+    @Test
+    fun `real UG payload for Love Yourself produces 3 instrument options`() {
+        // Captured live from logcat for the Justin Bieber Love Yourself page —
+        // versions=[Official(1095), Chords(421), Chords(239), Chords(36),
+        //           Ukulele Chords(1484), Tabs(734), Video(5), Pro(240)].
+        // Official/Pro/Video are excluded; the three remaining instruments
+        // (Chords, Tab, Ukulele) should all show in the switcher.
+        val options = groupTypesFromTabVersions(
+            listOf(
+                v("Official", votes = 1095),
+                v("Chords", votes = 421),
+                v("Chords", votes = 239),
+                v("Chords", votes = 36),
+                v("Ukulele Chords", votes = 1484),
+                v("Tabs", votes = 734),
+                v("Video", votes = 5),
+                v("Pro", votes = 240),
+            )
+        )
+
+        assertEquals(listOf("Ukulele", "Tab", "Chords"), options.map { it.type })
+        assertEquals(listOf(1484, 734, 421), options.map { it.votes })
+    }
+
+    @Test
     fun `all-disallowed input returns empty list`() {
         val options = groupTypesFromTabVersions(
             listOf(v("Drums", votes = 1), v("Video", votes = 2))
