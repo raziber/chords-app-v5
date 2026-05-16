@@ -28,6 +28,9 @@ Write-Host "Using device: $serial"
 if (-not $NoBuild) {
     Write-Host "Building debug APK..."
     .\gradlew.bat assembleDebug
+    if ($LASTEXITCODE -ne 0) {
+        throw "Gradle build failed (exit $LASTEXITCODE). Refusing to install stale APK."
+    }
 }
 
 $apkPath = Join-Path $PSScriptRoot "..\app\build\outputs\apk\debug\app-debug.apk"
