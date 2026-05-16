@@ -142,13 +142,15 @@ class UgWebViewFetcher @Inject constructor(
         suspendCancellableCoroutine { cont ->
             val deadline = System.currentTimeMillis() + timeoutMs
             var resumed = false
-            val pending = mutableListOf<Runnable>()
+            // Only one probe is ever scheduled at a time — each probe() either resumes or
+            // re-posts itself once its JS callback fires.
+            var pendingProbe: Runnable? = null
 
             fun resume(success: Boolean) {
                 if (resumed) return
                 resumed = true
-                pending.forEach(mainHandler::removeCallbacks)
-                pending.clear()
+                pendingProbe?.let(mainHandler::removeCallbacks)
+                pendingProbe = null
                 if (cont.isActive) cont.resume(success)
             }
 
@@ -168,7 +170,7 @@ class UgWebViewFetcher @Inject constructor(
                         }
                         else -> {
                             val r = Runnable { probe() }
-                            pending.add(r)
+                            pendingProbe = r
                             mainHandler.postDelayed(r, 300)
                         }
                     }
