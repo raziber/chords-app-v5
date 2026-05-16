@@ -7,7 +7,7 @@ import com.raziber.chordsapp.data.repository.canonicalSearchType
  * One row in the song-page version switcher: the highest-voted transcription of
  * a given type (Chords / Tab / Bass / Ukulele) for the currently-open song.
  */
-internal data class SongTypeOption(
+data class SongTypeOption(
     val type: String,
     val votes: Int,
     val tabUrl: String,

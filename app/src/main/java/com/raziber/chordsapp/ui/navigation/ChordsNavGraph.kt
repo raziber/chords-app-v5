@@ -53,6 +53,7 @@ import com.raziber.chordsapp.ui.screen.library.LibraryScreen
 import com.raziber.chordsapp.ui.screen.library.LibraryViewModel
 import com.raziber.chordsapp.ui.screen.settings.SettingsScreen
 import com.raziber.chordsapp.ui.screen.song.SongScreen
+import com.raziber.chordsapp.ui.screen.song.SongTypeOption
 import com.raziber.chordsapp.ui.screen.song.SongViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -244,7 +245,17 @@ fun ChordsNavGraph() {
                 SongScreen(
                     songId = songBackStackEntry.arguments?.getString(Routes.SONG_ID_ARG).orEmpty(),
                     state = state.value,
-                    onLoadSong = { arg -> viewModel.loadSong(arg, votes) }
+                    onLoadSong = { arg -> viewModel.loadSong(arg, votes) },
+                    onVariantClick = { option ->
+                        // Replace, don't push: switching types is "view this song a
+                        // different way," not "keep both open." popUpTo on the current
+                        // entry id keeps the back stack from growing with every switch.
+                        navController.navigate(
+                            "${Routes.SONG}/${Uri.encode(option.tabUrl)}?${Routes.SONG_VOTES_ARG}=${option.votes}"
+                        ) {
+                            popUpTo(songBackStackEntry.destination.id) { inclusive = true }
+                        }
+                    },
                 )
             }
 

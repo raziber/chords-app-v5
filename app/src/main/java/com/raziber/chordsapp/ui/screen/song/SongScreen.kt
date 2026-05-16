@@ -1,6 +1,7 @@
 package com.raziber.chordsapp.ui.screen.song
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,17 +14,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -35,12 +47,14 @@ import com.raziber.chordsapp.data.remote.LyricsLineDto
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SongLineDto
 import com.raziber.chordsapp.data.remote.TabBlockDto
+import com.raziber.chordsapp.domain.model.typeFromTabUrl
 
 @Composable
 fun SongScreen(
     songId: String,
     state: SongUiState,
-    onLoadSong: (String) -> Unit
+    onLoadSong: (String) -> Unit,
+    onVariantClick: (SongTypeOption) -> Unit = {},
 ) {
     LaunchedEffect(songId) { onLoadSong(songId) }
 
@@ -51,7 +65,7 @@ fun SongScreen(
         state.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(state.error, color = MaterialTheme.colorScheme.error)
         }
-        state.parsedSong != null -> ParsedSongContent(state.parsedSong)
+        state.parsedSong != null -> ParsedSongContent(state.parsedSong, onVariantClick)
         state.song != null -> Column(
             Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -83,13 +97,16 @@ fun SongScreen(
 }
 
 @Composable
-private fun ParsedSongContent(song: ParsedSongDto) {
+private fun ParsedSongContent(
+    song: ParsedSongDto,
+    onVariantClick: (SongTypeOption) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item { SongHeader(song) }
+        item { SongHeader(song, onVariantClick) }
 
         song.sections.forEach { section ->
             item { SectionLabel(section.name) }
@@ -102,7 +119,10 @@ private fun ParsedSongContent(song: ParsedSongDto) {
 }
 
 @Composable
-private fun SongHeader(song: ParsedSongDto) {
+private fun SongHeader(
+    song: ParsedSongDto,
+    onVariantClick: (SongTypeOption) -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -122,7 +142,7 @@ private fun SongHeader(song: ParsedSongDto) {
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            val chips = buildList {
+            val metaChips = buildList {
                 song.tonality?.takeIf { it.isNotBlank() }?.let { add("Key  $it") }
                 song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
                 song.tuning?.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -130,9 +150,17 @@ private fun SongHeader(song: ParsedSongDto) {
                     ?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
                 if (song.votes > 0) add("${song.votes} ♥")
             }
-            if (chips.isNotEmpty()) {
+            val typeOptions = remember(song.versions) { groupTypesFromTabVersions(song.versions) }
+            val currentType = remember(song.sourceUrl) { typeFromTabUrl(song.sourceUrl) }
+            val showSwitcher = typeOptions.size > 1
+            if (showSwitcher || metaChips.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                MetaChipsRow(chips)
+                HeaderChipsRow(
+                    metaChips = metaChips,
+                    typeOptions = if (showSwitcher) typeOptions else emptyList(),
+                    currentType = currentType,
+                    onVariantClick = onVariantClick,
+                )
             }
         }
     }
@@ -141,13 +169,25 @@ private fun SongHeader(song: ParsedSongDto) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MetaChipsRow(chips: List<String>) {
+private fun HeaderChipsRow(
+    metaChips: List<String>,
+    typeOptions: List<SongTypeOption>,
+    currentType: String?,
+    onVariantClick: (SongTypeOption) -> Unit,
+) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        chips.forEach { MetaChip(it) }
+        if (typeOptions.isNotEmpty()) {
+            VersionSwitcherChip(
+                options = typeOptions,
+                currentType = currentType,
+                onVariantClick = onVariantClick,
+            )
+        }
+        metaChips.forEach { MetaChip(it) }
     }
 }
 
@@ -163,6 +203,84 @@ private fun MetaChip(label: String) {
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun VersionSwitcherChip(
+    options: List<SongTypeOption>,
+    currentType: String?,
+    onVariantClick: (SongTypeOption) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    // Fall back to the highest-voted option's label if we couldn't derive the
+    // current type from the URL — better than showing nothing.
+    val triggerLabel = currentType ?: options.first().type
+    Box {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.clickable { expanded = true },
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            ) {
+                Text(
+                    triggerLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { opt ->
+                val isCurrent = opt.type == currentType
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                opt.type,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (opt.votes > 0) {
+                                Text(
+                                    text = opt.votes.toString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                            }
+                            if (isCurrent) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = "Current version",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Spacer(Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        if (!isCurrent) onVariantClick(opt)
+                    },
+                )
+            }
+        }
     }
 }
 
