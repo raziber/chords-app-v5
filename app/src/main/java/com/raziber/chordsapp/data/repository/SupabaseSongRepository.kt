@@ -170,8 +170,7 @@ class SupabaseSongRepository @Inject constructor(
     )
 
     private fun keepableUgResult(r: UgScrapedResult): Boolean =
-        r.type != "Official" &&
-            r.type != "Pro" &&
+        isAllowedSearchType(r.type) &&
             !r.tabUrl.startsWith("https://www.ultimate-guitar.com/pro")
 
     private fun mergeDbAndUg(dbResults: List<SearchResult>, ugPage: SearchPage): SearchPage {
@@ -251,3 +250,16 @@ class SupabaseSongRepository @Inject constructor(
         private val json = Json { ignoreUnknownKeys = true }
     }
 }
+
+/**
+ * Search shows only these UG transcription types. Everything else (Video, Drums,
+ * Guitar Pro, Power, Pro, Official, ...) is hidden — user only wants to play
+ * along on guitar, ukulele, or bass.
+ *
+ * Match is case-insensitive; UG normalizes to these casings but defensive in case
+ * the scraper falls through to a raw label.
+ */
+private val ALLOWED_SEARCH_TYPES = setOf("Chords", "Tab", "Bass", "Ukulele")
+
+internal fun isAllowedSearchType(type: String): Boolean =
+    ALLOWED_SEARCH_TYPES.any { it.equals(type, ignoreCase = true) }
