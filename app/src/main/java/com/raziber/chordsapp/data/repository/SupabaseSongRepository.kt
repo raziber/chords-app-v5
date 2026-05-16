@@ -17,6 +17,7 @@ import com.raziber.chordsapp.data.remote.toEntity
 import com.raziber.chordsapp.domain.model.SearchPage
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.model.Song
+import com.raziber.chordsapp.domain.model.dedupKey
 import com.raziber.chordsapp.domain.repository.SongRepository
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.gotrue.auth
@@ -76,15 +77,16 @@ class SupabaseSongRepository @Inject constructor(
         }
         coroutineScope {
             val ugDeferred = async { runCatching { invokeUgSearch(query, page) } }
-            val dbResults = invokeDbSearch(query).results
+            val dbResultsRaw = invokeDbSearch(query).results
+            val dbResults = dedupByKey(dbResultsRaw, label = "db[$query]")
             // Emit DB rows immediately so the UI doesn't wait for the slow UG leg.
             emit(SearchPage(results = dbResults, hasMore = false))
 
             val ugPage = ugDeferred.await().getOrElse {
-                Log.w("SongRepository", "UG search failed: ${it.message}")
+                Log.w(DEDUP_TAG, "UG search failed: ${it.message}")
                 return@coroutineScope
             }
-            Log.d("SongRepository", "UG page returned: results=${ugPage.results.size} hasMore=${ugPage.hasMore}")
+            Log.d(DEDUP_TAG, "UG page[$query]: ${ugPage.results.size} results, hasMore=${ugPage.hasMore}")
             emit(mergeDbAndUg(dbResults, ugPage))
         }
     }
@@ -112,26 +114,36 @@ class SupabaseSongRepository @Inject constructor(
     }
 
     private fun toSearchPage(ug: UgSearchPage): SearchPage {
-        // UG's data-tab-id is per-transcription, not per-song, so the same song appears
-        // multiple times (different uploaders). Group by URL slug — /tab/<artist>/<title>
-        // is identical across transcriptions of the same song — and keep the top-voted.
-        val collapsed = ug.results
+        // UG's data-tab-id is per-transcription, not per-song. Map to SearchResult
+        // first, then collapse by dedupKey() (song-level URL slug) keeping top-voted.
+        val mapped = ug.results
             .filter { keepableUgResult(it) }
-            .groupBy { ugSongKey(it.tabUrl) }
+            .map { r ->
+                SearchResult(
+                    id = r.songId.toString(),
+                    title = r.songName,
+                    artist = r.artistName,
+                    type = r.type,
+                    rating = r.rating.toFloat(),
+                    votes = r.votes,
+                    tabUrl = r.tabUrl,
+                    contentVersion = null
+                )
+            }
+        // Log the raw incoming UG rows so we can see the actual tabUrl shapes the
+        // WebView extractor is producing — Google's index can disagree with what UG
+        // serves to the live page.
+        if (mapped.isNotEmpty()) {
+            Log.d(DEDUP_TAG, "ug raw rows: ${mapped.size}")
+            mapped.forEach { r ->
+                Log.d(DEDUP_TAG, "  ug row title='${r.title}' type='${r.type}' votes=${r.votes} url=${r.tabUrl} -> key=${r.dedupKey()}")
+            }
+        }
+        val results = mapped
+            .groupBy { it.dedupKey() }
             .values
             .map { group -> group.maxByOrNull { it.votes } ?: group.first() }
-        val results = collapsed.map { r ->
-            SearchResult(
-                id = r.songId.toString(),
-                title = r.songName,
-                artist = r.artistName,
-                type = r.type,
-                rating = r.rating.toFloat(),
-                votes = r.votes,
-                tabUrl = r.tabUrl,
-                contentVersion = null
-            )
-        }
+        Log.d(DEDUP_TAG, "ug after collapse: ${results.size} results")
         return SearchPage(results = results, hasMore = ug.hasMore)
     }
 
@@ -140,29 +152,50 @@ class SupabaseSongRepository @Inject constructor(
             r.type != "Pro" &&
             !r.tabUrl.startsWith("https://www.ultimate-guitar.com/pro")
 
-    private fun ugSongKey(tabUrl: String): String {
-        // /tab/<artist-slug>/<title-slug>-<typename>-<tabId>  →  /tab/<artist-slug>/<title-slug>
-        val path = tabUrl.substringBefore('?').substringBefore('#')
-        val withoutId = path.replace(Regex("-\\d+$"), "")
-        return withoutId.replace(
-            Regex("-(?:chords|tab|tabs|bass|ukulele|official|tab-pro|pro|guitar-pro|power|drums|video)$"),
-            ""
-        )
-    }
-
     private fun mergeDbAndUg(dbResults: List<SearchResult>, ugPage: SearchPage): SearchPage {
-        val ugByUrl = ugPage.results.associateBy { it.tabUrl }
+        // Dedup by song-level URL slug, not exact tab_url: a saved DB row is usually a
+        // different transcription of the same song than what UG returns today, but the
+        // user expects to see one row per song.
+        val ugByKey = ugPage.results.associateBy { it.dedupKey() }
         val enrichedDb = dbResults.map { db ->
-            val ug = if (db.tabUrl.isNotBlank()) ugByUrl[db.tabUrl] else null
+            val ug = ugByKey[db.dedupKey()]
             if (ug == null) db
             else db.copy(
                 rating = if (db.rating == 0f) ug.rating else db.rating,
-                votes = if (db.votes <= 0) ug.votes else db.votes
+                // Always show the higher vote count — UG is the live source of truth.
+                votes = maxOf(db.votes, ug.votes)
             )
         }
-        val savedUrls = dbResults.mapNotNull { it.tabUrl.ifBlank { null } }.toSet()
-        val newUg = ugPage.results.filterNot { it.tabUrl in savedUrls }
+        val savedKeys = dbResults.map { it.dedupKey() }.toSet()
+        val newUg = ugPage.results.filterNot { it.dedupKey() in savedKeys }
+        Log.d(DEDUP_TAG, "merge db=${dbResults.size} ug=${ugPage.results.size} -> kept db=${enrichedDb.size} new ug=${newUg.size}")
+        if (enrichedDb.isNotEmpty()) {
+            enrichedDb.forEach { Log.d(DEDUP_TAG, "  out db title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
+        }
+        if (newUg.isNotEmpty()) {
+            newUg.forEach { Log.d(DEDUP_TAG, "  out ug title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
+        }
         return SearchPage(results = enrichedDb + newUg, hasMore = ugPage.hasMore)
+    }
+
+    /**
+     * Drops same-`dedupKey()` duplicates from a flat list, keeping the highest-voted
+     * entry for each key. Preserves first-seen position. Used on the DB-only emission
+     * (the same song could be saved as multiple Supabase rows by an older client).
+     */
+    private fun dedupByKey(rows: List<SearchResult>, label: String): List<SearchResult> {
+        if (rows.size < 2) return rows
+        val byKey = LinkedHashMap<String, SearchResult>(rows.size)
+        for (r in rows) {
+            val prev = byKey[r.dedupKey()]
+            if (prev == null || r.votes > prev.votes) byKey[r.dedupKey()] = r
+        }
+        if (byKey.size != rows.size) {
+            Log.d(DEDUP_TAG, "dedup $label: ${rows.size} -> ${byKey.size}")
+            rows.forEach { Log.d(DEDUP_TAG, "  in  $label title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
+            byKey.values.forEach { Log.d(DEDUP_TAG, "  out $label title='${it.title}' url=${it.tabUrl}") }
+        }
+        return byKey.values.toList()
     }
 
     override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {

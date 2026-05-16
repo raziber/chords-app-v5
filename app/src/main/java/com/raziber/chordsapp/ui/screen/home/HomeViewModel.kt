@@ -95,7 +95,7 @@ class HomeViewModel @Inject constructor(
                         currentPage = nextPage
                         _uiState.update {
                             it.copy(
-                                results = it.results + result.results,
+                                results = mergePagedResults(it.results, result.results),
                                 canLoadMore = result.hasMore
                             )
                         }

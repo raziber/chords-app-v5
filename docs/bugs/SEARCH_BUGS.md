@@ -22,6 +22,9 @@ Each entry links to a per-bug file with reproduction, hypotheses, evidence, and 
 | [B01](b01-ug-results-not-appended-after-db.md) | FIXED | UG results don't appear when DB has matches (or appear inconsistently) |
 | [B02](b02-pagination-dead-on-small-first-page.md) | FIXED | Pagination never triggers when page 1 returns very few results |
 | [B03](b03-common-queries-return-nothing.md) | FIXED | Obvious queries like `how` come back empty |
+| [B17](b17-pagination-duplicates-same-song-id.md) | FIXED | Same song appears twice when results span multiple pages |
+| [B18](b18-db-and-ug-duplicate-same-song.md) | FIXED | Same song appears twice when present in both DB and UG |
+| [B19](b19-persist-multiple-versions-and-vote-sync.md) | OPEN | DB cannot hold multiple versions per song; vote counts are not synced back from UG |
 
 ### Found by inspection
 
