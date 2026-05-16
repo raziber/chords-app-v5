@@ -121,10 +121,11 @@ private fun SongHeader(song: ParsedSongDto) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             val chips = buildList {
-                song.tonality?.let { add("Key  $it") }
+                song.tonality?.takeIf { it.isNotBlank() }?.let { add("Key  $it") }
                 song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
-                song.tuning?.let { add(it) }
-                song.difficulty?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
+                song.tuning?.takeIf { it.isNotBlank() }?.let { add(it) }
+                song.difficulty?.takeIf { it.isNotBlank() }
+                    ?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
                 if (song.votes > 0) add("${song.votes} ♥")
             }
             if (chips.isNotEmpty()) {
