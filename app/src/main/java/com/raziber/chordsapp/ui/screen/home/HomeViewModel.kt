@@ -74,6 +74,10 @@ class HomeViewModel @Inject constructor(
                         // it. If the flow ends after one emission (UG failed), clear it then too.
                         var sawFirstEmission = false
                         songRepository.searchSongs(q, page = 1).collect { page ->
+                            // Repo may have skipped past empty-after-filter UG pages; advance our
+                            // cursor by what was actually consumed so the next pagination doesn't
+                            // re-fetch already-seen pages.
+                            if (page.pagesConsumed > 0) currentPage = page.pagesConsumed
                             _uiState.update {
                                 if (!sawFirstEmission) {
                                     it.copy(
@@ -123,7 +127,9 @@ class HomeViewModel @Inject constructor(
                 val nextPage = currentPage + 1
                 val result = songRepository.searchSongs(query, page = nextPage).firstOrNull()
                 if (result != null && _uiState.value.query == query) {
-                    currentPage = nextPage
+                    // The repo may have skipped past empty-after-filter pages; advance by
+                    // however many UG pages were actually consumed.
+                    currentPage = nextPage + (result.pagesConsumed.coerceAtLeast(1) - 1)
                     _uiState.update {
                         it.copy(
                             results = mergePagedResults(it.results, result.results),

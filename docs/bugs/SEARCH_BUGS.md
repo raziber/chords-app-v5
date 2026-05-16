@@ -41,7 +41,7 @@ Each entry links to a per-bug file with reproduction, hypotheses, evidence, and 
 | [B11](b11-no-clear-button-no-ime-search.md) | FIXED | Search field has no IME `Search` action (clear button done) |
 | [B12](b12-generic-error-no-retry.md) | FIXED | Errors collapse to "Search failed. Try again." with no retry affordance |
 | [B14](b14-no-loading-affordance-for-ug-section.md) | FIXED | When UG is slow/failing, user sees only DB results with no hint that UG was tried |
-| [B15](b15-pro-official-filtered-may-leave-empty.md) | OPEN | UG `Official`/`Pro` filtering can leave a page with 0 results that still claims `hasMore` |
+| [B15](b15-pro-official-filtered-may-leave-empty.md) | FIXED | UG `Official`/`Pro` filtering can leave a page with 0 results that still claims `hasMore` |
 | [B16](b16-pagination-job-not-canceled-on-query-change.md) | OPEN | In-flight `loadNextPage` keeps running after the query changes |
 
 ## How to use this file

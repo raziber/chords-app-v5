@@ -76,22 +76,22 @@ class SupabaseSongRepository @Inject constructor(
     // First page: DB rows are emitted immediately, then a second emission with DB+UG merged.
     private fun firstPageFlow(query: String): Flow<SearchPage> = flow {
         coroutineScope {
-            val ugDeferred = async { runCatching { invokeUgSearch(query, page = 1) } }
+            val ugDeferred = async { runCatching { invokeUgSearchSkippingEmpty(query, startPage = 1) } }
             val dbResults = dedupByKey(invokeDbSearch(query).results, label = "db[$query]")
-            emit(SearchPage(results = dbResults, hasMore = false))
+            emit(SearchPage(results = dbResults, hasMore = false, pagesConsumed = 0))
 
             val ugPage = ugDeferred.await().getOrElse {
                 Log.w(DEDUP_TAG, "UG search failed: ${it.message}")
                 return@coroutineScope
             }
-            Log.d(DEDUP_TAG, "UG page[$query]: ${ugPage.results.size} results, hasMore=${ugPage.hasMore}")
+            Log.d(DEDUP_TAG, "UG page[$query]: ${ugPage.results.size} results, hasMore=${ugPage.hasMore}, consumed=${ugPage.pagesConsumed}")
             emit(mergeDbAndUg(dbResults, ugPage))
         }
     }
 
     // Pages 2+: UG-only, single emission. DB is fully loaded on the first emission.
     private fun nextPageFlow(query: String, page: Int): Flow<SearchPage> = flow {
-        emit(invokeUgSearch(query, page))
+        emit(invokeUgSearchSkippingEmpty(query, page))
     }
 
     private suspend fun invokeDbSearch(query: String): SearchPage {
@@ -107,7 +107,34 @@ class SupabaseSongRepository @Inject constructor(
         return SearchPage(results = sr.results.map { it.toDomain() }, hasMore = sr.hasMore)
     }
 
-    private suspend fun invokeUgSearch(query: String, page: Int): SearchPage {
+    /**
+     * Fetch UG starting at [startPage]. If a page is empty after Pro/Official filtering but UG
+     * still claims more pages exist, skip forward up to [maxExtraPages] times instead of handing
+     * the caller an empty page that they'd have to manually paginate past. Returns the first
+     * non-empty page found (or the last page tried if all were empty), with `pagesConsumed`
+     * reflecting how far the cursor moved so the caller can advance correctly.
+     */
+    private suspend fun invokeUgSearchSkippingEmpty(
+        query: String,
+        startPage: Int,
+        maxExtraPages: Int = 2
+    ): SearchPage {
+        var page = startPage
+        val lastPage = startPage + maxExtraPages
+        var last: SearchPage = SearchPage(emptyList(), hasMore = false, pagesConsumed = 0)
+        while (page <= lastPage) {
+            last = fetchSingleUgPage(query, page)
+            val consumed = page - startPage + 1
+            if (last.results.isNotEmpty() || !last.hasMore) {
+                return last.copy(pagesConsumed = consumed)
+            }
+            Log.d(DEDUP_TAG, "ug page $page empty after filter, skipping forward (hasMore=true)")
+            page++
+        }
+        return last.copy(pagesConsumed = lastPage - startPage + 1)
+    }
+
+    private suspend fun fetchSingleUgPage(query: String, page: Int): SearchPage {
         // UG search is fully client-side now: WebView loads the page (passing CF), JS
         // extractor reads the rendered DOM. Bypasses the edge function entirely for UG.
         val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
@@ -128,7 +155,7 @@ class SupabaseSongRepository @Inject constructor(
             .values
             .map { group -> group.maxByOrNull { it.votes } ?: group.first() }
         Log.d(DEDUP_TAG, "ug after collapse: ${results.size} results")
-        return SearchPage(results = results, hasMore = ug.hasMore)
+        return SearchPage(results = results, hasMore = ug.hasMore, pagesConsumed = 1)
     }
 
     private fun UgScrapedResult.toSearchResult() = SearchResult(
@@ -166,7 +193,11 @@ class SupabaseSongRepository @Inject constructor(
         Log.d(DEDUP_TAG, "merge db=${dbResults.size} ug=${ugPage.results.size} -> kept db=${enrichedDb.size} new ug=${newUg.size}")
         logRows("out db", enrichedDb)
         logRows("out ug", newUg)
-        return SearchPage(results = enrichedDb + newUg, hasMore = ugPage.hasMore)
+        return SearchPage(
+            results = enrichedDb + newUg,
+            hasMore = ugPage.hasMore,
+            pagesConsumed = ugPage.pagesConsumed
+        )
     }
 
     /**

@@ -1,6 +1,6 @@
 # B15 — UG `Official`/`Pro` filtering can leave a page empty while still claiming `hasMore`
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-05-17
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -40,4 +40,4 @@ Tied to [B01](b01-ug-results-not-appended-after-db.md), [B03](b03-common-queries
 
 ## Resolution
 
-—
+- 2026-05-17: `SupabaseSongRepository.invokeUgSearchSkippingEmpty` now skips forward up to 2 extra UG pages when the current one is empty after Pro/Official filtering. `SearchPage` gained a `pagesConsumed` field so the caller (`HomeViewModel`) advances its cursor by what was actually fetched, not just by 1. Page 1 no longer dead-ends on Pro-heavy queries; deeper pagination self-heals through the same mechanism.
