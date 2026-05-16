@@ -70,16 +70,14 @@ class SupabaseSongRepository @Inject constructor(
         if (remote.isNotEmpty()) songDao.insertAll(remote.map { it.toEntity() })
     }
 
-    override fun searchSongs(query: String, page: Int): Flow<SearchPage> = flow {
-        if (page > 1) {
-            emit(invokeUgSearch(query, page))
-            return@flow
-        }
+    override fun searchSongs(query: String, page: Int): Flow<SearchPage> =
+        if (page > 1) nextPageFlow(query, page) else firstPageFlow(query)
+
+    // First page: DB rows are emitted immediately, then a second emission with DB+UG merged.
+    private fun firstPageFlow(query: String): Flow<SearchPage> = flow {
         coroutineScope {
-            val ugDeferred = async { runCatching { invokeUgSearch(query, page) } }
-            val dbResultsRaw = invokeDbSearch(query).results
-            val dbResults = dedupByKey(dbResultsRaw, label = "db[$query]")
-            // Emit DB rows immediately so the UI doesn't wait for the slow UG leg.
+            val ugDeferred = async { runCatching { invokeUgSearch(query, page = 1) } }
+            val dbResults = dedupByKey(invokeDbSearch(query).results, label = "db[$query]")
             emit(SearchPage(results = dbResults, hasMore = false))
 
             val ugPage = ugDeferred.await().getOrElse {
@@ -89,6 +87,11 @@ class SupabaseSongRepository @Inject constructor(
             Log.d(DEDUP_TAG, "UG page[$query]: ${ugPage.results.size} results, hasMore=${ugPage.hasMore}")
             emit(mergeDbAndUg(dbResults, ugPage))
         }
+    }
+
+    // Pages 2+: UG-only, single emission. DB is fully loaded on the first emission.
+    private fun nextPageFlow(query: String, page: Int): Flow<SearchPage> = flow {
+        emit(invokeUgSearch(query, page))
     }
 
     private suspend fun invokeDbSearch(query: String): SearchPage {
