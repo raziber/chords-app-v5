@@ -3,6 +3,9 @@ package com.raziber.chordsapp.ui.screen.song
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +44,7 @@ fun SongScreen(
 
     when {
         state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         state.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(state.error, color = MaterialTheme.colorScheme.error)
@@ -48,12 +54,28 @@ fun SongScreen(
             Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(state.song.title, style = MaterialTheme.typography.headlineMedium)
-            Text(state.song.artist, style = MaterialTheme.typography.titleMedium)
-            Text(state.song.rawContent, fontFamily = FontFamily.Monospace)
+            Text(
+                state.song.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                state.song.artist,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                state.song.rawContent,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Song not found")
+            Text(
+                "Song not found",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -61,45 +83,101 @@ fun SongScreen(
 @Composable
 private fun ParsedSongContent(song: ParsedSongDto) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item {
-            Spacer(Modifier.height(8.dp))
-            Text(song.title, style = MaterialTheme.typography.headlineMedium)
-            Text(song.artist, style = MaterialTheme.typography.titleMedium)
-            val meta = buildList {
-                song.tonality?.let { add("Key: $it") }
-                song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
-                song.tuning?.let { add("Tuning: $it") }
-                song.difficulty?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
-                if (song.votes > 0) add("${song.votes} votes")
-            }.joinToString("  ·  ")
-            if (meta.isNotBlank()) {
-                Text(meta, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(16.dp))
-        }
+        item { SongHeader(song) }
 
         song.sections.forEach { section ->
-            item {
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = section.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(4.dp))
-            }
+            item { SectionLabel(section.name) }
             items(section.lines) { line -> SongLineItem(line) }
-            item { Spacer(Modifier.height(8.dp)) }
+            item { Spacer(Modifier.height(12.dp)) }
         }
 
         item { Spacer(Modifier.height(32.dp)) }
     }
+}
+
+@Composable
+private fun SongHeader(song: ParsedSongDto) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                song.artist,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val chips = buildList {
+                song.tonality?.let { add("Key  $it") }
+                song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
+                song.tuning?.let { add(it) }
+                song.difficulty?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
+                if (song.votes > 0) add("${song.votes} ♥")
+            }
+            if (chips.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                MetaChipsRow(chips)
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MetaChipsRow(chips: List<String>) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        chips.forEach { MetaChip(it) }
+    }
+}
+
+@Composable
+private fun MetaChip(label: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun SectionLabel(name: String) {
+    Spacer(Modifier.height(20.dp))
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        thickness = 1.dp
+    )
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary
+    )
+    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
@@ -108,20 +186,23 @@ private fun SongLineItem(line: SongLineDto) {
         is ChordLineDto -> Text(
             text = buildChordString(line),
             fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary
         )
         is LyricsLineDto -> Text(
             text = line.text,
             fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
         is TabBlockDto -> Column {
             line.lines.forEach { tabLine ->
                 Text(
                     text = tabLine,
                     fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
