@@ -25,6 +25,7 @@ Each entry links to a per-bug file with reproduction, hypotheses, evidence, and 
 | [B17](b17-pagination-duplicates-same-song-id.md) | FIXED | Same song appears twice when results span multiple pages |
 | [B18](b18-db-and-ug-duplicate-same-song.md) | FIXED | Same song appears twice when present in both DB and UG |
 | [B19](b19-persist-multiple-versions-and-vote-sync.md) | OPEN | DB cannot hold multiple versions per song; vote counts are not synced back from UG |
+| [B20](b20-get-song-extractjson-dead-after-webview-refactor.md) | FIXED | Tapping any UG search result fails with "Failed to load song" — `get-song` parser still reads dead `data-content=` blob |
 
 ### Found by inspection
 

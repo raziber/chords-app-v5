@@ -14,6 +14,7 @@ import android.webkit.WebViewClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,19 +84,33 @@ class UgWebViewFetcher @Inject constructor(
     }
 
     /**
-     * Loads a UG page (e.g. a single tab page) and returns the rendered HTML.
-     * Used by the song-detail flow which still parses HTML server-side.
+     * Loads a UG tab page and returns `window.UGAPP.store.page.data` serialized as JSON,
+     * or null if it didn't populate in time.
+     *
+     * UG no longer ships the page data as a `data-content=` HTML attribute — it's only
+     * populated at runtime by hydration JS — so we evaluate inside the WebView. We poll
+     * because `window.UGAPP` exists before its `.store.page.data` subtree is filled.
      */
-    suspend fun fetchHtml(url: String, timeoutMs: Long = 12_000): String? = mutex.withLock {
+    suspend fun fetchTabPageData(url: String, timeoutMs: Long = 12_000): String? = mutex.withLock {
         withContext(Dispatchers.Main) {
             try {
                 val wv = ensureWebView()
                 if (!loadPage(wv, url, timeoutMs)) return@withContext null
-                evaluateJavaScript(wv, "(function(){return document.documentElement.outerHTML;})();")
+                val extractor = "(function(){try{var d=window.UGAPP&&window.UGAPP.store&&" +
+                    "window.UGAPP.store.page&&window.UGAPP.store.page.data;" +
+                    "return d?JSON.stringify(d):null;}catch(e){return null;}})();"
+                val deadline = System.currentTimeMillis() + 6_000
+                while (System.currentTimeMillis() < deadline) {
+                    val raw = evaluateJavaScript(wv, extractor)
+                    if (raw != null) return@withContext raw
+                    delay(200)
+                }
+                Log.w(TAG, "fetchTabPageData: window.UGAPP.store.page.data never populated for $url")
+                null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "fetchHtml threw for $url: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, "fetchTabPageData threw for $url: ${e.javaClass.simpleName}: ${e.message}")
                 null
             }
         }

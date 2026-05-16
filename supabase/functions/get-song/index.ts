@@ -7,9 +7,7 @@ import {
   SongStats,
   Strumming,
   TabVersion,
-  UG_HEADERS,
   decodeHtmlEntities,
-  extractJson,
   parseChordShapes,
   parseContent,
   parseSongStats,
@@ -47,10 +45,12 @@ serve(async (req: Request) => {
   }
 
   try {
-    const { tab_url, votes = 0, html: providedHtml } = (await req.json()) as {
+    const { tab_url, votes = 0, page_data: providedPageData } = (await req.json()) as {
       tab_url: string;
       votes?: number;
-      html?: string; // pre-fetched by the app to bypass Cloudflare IP blocks
+      // JSON-stringified `window.UGAPP.store.page.data` snapshot fetched by the app's
+      // WebView. UG no longer ships this as static HTML; only the client can read it.
+      page_data?: string;
     };
 
     if (!tab_url) {
@@ -117,16 +117,19 @@ serve(async (req: Request) => {
       return json({ song, source: "cache" });
     }
 
-    // Fetch from UG — use app-provided HTML if present (avoids Cloudflare IP blocks on datacenter IPs)
-    const html = providedHtml ?? await fetch(tab_url, { headers: UG_HEADERS }).then((r) => r.text());
-    const data = extractJson(html);
-
-    if (!data) {
-      return json({ error: "Could not extract page data" }, 422);
+    // The app supplies a JSON-stringified window.UGAPP.store.page.data snapshot.
+    // Server-side fetch is no longer viable: UG stopped embedding the data in HTML,
+    // and Cloudflare blocks datacenter IPs anyway.
+    if (!providedPageData) {
+      return json({ error: "page_data required" }, 400);
     }
-
     // deno-lint-ignore no-explicit-any
-    const pageData = (data as any)?.store?.page?.data;
+    let pageData: any;
+    try {
+      pageData = JSON.parse(providedPageData);
+    } catch {
+      return json({ error: "Invalid page_data JSON" }, 400);
+    }
     const tab = pageData?.tab;
     const tabView = pageData?.tab_view ?? {};
     const tabMeta = tabView?.meta ?? {};

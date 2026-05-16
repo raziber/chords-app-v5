@@ -199,26 +199,21 @@ class SupabaseSongRepository @Inject constructor(
     }
 
     override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
-        val html = fetchUGHtml(tabUrl)
+        // UG dropped its data-content= JSON blob; the parser now consumes
+        // window.UGAPP.store.page.data, which is only populated inside a WebView.
+        val pageData = ugWebViewFetcher.fetchTabPageData(tabUrl)
+        if (pageData == null) {
+            Log.w("SongRepository", "fetchTabPageData returned null for $tabUrl")
+        }
         val response = client.functions.invoke(
             function = "get-song",
             body = buildJsonObject {
                 put("tab_url", tabUrl)
                 put("votes", votes)
-                if (html != null) put("html", html)
+                if (pageData != null) put("page_data", pageData)
             }
         )
         return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
-    }
-
-    // Cloudflare blocks plain HttpURLConnection / OkHttp on UG (TLS/HTTP fingerprinting).
-    // Route through a hidden WebView that runs the JS challenge and persists cf_clearance.
-    private suspend fun fetchUGHtml(url: String): String? {
-        val html = ugWebViewFetcher.fetchHtml(url)
-        if (html == null) {
-            Log.w("SongRepository", "UG WebView fetch returned null for $url")
-        }
-        return html
     }
 
     companion object {
