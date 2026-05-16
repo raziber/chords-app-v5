@@ -51,3 +51,38 @@ fun songSlugFromTabUrl(tabUrl: String): String {
         slug = stripped
     }
 }
+
+// Canonical capitalization matches ALLOWED_SEARCH_TYPES so callers can compare
+// directly without case-folding.
+private val URL_TOKEN_TO_TYPE = mapOf(
+    "chords" to "Chords",
+    "tab" to "Tab",
+    "tabs" to "Tab",
+    "bass" to "Bass",
+    "ukulele" to "Ukulele",
+)
+
+/**
+ * Extracts the transcription type from a UG tab URL by scanning the last path
+ * segment's hyphen tokens for a known type marker (`chords`/`tab`/`tabs`/`bass`/
+ * `ukulele`). Returns the canonical capitalization (`"Chords"`, `"Tab"`, ...) or
+ * `null` if no marker is found.
+ *
+ * Robust to the swapped orderings UG produces in the wild — both
+ * `...love-yourself-ver-8-chords-12345` and `...love-yourself-chords-ver-8-12345`
+ * resolve to `"Chords"`.
+ */
+fun typeFromTabUrl(tabUrl: String): String? {
+    if (tabUrl.isBlank()) return null
+    val tabIdx = tabUrl.indexOf("/tab/")
+    if (tabIdx < 0) return null
+    val path = tabUrl.substring(tabIdx).substringBefore('?').substringBefore('#')
+    val lastSegment = path.substringAfterLast('/')
+    // Scan right-to-left so a song title containing the word "bass" or "tab"
+    // (uncommon but possible) doesn't shadow the structural type marker, which
+    // UG always places at the end of the slug just before the tab id / ver-N.
+    for (token in lastSegment.split('-').asReversed()) {
+        URL_TOKEN_TO_TYPE[token.lowercase()]?.let { return it }
+    }
+    return null
+}

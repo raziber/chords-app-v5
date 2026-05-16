@@ -118,6 +118,46 @@ class SearchResultDedupTest {
     }
 
     @Test
+    fun `typeFromTabUrl extracts canonical type from trailing marker`() {
+        assertEquals("Chords", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-chords-12345"))
+        assertEquals("Tab", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-tab-12345"))
+        assertEquals("Tab", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-tabs-12345"))
+        assertEquals("Bass", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-bass-12345"))
+        assertEquals("Ukulele", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-ukulele-12345"))
+    }
+
+    @Test
+    fun `typeFromTabUrl handles ver-N before and after the type marker`() {
+        assertEquals("Chords", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-ver-8-chords-12345"))
+        assertEquals("Chords", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-chords-ver-8-12345"))
+    }
+
+    @Test
+    fun `typeFromTabUrl is host-agnostic and ignores query or fragment`() {
+        assertEquals("Chords", typeFromTabUrl("https://www.ultimate-guitar.com/tab/a/song-chords-1?utm=x"))
+        assertEquals("Tab", typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-tab-1#frag"))
+    }
+
+    @Test
+    fun `typeFromTabUrl scans right-to-left so song titles containing type words don't shadow the marker`() {
+        // Hypothetical: a song title with the word "bass" in it. The structural
+        // type marker is still the right-most one.
+        assertEquals(
+            "Chords",
+            typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/walking-bass-song-chords-12345")
+        )
+    }
+
+    @Test
+    fun `typeFromTabUrl returns null when no recognised marker is present`() {
+        assertEquals(null, typeFromTabUrl(""))
+        assertEquals(null, typeFromTabUrl("https://example.com/some/page"))
+        // "drums"/"video"/"official" are not in the allowlist so callers shouldn't
+        // see them as a valid type — return null and let the caller decide.
+        assertEquals(null, typeFromTabUrl("https://tabs.ultimate-guitar.com/tab/a/song-drums-1"))
+    }
+
+    @Test
     fun `dedupKey keeps chords and ukulele of same song as distinct rows`() {
         val chords = result(
             id = "1",
