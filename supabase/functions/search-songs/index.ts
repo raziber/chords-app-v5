@@ -115,6 +115,12 @@ serve(async (req: Request) => {
       return json({ results: [], hasMore: false });
     }
 
+    // PostgREST `.or(...)` parses top-level commas as separators and treats
+    // parens / double-quotes as grouping/quoting. A raw user query containing
+    // any of those characters breaks the filter parser. Strip them — none of
+    // them are meaningful inside an ilike pattern anyway.
+    const dbQuery = query.replace(/[,()"]/g, " ").trim();
+
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -130,7 +136,7 @@ serve(async (req: Request) => {
       const { data: cached, error } = await supabase
         .from("songs")
         .select("id, title, artist, source_url, content_version, votes")
-        .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
+        .or(`title.ilike.%${dbQuery}%,artist.ilike.%${dbQuery}%`)
         .order("title")
         .limit(20);
       if (error) throw error;
@@ -154,7 +160,7 @@ serve(async (req: Request) => {
       supabase
         .from("songs")
         .select("id, title, artist, source_url, content_version, votes")
-        .or(`title.ilike.%${query}%,artist.ilike.%${query}%`)
+        .or(`title.ilike.%${dbQuery}%,artist.ilike.%${dbQuery}%`)
         .order("title")
         .limit(20),
       searchUG(query, 1, title_html, artist_html),
