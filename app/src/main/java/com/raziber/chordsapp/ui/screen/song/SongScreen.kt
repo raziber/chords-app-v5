@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.raziber.chordsapp.data.remote.ChordLineDto
 import com.raziber.chordsapp.data.remote.EmptyLineDto
 import com.raziber.chordsapp.data.remote.LyricsLineDto
@@ -169,27 +168,26 @@ private fun MetaChip(label: String) {
 
 @Composable
 private fun SectionLabel(name: String) {
-    Spacer(Modifier.height(22.dp))
+    Spacer(Modifier.height(24.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .width(4.dp)
-                .height(22.dp)
+                .height(26.dp)
                 .background(
                     color = MaterialTheme.colorScheme.primary,
                     shape = RoundedCornerShape(2.dp)
                 )
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
-            text = name.uppercase(),
-            style = MaterialTheme.typography.titleMedium,
+            text = name,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
