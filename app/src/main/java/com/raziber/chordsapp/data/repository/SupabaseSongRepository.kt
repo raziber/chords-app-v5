@@ -262,4 +262,13 @@ class SupabaseSongRepository @Inject constructor(
 private val ALLOWED_SEARCH_TYPES = setOf("Chords", "Tab", "Bass", "Ukulele")
 
 internal fun isAllowedSearchType(type: String): Boolean =
-    ALLOWED_SEARCH_TYPES.any { it.equals(type, ignoreCase = true) }
+    canonicalSearchType(type) != null
+
+/**
+ * Returns the canonical capitalization of an allowed search type ("Chords"/"Tab"/
+ * "Bass"/"Ukulele"), or null when the input is not in the allowlist. Use this
+ * when displaying or grouping by type so casing stays consistent regardless of
+ * what the scraper emitted.
+ */
+internal fun canonicalSearchType(type: String): String? =
+    ALLOWED_SEARCH_TYPES.firstOrNull { it.equals(type, ignoreCase = true) }
