@@ -1,6 +1,6 @@
 # B06 — Re-typing the same query cannot retry a failed search
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -32,4 +32,4 @@ Combine with [B11](b11-no-clear-button-no-ime-search.md) and [B12](b12-generic-e
 
 ## Resolution
 
-—
+- 2026-05-17: Added a retry channel (`_retryTrigger: MutableSharedFlow<Unit>`) merged with the debounced+deduped query flow in [HomeViewModel.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeViewModel.kt). Calling `onRetry()` re-runs the search with the current query, bypassing `distinctUntilChanged`. Triggered by the IME `Search` action ([B11](b11-no-clear-button-no-ime-search.md)) and the error-state Retry button ([B12](b12-generic-error-no-retry.md)).

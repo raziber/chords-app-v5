@@ -10,11 +10,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,12 +43,19 @@ class HomeViewModel @Inject constructor(
     private var currentPage = 1
     private var paginationJob: Job? = null
 
+    // Retry channel: bypasses `distinctUntilChanged` so the user can re-run
+    // the same query after a failure (network flake, server error). Without
+    // this, the debounced+deduped query flow swallows resubmissions.
+    private val _retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     init {
         viewModelScope.launch {
-            _query
+            val queryChanges = _query
                 .debounce(300)
                 .map { it.trim() }
                 .distinctUntilChanged()
+            val retries = _retryTrigger.map { _query.value.trim() }
+            merge(queryChanges, retries)
                 .collectLatest { q ->
                     // Drop any in-flight pagination from the previous query — its UG WebView
                     // fetch is wasted work now, and we don't want its result to land mid-search.
@@ -96,6 +105,10 @@ class HomeViewModel @Inject constructor(
     fun onSearchChanged(value: String) {
         _query.value = value
         _uiState.update { it.copy(query = value) }
+    }
+
+    fun onRetry() {
+        _retryTrigger.tryEmit(Unit)
     }
 
     fun loadNextPage() {

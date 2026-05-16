@@ -25,9 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,15 +43,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     onSearchChanged: (String) -> Unit,
+    onRetry: () -> Unit,
     onSongClick: (String, Int) -> Unit,
     onLoadMore: () -> Unit
 ) {
@@ -60,6 +69,7 @@ fun HomeScreen(
         SearchField(
             query = state.query,
             onSearchChanged = onSearchChanged,
+            onSubmit = onRetry,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -73,12 +83,11 @@ fun HomeScreen(
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
 
-            state.error != null -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(state.error, color = MaterialTheme.colorScheme.error)
-            }
+            state.error != null -> ErrorState(
+                message = state.error,
+                onRetry = onRetry,
+                modifier = Modifier.fillMaxSize()
+            )
 
             state.results.isEmpty() && state.query.isNotBlank() -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -115,8 +124,10 @@ fun HomeScreen(
 private fun SearchField(
     query: String,
     onSearchChanged: (String) -> Unit,
+    onSubmit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
     TextField(
         value = query,
         onValueChange = onSearchChanged,
@@ -124,6 +135,13 @@ private fun SearchField(
         placeholder = { Text("Search songs") },
         singleLine = true,
         shape = CircleShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                onSubmit()
+                keyboardController?.hide()
+            }
+        ),
         leadingIcon = {
             Icon(
                 Icons.Default.Search,
@@ -154,6 +172,39 @@ private fun SearchField(
             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
         )
     )
+}
+
+@Composable
+private fun ErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(40.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            FilledTonalButton(onClick = onRetry) {
+                Text("Retry")
+            }
+        }
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

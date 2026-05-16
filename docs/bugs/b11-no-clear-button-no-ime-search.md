@@ -1,6 +1,6 @@
 # B11 — Search field has no IME `Search` action
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-05-17
+Status: FIXED · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -31,4 +31,5 @@ Pure UX. User explicitly invited UX issues into this list.
 
 ## Resolution
 
-- 2026-05-16: Added trailing `Close` icon to clear the query when non-empty in [HomeScreen.kt:40-58](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt#L40-L58). IME `Search` action still TODO.
+- 2026-05-16: Added trailing `Close` icon to clear the query when non-empty.
+- 2026-05-17: Added `imeAction = ImeAction.Search` and a matching `keyboardActions.onSearch` in `SearchField` ([HomeScreen.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt)). Pressing the keyboard's Search key now calls `onRetry()` (which bypasses `distinctUntilChanged` — see [B06](b06-distinctuntilchanged-blocks-retry.md)) and hides the keyboard.

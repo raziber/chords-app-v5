@@ -1,6 +1,6 @@
 # B12 — Errors collapse to "Search failed. Try again." with no retry affordance
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: FIXED (retry button) · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -34,4 +34,4 @@ Low priority compared to the search-correctness bugs (B01/B02/B03), but high lev
 
 ## Resolution
 
-—
+- 2026-05-17: Error state now renders as a Warning icon + message + "Retry" button (`ErrorState` in [HomeScreen.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt)) wired to `HomeViewModel.onRetry()`. The "differentiate error kinds" and "non-blocking banner over results" parts of the fix sketch are not done — the failure-mode taxonomy is out of scope here and the user can always tap Retry from the full-screen error. Open a follow-up if those become visible problems.
