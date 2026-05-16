@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -38,6 +39,7 @@ class HomeViewModel @Inject constructor(
 
     private val _query = MutableStateFlow("")
     private var currentPage = 1
+    private var paginationJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -46,6 +48,10 @@ class HomeViewModel @Inject constructor(
                 .map { it.trim() }
                 .distinctUntilChanged()
                 .collectLatest { q ->
+                    // Drop any in-flight pagination from the previous query — its UG WebView
+                    // fetch is wasted work now, and we don't want its result to land mid-search.
+                    paginationJob?.cancel()
+                    paginationJob = null
                     currentPage = 1
                     if (q.isBlank()) {
                         _uiState.update { it.copy(results = emptyList(), isLoading = false, error = null, canLoadMore = false) }
@@ -96,7 +102,8 @@ class HomeViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isLoadingMore || !state.canLoadMore || state.query.isBlank()) return
         val query = state.query
-        viewModelScope.launch {
+        paginationJob?.cancel()
+        paginationJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
                 // Pagination is a one-shot UG fetch — repo emits exactly once for page>1.
