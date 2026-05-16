@@ -2,6 +2,7 @@ package com.raziber.chordsapp.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,16 +15,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
@@ -69,17 +77,25 @@ fun ChordsNavGraph() {
     Scaffold(
         topBar = {
             if (showTopBar) {
-                TopAppBar(
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.primary,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                     title = {
-                        TextButton(onClick = {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                        Text(
+                            text = "Chords",
+                            style = MaterialTheme.typography.headlineSmall,
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                navController.navigate(Routes.HOME) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
-                        }) {
-                            Text("Chords")
-                        }
+                        )
                     },
                     actions = {
                         val avatarUrl = currentUser?.avatarUrl.orEmpty()
@@ -120,7 +136,17 @@ fun ChordsNavGraph() {
         },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    val navColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     NavigationBarItem(
                         selected = currentRoute == Routes.HOME,
                         onClick = {
@@ -130,8 +156,9 @@ fun ChordsNavGraph() {
                                 restoreState = true
                             }
                         },
-                        icon = {},
-                        label = { Text(text = "Home") }
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        label = { Text(text = "Home") },
+                        colors = navColors,
                     )
                     NavigationBarItem(
                         selected = currentRoute == Routes.LIBRARY,
@@ -142,8 +169,9 @@ fun ChordsNavGraph() {
                                 restoreState = true
                             }
                         },
-                        icon = {},
-                        label = { Text(text = "Library") }
+                        icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                        label = { Text(text = "Library") },
+                        colors = navColors,
                     )
                 }
             }
