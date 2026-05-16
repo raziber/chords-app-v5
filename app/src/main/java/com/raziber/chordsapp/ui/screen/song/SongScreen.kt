@@ -86,7 +86,7 @@ fun SongScreen(
 private fun ParsedSongContent(song: ParsedSongDto) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item { SongHeader(song) }
