@@ -177,6 +177,18 @@ class UgWebViewFetcher @Inject constructor(
                 }
             }
 
+            // If the caller cancels mid-flight, drop the queued probe so the WebView
+            // doesn't keep doing JS work for a result no one is waiting for. Mutating
+            // `resumed`/`pendingProbe` happens on the main thread (the only thread that
+            // reads them) to avoid a race with an in-flight probe().
+            cont.invokeOnCancellation {
+                mainHandler.post {
+                    resumed = true
+                    pendingProbe?.let(mainHandler::removeCallbacks)
+                    pendingProbe = null
+                }
+            }
+
             wv.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, finishedUrl: String) {
                     if (!finishedUrl.contains("ultimate-guitar.com")) return
