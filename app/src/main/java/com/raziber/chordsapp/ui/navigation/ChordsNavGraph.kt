@@ -31,6 +31,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -74,7 +76,17 @@ fun ChordsNavGraph() {
         }
     }
 
+    val isSongRoute = currentRoute?.startsWith("${Routes.SONG}/") == true
+    val topBarState = rememberTopAppBarState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
+
+    LaunchedEffect(currentRoute) {
+        topBarState.heightOffset = 0f
+        topBarState.contentOffset = 0f
+    }
+
     Scaffold(
+        modifier = if (isSongRoute) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         topBar = {
             if (showTopBar) {
                 CenterAlignedTopAppBar(
@@ -84,6 +96,7 @@ fun ChordsNavGraph() {
                         titleContentColor = MaterialTheme.colorScheme.primary,
                         actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
+                    scrollBehavior = if (isSongRoute) scrollBehavior else null,
                     title = {
                         Text(
                             text = "Chords",
