@@ -121,27 +121,8 @@ class SupabaseSongRepository @Inject constructor(
         // first, then collapse by dedupKey() (song-level URL slug) keeping top-voted.
         val mapped = ug.results
             .filter { keepableUgResult(it) }
-            .map { r ->
-                SearchResult(
-                    id = r.songId.toString(),
-                    title = r.songName,
-                    artist = r.artistName,
-                    type = r.type,
-                    rating = r.rating.toFloat(),
-                    votes = r.votes,
-                    tabUrl = r.tabUrl,
-                    contentVersion = null
-                )
-            }
-        // Log the raw incoming UG rows so we can see the actual tabUrl shapes the
-        // WebView extractor is producing — Google's index can disagree with what UG
-        // serves to the live page.
-        if (mapped.isNotEmpty()) {
-            Log.d(DEDUP_TAG, "ug raw rows: ${mapped.size}")
-            mapped.forEach { r ->
-                Log.d(DEDUP_TAG, "  ug row title='${r.title}' type='${r.type}' votes=${r.votes} url=${r.tabUrl} -> key=${r.dedupKey()}")
-            }
-        }
+            .map { it.toSearchResult() }
+        logRows("ug raw rows", mapped)
         val results = mapped
             .groupBy { it.dedupKey() }
             .values
@@ -149,6 +130,17 @@ class SupabaseSongRepository @Inject constructor(
         Log.d(DEDUP_TAG, "ug after collapse: ${results.size} results")
         return SearchPage(results = results, hasMore = ug.hasMore)
     }
+
+    private fun UgScrapedResult.toSearchResult() = SearchResult(
+        id = songId.toString(),
+        title = songName,
+        artist = artistName,
+        type = type,
+        rating = rating.toFloat(),
+        votes = votes,
+        tabUrl = tabUrl,
+        contentVersion = null
+    )
 
     private fun keepableUgResult(r: UgScrapedResult): Boolean =
         r.type != "Official" &&
@@ -161,23 +153,19 @@ class SupabaseSongRepository @Inject constructor(
         // user expects to see one row per song.
         val ugByKey = ugPage.results.associateBy { it.dedupKey() }
         val enrichedDb = dbResults.map { db ->
-            val ug = ugByKey[db.dedupKey()]
-            if (ug == null) db
-            else db.copy(
-                rating = if (db.rating == 0f) ug.rating else db.rating,
-                // Always show the higher vote count — UG is the live source of truth.
-                votes = maxOf(db.votes, ug.votes)
-            )
+            ugByKey[db.dedupKey()]?.let { ug ->
+                db.copy(
+                    rating = if (db.rating == 0f) ug.rating else db.rating,
+                    // Always show the higher vote count — UG is the live source of truth.
+                    votes = maxOf(db.votes, ug.votes)
+                )
+            } ?: db
         }
         val savedKeys = dbResults.map { it.dedupKey() }.toSet()
         val newUg = ugPage.results.filterNot { it.dedupKey() in savedKeys }
         Log.d(DEDUP_TAG, "merge db=${dbResults.size} ug=${ugPage.results.size} -> kept db=${enrichedDb.size} new ug=${newUg.size}")
-        if (enrichedDb.isNotEmpty()) {
-            enrichedDb.forEach { Log.d(DEDUP_TAG, "  out db title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
-        }
-        if (newUg.isNotEmpty()) {
-            newUg.forEach { Log.d(DEDUP_TAG, "  out ug title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
-        }
+        logRows("out db", enrichedDb)
+        logRows("out ug", newUg)
         return SearchPage(results = enrichedDb + newUg, hasMore = ugPage.hasMore)
     }
 
@@ -195,10 +183,18 @@ class SupabaseSongRepository @Inject constructor(
         }
         if (byKey.size != rows.size) {
             Log.d(DEDUP_TAG, "dedup $label: ${rows.size} -> ${byKey.size}")
-            rows.forEach { Log.d(DEDUP_TAG, "  in  $label title='${it.title}' url=${it.tabUrl} key=${it.dedupKey()}") }
-            byKey.values.forEach { Log.d(DEDUP_TAG, "  out $label title='${it.title}' url=${it.tabUrl}") }
+            logRows("in  $label", rows)
+            logRows("out $label", byKey.values.toList())
         }
         return byKey.values.toList()
+    }
+
+    private fun logRows(label: String, rows: List<SearchResult>) {
+        if (rows.isEmpty()) return
+        Log.d(DEDUP_TAG, "$label: ${rows.size}")
+        rows.forEach { r ->
+            Log.d(DEDUP_TAG, "  $label title='${r.title}' type='${r.type}' votes=${r.votes} url=${r.tabUrl} key=${r.dedupKey()}")
+        }
     }
 
     override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
