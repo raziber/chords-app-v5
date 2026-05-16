@@ -16,9 +16,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -150,6 +157,7 @@ private fun ResultsList(
     onLoadMore: () -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val groups = remember(state.results) { groupResultsBySong(state.results) }
     val needsMore = state.canLoadMore && !state.isLoadingMore && run {
         if (!listState.canScrollForward) return@run true
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@run false
@@ -164,13 +172,16 @@ private fun ResultsList(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(state.results) { result ->
+        items(groups, key = { it.key }) { group ->
             SongRow(
-                title = result.title,
-                artist = result.artist,
-                type = result.type,
-                votes = result.votes,
-                onClick = { onSongClick(result.tabUrl.ifBlank { result.id }, result.votes) }
+                group = group,
+                onClick = {
+                    val r = group.primary
+                    onSongClick(r.tabUrl.ifBlank { r.id }, r.votes)
+                },
+                onVariantClick = { v ->
+                    onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
+                }
             )
         }
         if (state.isLoadingMore) {
@@ -191,12 +202,11 @@ private fun ResultsList(
 
 @Composable
 private fun SongRow(
-    title: String,
-    artist: String,
-    type: String,
-    votes: Int,
+    group: SearchResultGroup,
     onClick: () -> Unit,
+    onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
 ) {
+    val primary = group.primary
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -213,20 +223,23 @@ private fun SongRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    title,
+                    primary.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
-                    "$artist  ·  $type",
+                    "${primary.artist}  ·  ${primary.type}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
-            if (votes > 0) {
-                VotesChip(votes = votes)
+            if (primary.votes > 0) {
+                VotesChip(votes = primary.votes)
+            }
+            if (group.variants.size > 1) {
+                VersionsChip(group = group, onVariantClick = onVariantClick)
             }
         }
     }
@@ -248,3 +261,66 @@ private fun VotesChip(votes: Int) {
     }
 }
 
+@Composable
+private fun VersionsChip(
+    group: SearchResultGroup,
+    onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .clickable { expanded = true }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            ) {
+                Text(
+                    text = "${group.variants.size} versions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            group.variants.forEach { v ->
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                v.type,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (v.votes > 0) {
+                                Text(
+                                    text = v.votes.toString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 12.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onVariantClick(v)
+                    }
+                )
+            }
+        }
+    }
+}
