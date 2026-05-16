@@ -139,4 +139,25 @@ class SongVersionsTest {
         )
         assertEquals(emptyList<SongTypeOption>(), options)
     }
+
+    @Test
+    fun `encode then decode roundtrips the option list`() {
+        val original = listOf(
+            SongTypeOption(type = "Chords", votes = 421, tabUrl = "https://tabs.ultimate-guitar.com/tab/a/song-chords-1"),
+            SongTypeOption(type = "Tab", votes = 734, tabUrl = "https://tabs.ultimate-guitar.com/tab/a/song-tabs-2"),
+            SongTypeOption(type = "Ukulele", votes = 1484, tabUrl = "https://tabs.ultimate-guitar.com/tab/a/song-ukulele-3"),
+        )
+
+        val json = encodeSongTypeOptions(original)
+        val decoded = decodeSongTypeOptions(json)
+
+        assertEquals(original, decoded)
+    }
+
+    @Test
+    fun `decode returns null for null blank or garbage input`() {
+        assertEquals(null, decodeSongTypeOptions(null))
+        assertEquals(null, decodeSongTypeOptions(""))
+        assertEquals(null, decodeSongTypeOptions("not json"))
+    }
 }

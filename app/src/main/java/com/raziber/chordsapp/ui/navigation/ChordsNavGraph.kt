@@ -55,6 +55,8 @@ import com.raziber.chordsapp.ui.screen.settings.SettingsScreen
 import com.raziber.chordsapp.ui.screen.song.SongScreen
 import com.raziber.chordsapp.ui.screen.song.SongTypeOption
 import com.raziber.chordsapp.ui.screen.song.SongViewModel
+import com.raziber.chordsapp.ui.screen.song.decodeSongTypeOptions
+import com.raziber.chordsapp.ui.screen.song.encodeSongTypeOptions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -233,25 +235,40 @@ fun ChordsNavGraph() {
             }
 
             composable(
-                route = "${Routes.SONG}/{${Routes.SONG_ID_ARG}}?${Routes.SONG_VOTES_ARG}={${Routes.SONG_VOTES_ARG}}",
+                route = "${Routes.SONG}/{${Routes.SONG_ID_ARG}}?${Routes.SONG_VOTES_ARG}={${Routes.SONG_VOTES_ARG}}&${Routes.SONG_OPTIONS_ARG}={${Routes.SONG_OPTIONS_ARG}}",
                 arguments = listOf(
                     navArgument(Routes.SONG_ID_ARG) { type = NavType.StringType },
-                    navArgument(Routes.SONG_VOTES_ARG) { type = NavType.IntType; defaultValue = 0 }
+                    navArgument(Routes.SONG_VOTES_ARG) { type = NavType.IntType; defaultValue = 0 },
+                    navArgument(Routes.SONG_OPTIONS_ARG) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
                 )
             ) { songBackStackEntry ->
                 val viewModel: SongViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
                 val votes = songBackStackEntry.arguments?.getInt(Routes.SONG_VOTES_ARG) ?: 0
+                val optionsJson = songBackStackEntry.arguments?.getString(Routes.SONG_OPTIONS_ARG)
+                val optionsOverride = remember(optionsJson) { decodeSongTypeOptions(optionsJson) }
                 SongScreen(
                     songId = songBackStackEntry.arguments?.getString(Routes.SONG_ID_ARG).orEmpty(),
                     state = state.value,
                     onLoadSong = { arg -> viewModel.loadSong(arg, votes) },
-                    onVariantClick = { option ->
+                    optionsOverride = optionsOverride,
+                    onVariantClick = { picked, allOptions ->
                         // Replace, don't push: switching types is "view this song a
                         // different way," not "keep both open." popUpTo on the current
                         // entry id keeps the back stack from growing with every switch.
+                        // Carry the full options list along so the next page can keep
+                        // showing the same cross-instrument switcher — UG's per-page
+                        // versions only lists same-instrument variants on non-chords
+                        // pages and would otherwise collapse the chip after one hop.
+                        val encodedOptions = Uri.encode(encodeSongTypeOptions(allOptions))
                         navController.navigate(
-                            "${Routes.SONG}/${Uri.encode(option.tabUrl)}?${Routes.SONG_VOTES_ARG}=${option.votes}"
+                            "${Routes.SONG}/${Uri.encode(picked.tabUrl)}" +
+                                "?${Routes.SONG_VOTES_ARG}=${picked.votes}" +
+                                "&${Routes.SONG_OPTIONS_ARG}=$encodedOptions"
                         ) {
                             popUpTo(songBackStackEntry.destination.id) { inclusive = true }
                         }

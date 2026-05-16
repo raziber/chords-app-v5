@@ -54,7 +54,8 @@ fun SongScreen(
     songId: String,
     state: SongUiState,
     onLoadSong: (String) -> Unit,
-    onVariantClick: (SongTypeOption) -> Unit = {},
+    optionsOverride: List<SongTypeOption>? = null,
+    onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(songId) { onLoadSong(songId) }
 
@@ -65,7 +66,7 @@ fun SongScreen(
         state.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(state.error, color = MaterialTheme.colorScheme.error)
         }
-        state.parsedSong != null -> ParsedSongContent(state.parsedSong, onVariantClick)
+        state.parsedSong != null -> ParsedSongContent(state.parsedSong, optionsOverride, onVariantClick)
         state.song != null -> Column(
             Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -99,14 +100,15 @@ fun SongScreen(
 @Composable
 private fun ParsedSongContent(
     song: ParsedSongDto,
-    onVariantClick: (SongTypeOption) -> Unit,
+    optionsOverride: List<SongTypeOption>?,
+    onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item { SongHeader(song, onVariantClick) }
+        item { SongHeader(song, optionsOverride, onVariantClick) }
 
         song.sections.forEach { section ->
             item { SectionLabel(section.name) }
@@ -121,7 +123,8 @@ private fun ParsedSongContent(
 @Composable
 private fun SongHeader(
     song: ParsedSongDto,
-    onVariantClick: (SongTypeOption) -> Unit,
+    optionsOverride: List<SongTypeOption>?,
+    onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -150,7 +153,12 @@ private fun SongHeader(
                     ?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
                 if (song.votes > 0) add("${song.votes} ♥")
             }
-            val typeOptions = remember(song.versions) { groupTypesFromTabVersions(song.versions) }
+            // Prefer the explicit options passed through the nav graph (richer
+            // and survives switches between non-chords variants) over deriving
+            // from this page's `versions` (which only lists same-instrument
+            // alternates on non-chords pages).
+            val typeOptions = optionsOverride
+                ?: remember(song.versions) { groupTypesFromTabVersions(song.versions) }
             val currentType = remember(song.sourceUrl) { typeFromTabUrl(song.sourceUrl) }
             val showSwitcher = typeOptions.size > 1
             if (showSwitcher || metaChips.isNotEmpty()) {
@@ -173,7 +181,7 @@ private fun HeaderChipsRow(
     metaChips: List<String>,
     typeOptions: List<SongTypeOption>,
     currentType: String?,
-    onVariantClick: (SongTypeOption) -> Unit,
+    onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -210,7 +218,7 @@ private fun MetaChip(label: String) {
 private fun VersionSwitcherChip(
     options: List<SongTypeOption>,
     currentType: String?,
-    onVariantClick: (SongTypeOption) -> Unit,
+    onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Fall back to the highest-voted option's label if we couldn't derive the
@@ -276,7 +284,7 @@ private fun VersionSwitcherChip(
                     },
                     onClick = {
                         expanded = false
-                        if (!isCurrent) onVariantClick(opt)
+                        if (!isCurrent) onVariantClick(opt, options)
                     },
                 )
             }
