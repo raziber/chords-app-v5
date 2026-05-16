@@ -4,14 +4,14 @@ status: OPEN
 
 # B19 — Persist multiple versions per song and sync vote counts
 
-Status: OPEN · Reported: 2026-04-29 · Last updated: 2026-04-29
+Status: OPEN · Reported: 2026-04-29 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
 
-Display-side dedup is now solved ([B17](b17-pagination-duplicates-same-song-id.md), [B18](b18-db-and-ug-duplicate-same-song.md)) — search shows a single row per song, choosing the highest-voted variant.
+Display-side multi-version is now done — search results group transcriptions per song with a "N versions" chip ([SearchResultGroup.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/SearchResultGroup.kt), [HomeScreen.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt)), and display-side dedup of duplicates is solved ([B17](b17-pagination-duplicates-same-song-id.md), [B18](b18-db-and-ug-duplicate-same-song.md)).
 
-What's still missing on the data side:
+What's still missing on the **data / persistence** side:
 
 1. **Multi-version DB**: [SongEntity](../../app/src/main/java/com/raziber/chordsapp/data/local/SongEntity.kt) holds one row per `id` and has no version or vote fields. The DB cannot represent two transcriptions of the same song side-by-side.
 2. **Vote sync to DB**: when a UG search returns a fresher vote count for a song already in the DB, [`mergeDbAndUg`](../../app/src/main/java/com/raziber/chordsapp/data/repository/SupabaseSongRepository.kt) only enriches the in-memory result. Nothing is written back to local Room or remote Supabase, so the next search that hits DB-only mode shows stale votes again.

@@ -1,11 +1,13 @@
 # B15 — UG `Official`/`Pro` filtering can leave a page empty while still claiming `hasMore`
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
 
-`searchUG` filters out `type === "Official" | "Pro"` and any URL under `/pro`. For some queries (especially popular artists that UG monetises hard) this can remove most or all of a page. Combined with [B08](b08-hasmore-is-broken-heuristic.md), the user can see a page with very few items, scroll, fetch the next, see another mostly-empty page, repeat. Or, on page 1, see literally zero UG results despite UG having lots of tabs for the artist.
+Pro/Official filtering happens *after* the page boundary, so the user can land on a page with very few items, scroll, fetch the next, see another mostly-empty page, repeat. Or land on page 1 with zero rows despite UG having lots of tabs for the artist.
+
+Note: the live path is the on-device WebView fetcher, not the edge function. The edge function's UG path is currently dead code (the client only calls it with `mode: "db"`).
 
 ## Reproduction
 
@@ -15,7 +17,9 @@ Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Suspected location
 
-- [supabase/functions/search-songs/index.ts:42-47](../../supabase/functions/search-songs/index.ts#L42-L47)
+- [SupabaseSongRepository.kt:145-148](../../app/src/main/java/com/raziber/chordsapp/data/repository/SupabaseSongRepository.kt#L145-L148) — `keepableUgResult` drops Pro/Official.
+- [SupabaseSongRepository.kt:119-132](../../app/src/main/java/com/raziber/chordsapp/data/repository/SupabaseSongRepository.kt#L119-L132) — `toSearchPage` returns `ug.hasMore` from UG metadata regardless of how many rows survived the filter.
+- (Stale, kept for reference) [supabase/functions/search-songs/index.ts:42-47](../../supabase/functions/search-songs/index.ts#L42-L47) — same filter on the edge-function side, currently unused.
 
 ## Hypotheses
 
@@ -27,7 +31,7 @@ Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Fix sketch
 
-- Auto-fetch additional UG pages until at least one non-Pro hit exists or N pages are exhausted, then return the merged list.
+- Auto-fetch additional UG pages on the client until at least one non-Pro hit exists or N pages are exhausted, then return the merged list.
 - Or surface Pro/Official rows as disabled rows with a "Pro on Ultimate Guitar" label, instead of hiding them — at least the user sees that the song exists.
 
 ## Notes

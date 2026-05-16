@@ -1,6 +1,6 @@
 # B04 — DB results and UG results are not visually distinguished
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: WONTFIX · Reported: 2026-04-26 · Last updated: 2026-05-17
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -40,4 +40,4 @@ Tied to user's description of the desired behaviour: "first you show the results
 
 ## Resolution
 
-—
+- 2026-05-17: WONTFIX. The home screen design landed on uniform song-row cards with a "versions" chip ([HomeScreen.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt), [SearchResultGroup.kt](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/SearchResultGroup.kt)) — one row per song regardless of source. Surfacing "saved locally vs. fetched from UG" no longer matches the product direction; the user shouldn't have to think about where a row came from. Tap behavior is the same either way (DB rows shortcut the network, UG rows fetch — but that's a load-time difference, not a UX one).

@@ -31,14 +31,14 @@ Each entry links to a per-bug file with reproduction, hypotheses, evidence, and 
 
 | ID  | Status | Title |
 | --- | ------ | ----- |
-| [B04](b04-no-db-vs-ug-section-separator.md) | OPEN | DB results and UG results are not visually distinguished |
+| [B04](b04-no-db-vs-ug-section-separator.md) | WONTFIX | DB results and UG results are not visually distinguished |
 | [B05](b05-loading-spinner-hides-fast-db-hits.md) | FIXED | Page-1 response waits for slow UG fetch before showing fast DB hits |
 | [B06](b06-distinctuntilchanged-blocks-retry.md) | OPEN | Re-typing the same query (or hitting Enter) cannot retry a failed search |
 | [B07](b07-postgrest-or-filter-injection.md) | OPEN | User query is injected raw into PostgREST `.or(...)` filter |
 | [B08](b08-hasmore-is-broken-heuristic.md) | FIXED | `hasMore = ugResults.length > 0` over-promises and under-promises |
 | [B09](b09-page2-loses-db-overflow.md) | OPEN | Page 2+ comes only from UG — DB rows past the page-1 limit are unreachable |
 | [B10](b10-dedup-by-tab-url-not-song-id.md) | FIXED | DB↔UG dedup keyed on `tab_url`, so same song with different tab URL duplicates |
-| [B11](b11-no-clear-button-no-ime-search.md) | OPEN | Search field has no clear button and no IME `Search` action |
+| [B11](b11-no-clear-button-no-ime-search.md) | OPEN | Search field has no IME `Search` action (clear button done) |
 | [B12](b12-generic-error-no-retry.md) | OPEN | Errors collapse to "Search failed. Try again." with no retry affordance |
 | [B13](b13-no-fuzzy-or-relevance-ranking.md) | OPEN | DB search is `ilike %q%` ordered by title — no relevance, no typo tolerance |
 | [B14](b14-no-loading-affordance-for-ug-section.md) | FIXED | When UG is slow/failing, user sees only DB results with no hint that UG was tried |
