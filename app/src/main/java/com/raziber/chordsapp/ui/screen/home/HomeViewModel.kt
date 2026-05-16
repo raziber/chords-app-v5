@@ -12,6 +12,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -98,19 +99,21 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
+                // Pagination is a one-shot UG fetch — repo emits exactly once for page>1.
                 val nextPage = currentPage + 1
-                songRepository.searchSongs(query, page = nextPage).collect { result ->
-                    if (_uiState.value.query == query) {
-                        currentPage = nextPage
-                        _uiState.update {
-                            it.copy(
-                                results = mergePagedResults(it.results, result.results),
-                                canLoadMore = result.hasMore
-                            )
-                        }
+                val result = songRepository.searchSongs(query, page = nextPage).firstOrNull()
+                if (result != null && _uiState.value.query == query) {
+                    currentPage = nextPage
+                    _uiState.update {
+                        it.copy(
+                            results = mergePagedResults(it.results, result.results),
+                            canLoadMore = result.hasMore,
+                            isLoadingMore = false
+                        )
                     }
+                } else {
+                    _uiState.update { it.copy(isLoadingMore = false) }
                 }
-                _uiState.update { it.copy(isLoadingMore = false) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoadingMore = false) }
             }
