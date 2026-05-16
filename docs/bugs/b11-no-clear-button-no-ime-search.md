@@ -1,6 +1,6 @@
 # B11 — Search field has no clear button and no IME `Search` action
 
-Status: OPEN · Reported: 2026-04-26 · Last updated: 2026-04-26
+Status: OPEN (clear button fixed; IME Search action still pending) · Reported: 2026-04-26 · Last updated: 2026-05-16
 Index: [SEARCH_BUGS.md](SEARCH_BUGS.md)
 
 ## Summary
@@ -32,4 +32,4 @@ Pure UX. User explicitly invited UX issues into this list.
 
 ## Resolution
 
-—
+- 2026-05-16: Added trailing `Close` icon to clear the query when non-empty in [HomeScreen.kt:40-58](../../app/src/main/java/com/raziber/chordsapp/ui/screen/home/HomeScreen.kt#L40-L58). IME `Search` action still TODO.
