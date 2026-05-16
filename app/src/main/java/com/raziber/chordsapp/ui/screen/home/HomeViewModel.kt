@@ -52,22 +52,31 @@ class HomeViewModel @Inject constructor(
                     }
                     _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null, results = emptyList(), canLoadMore = false) }
                     try {
-                        var emissionIndex = 0
+                        // Repo emits up to twice: first the DB-only rows (or empty), then the
+                        // merged DB+UG rows. The first emission decides where the spinner sits
+                        // (top-level while empty, inline once rows are showing); the second clears
+                        // it. If the flow ends after one emission (UG failed), clear it then too.
+                        var sawFirstEmission = false
                         songRepository.searchSongs(q, page = 1).collect { page ->
-                            val isFinal = emissionIndex > 0
                             _uiState.update {
-                                it.copy(
-                                    results = page.results,
-                                    // Spinner: top-level until the first non-empty emission; inline (isLoadingMore)
-                                    // while UG is still fetching after DB has shown.
-                                    isLoading = !isFinal && page.results.isEmpty(),
-                                    isLoadingMore = !isFinal && page.results.isNotEmpty(),
-                                    canLoadMore = page.hasMore
-                                )
+                                if (!sawFirstEmission) {
+                                    it.copy(
+                                        results = page.results,
+                                        isLoading = page.results.isEmpty(),
+                                        isLoadingMore = page.results.isNotEmpty(),
+                                        canLoadMore = page.hasMore
+                                    )
+                                } else {
+                                    it.copy(
+                                        results = page.results,
+                                        isLoading = false,
+                                        isLoadingMore = false,
+                                        canLoadMore = page.hasMore
+                                    )
+                                }
                             }
-                            emissionIndex++
+                            sawFirstEmission = true
                         }
-                        // Flow ended (UG may have failed silently). Clear any leftover spinners.
                         _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
                     } catch (e: Exception) {
                         _uiState.update { it.copy(isLoading = false, isLoadingMore = false, error = "Search failed. Try again.") }
