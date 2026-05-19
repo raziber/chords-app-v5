@@ -13,10 +13,26 @@ data class SongDto(
     @SerialName("user_id") val userId: String? = null
 )
 
+// TODO(step 3): replace once SongDto/repo are rewritten for the global catalog.
 fun SongDto.toEntity() = SongEntity(
     id = id,
     title = title,
     artist = artist,
     rawContent = rawContent,
-    metadata = null
+    parsedContent = null,
+    ugTabId = null,
+    tonality = null,
+    capo = null,
+    difficulty = null,
+    tuning = null,
+    bpm = null,
+    albumCoverUrl = null,
+    artistCoverUrl = null,
+    votes = null,
+    chordShapes = null,
+    otherVersions = null,
+    songStats = null,
+    sourceUrl = id,
+    contentVersion = null,
+    createdAt = null
 )

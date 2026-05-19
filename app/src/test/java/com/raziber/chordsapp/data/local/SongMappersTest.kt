@@ -7,7 +7,7 @@ import org.junit.Test
 class SongMappersTest {
 
     @Test
-    fun `toEntity maps all fields`() {
+    fun `toEntity maps core fields`() {
         val song = Song(
             id = "song-1",
             title = "Song Title",
@@ -22,17 +22,31 @@ class SongMappersTest {
         assertEquals(song.title, entity.title)
         assertEquals(song.artist, entity.artist)
         assertEquals(song.rawContent, entity.rawContent)
-        assertEquals(song.metadata, entity.metadata)
     }
 
     @Test
-    fun `toDomain maps all fields`() {
+    fun `toDomain maps core fields`() {
         val entity = SongEntity(
             id = "song-2",
             title = "Another Song",
             artist = "Another Artist",
             rawContent = "[G]world",
-            metadata = null
+            parsedContent = null,
+            ugTabId = null,
+            tonality = null,
+            capo = null,
+            difficulty = null,
+            tuning = null,
+            bpm = null,
+            albumCoverUrl = null,
+            artistCoverUrl = null,
+            votes = null,
+            chordShapes = null,
+            otherVersions = null,
+            songStats = null,
+            sourceUrl = "https://example.com/2",
+            contentVersion = null,
+            createdAt = null
         )
 
         val song = entity.toDomain()
@@ -41,6 +55,5 @@ class SongMappersTest {
         assertEquals(entity.title, song.title)
         assertEquals(entity.artist, song.artist)
         assertEquals(entity.rawContent, song.rawContent)
-        assertEquals(entity.metadata, song.metadata)
     }
 }
