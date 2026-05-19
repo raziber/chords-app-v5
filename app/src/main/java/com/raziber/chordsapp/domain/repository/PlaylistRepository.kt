@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
+    fun observePlaylist(playlistId: String): Flow<Playlist?>
     fun observePlaylistItems(playlistId: String): Flow<List<Song>>
     fun observeLibraryRows(): Flow<List<PlaylistRow>>
     fun observeLikedSourceUrls(): Flow<Set<String>>

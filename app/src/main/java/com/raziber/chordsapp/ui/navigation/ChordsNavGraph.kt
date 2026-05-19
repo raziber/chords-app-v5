@@ -3,8 +3,6 @@ package com.raziber.chordsapp.ui.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -54,6 +51,8 @@ import com.raziber.chordsapp.ui.screen.home.HomeScreen
 import com.raziber.chordsapp.ui.screen.home.HomeViewModel
 import com.raziber.chordsapp.ui.screen.library.LibraryScreen
 import com.raziber.chordsapp.ui.screen.library.LibraryViewModel
+import com.raziber.chordsapp.ui.screen.playlist.PlaylistDetailScreen
+import com.raziber.chordsapp.ui.screen.playlist.PlaylistDetailViewModel
 import com.raziber.chordsapp.ui.screen.settings.SettingsScreen
 import com.raziber.chordsapp.ui.screen.song.SongScreen
 import com.raziber.chordsapp.ui.screen.song.SongTypeOption
@@ -297,12 +296,24 @@ fun ChordsNavGraph() {
             composable(
                 route = "${Routes.PLAYLIST}/{${Routes.PLAYLIST_ID_ARG}}",
                 arguments = listOf(navArgument(Routes.PLAYLIST_ID_ARG) { type = NavType.StringType })
-            ) { entry ->
-                // TODO(step 7): real PlaylistDetailScreen
-                val id = entry.arguments?.getString(Routes.PLAYLIST_ID_ARG).orEmpty()
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Playlist $id", color = MaterialTheme.colorScheme.onSurface)
-                }
+            ) {
+                val viewModel: PlaylistDetailViewModel = hiltViewModel()
+                val state = viewModel.uiState.collectAsStateWithLifecycle()
+                PlaylistDetailScreen(
+                    state = state.value,
+                    onBack = { navController.popBackStack() },
+                    onSongClick = { song ->
+                        val arg = if (song.rawContent != null) song.id
+                                  else Uri.encode(song.sourceUrl)
+                        val votesPart = if (song.rawContent == null && song.votes != null)
+                            "?${Routes.SONG_VOTES_ARG}=${song.votes}" else ""
+                        navController.navigate("${Routes.SONG}/$arg$votesPart")
+                    },
+                    onRenamePlaylist = viewModel::renamePlaylist,
+                    onDeletePlaylist = viewModel::deletePlaylist,
+                    onConfirmRemove = { viewModel.confirmRemove(it) },
+                    onUndoRemove = { viewModel.undoRemove(it) },
+                )
             }
 
             composable(Routes.SETTINGS) {

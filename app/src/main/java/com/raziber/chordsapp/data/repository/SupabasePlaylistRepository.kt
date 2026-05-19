@@ -87,6 +87,21 @@ class SupabasePlaylistRepository @Inject constructor(
         emitAll(combined)
     }
 
+    override fun observePlaylist(playlistId: String): Flow<Playlist?> {
+        if (playlistId == SYNTHETIC_LIKED_ID) {
+            val synthetic = Playlist(
+                id = SYNTHETIC_LIKED_ID,
+                userId = currentUserId().orEmpty(),
+                name = "Liked Songs",
+                kind = PLAYLIST_KIND_LIKED,
+                createdAt = Long.MAX_VALUE,
+                updatedAt = Long.MAX_VALUE,
+            )
+            return flowOf(synthetic)
+        }
+        return playlistDao.observeById(playlistId).map { it?.toDomain() }
+    }
+
     override fun observePlaylistItems(playlistId: String): Flow<List<Song>> {
         if (playlistId == SYNTHETIC_LIKED_ID) return flowOf(emptyList())
         return playlistItemDao.observeItems(playlistId).map { rows -> rows.map { it.toDomain() } }

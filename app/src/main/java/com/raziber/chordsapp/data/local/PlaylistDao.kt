@@ -17,6 +17,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): PlaylistEntity?
 
+    @Query("SELECT * FROM playlists WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<PlaylistEntity?>
+
     @Query("SELECT * FROM playlists WHERE userId = :userId AND kind = 'liked' LIMIT 1")
     suspend fun getLikedFor(userId: String): PlaylistEntity?
 
