@@ -103,7 +103,6 @@ class HomeViewModel @Inject constructor(
                     }
                 }
         }
-        viewModelScope.launch { songRepository.seedSongsIfEmpty() }
     }
 
     fun onSearchChanged(value: String) {

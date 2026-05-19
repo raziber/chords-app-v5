@@ -12,8 +12,9 @@ class SongMappersTest {
             id = "song-1",
             title = "Song Title",
             artist = "Artist",
+            sourceUrl = "https://example.com/1",
             rawContent = "[C]hello",
-            metadata = "Capo 1"
+            capo = 1,
         )
 
         val entity = song.toEntity()
@@ -22,6 +23,8 @@ class SongMappersTest {
         assertEquals(song.title, entity.title)
         assertEquals(song.artist, entity.artist)
         assertEquals(song.rawContent, entity.rawContent)
+        assertEquals(song.sourceUrl, entity.sourceUrl)
+        assertEquals(song.capo, entity.capo)
     }
 
     @Test
@@ -33,7 +36,7 @@ class SongMappersTest {
             rawContent = "[G]world",
             parsedContent = null,
             ugTabId = null,
-            tonality = null,
+            tonality = "G",
             capo = null,
             difficulty = null,
             tuning = null,
@@ -55,5 +58,7 @@ class SongMappersTest {
         assertEquals(entity.title, song.title)
         assertEquals(entity.artist, song.artist)
         assertEquals(entity.rawContent, song.rawContent)
+        assertEquals(entity.sourceUrl, song.sourceUrl)
+        assertEquals(entity.tonality, song.tonality)
     }
 }

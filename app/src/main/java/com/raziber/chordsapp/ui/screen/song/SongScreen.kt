@@ -82,7 +82,7 @@ fun SongScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                state.song.rawContent,
+                state.song.rawContent.orEmpty(),
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurface
             )

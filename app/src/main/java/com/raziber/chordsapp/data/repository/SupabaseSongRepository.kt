@@ -3,8 +3,8 @@ package com.raziber.chordsapp.data.repository
 import android.util.Log
 import com.raziber.chordsapp.data.auth.SupabaseClientProvider
 import com.raziber.chordsapp.data.local.SongDao
+import com.raziber.chordsapp.data.local.SongEntity
 import com.raziber.chordsapp.data.local.toDomain
-import com.raziber.chordsapp.data.local.toEntity
 import com.raziber.chordsapp.data.remote.GetSongResponse
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SearchResponse
@@ -13,14 +13,15 @@ import com.raziber.chordsapp.data.remote.UgScrapedResult
 import com.raziber.chordsapp.data.remote.UgSearchPage
 import com.raziber.chordsapp.data.remote.UgWebViewFetcher
 import com.raziber.chordsapp.data.remote.toDomain
+import com.raziber.chordsapp.data.remote.toDto
 import com.raziber.chordsapp.data.remote.toEntity
+import com.raziber.chordsapp.data.remote.toSongEntity
 import com.raziber.chordsapp.domain.model.SearchPage
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.model.Song
 import com.raziber.chordsapp.domain.model.dedupKey
 import com.raziber.chordsapp.domain.repository.SongRepository
 import io.github.jan.supabase.functions.functions
-import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,24 +52,64 @@ class SupabaseSongRepository @Inject constructor(
     override suspend fun getSong(songId: String): Song? =
         songDao.getSongById(songId)?.toDomain()
 
-    override suspend fun saveSong(song: Song) {
-        val userId = client.auth.currentUserOrNull()?.id ?: return
-        val dto = SongDto(
-            id = song.id,
-            title = song.title,
-            artist = song.artist,
-            rawContent = song.rawContent,
-            userId = userId
+    override suspend fun getSongBySourceUrl(sourceUrl: String): Song? =
+        songDao.getBySourceUrl(sourceUrl)?.toDomain()
+
+    override suspend fun upsertStub(sourceUrl: String, title: String, artist: String): Song {
+        songDao.getBySourceUrl(sourceUrl)?.let { return it.toDomain() }
+
+        val stub = SongDto(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            artist = artist,
+            sourceUrl = sourceUrl,
         )
-        client.from("songs").upsert(dto)
-        songDao.insertAll(listOf(song.toEntity()))
+        val saved = client.from("songs")
+            .upsert(stub, onConflict = "source_url") { select() }
+            .decodeSingle<SongDto>()
+        val entity = saved.toEntity()
+        songDao.upsert(entity)
+        return entity.toDomain()
     }
 
-    override suspend fun seedSongsIfEmpty() {
-        client.auth.currentUserOrNull()?.id ?: return
-        val remote = client.from("songs").select().decodeList<SongDto>()
-        songDao.deleteAll()
-        if (remote.isNotEmpty()) songDao.insertAll(remote.map { it.toEntity() })
+    override suspend fun hydrateFromUg(sourceUrl: String) {
+        val parsed = fetchHydrated(sourceUrl, votes = 0)
+        persistHydrated(sourceUrl, parsed)
+    }
+
+    override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
+        val parsed = fetchHydrated(tabUrl, votes)
+        runCatching { persistHydrated(tabUrl, parsed) }
+            .onFailure { Log.w("SongRepository", "persistHydrated failed for $tabUrl: ${it.message}") }
+        return parsed
+    }
+
+    private suspend fun fetchHydrated(sourceUrl: String, votes: Int): ParsedSongDto {
+        // UG dropped its data-content= JSON blob; the parser now consumes
+        // window.UGAPP.store.page.data, which is only populated inside a WebView.
+        val pageData = ugWebViewFetcher.fetchTabPageData(sourceUrl)
+        if (pageData == null) {
+            Log.w("SongRepository", "fetchTabPageData returned null for $sourceUrl")
+        }
+        val response = client.functions.invoke(
+            function = "get-song",
+            body = buildJsonObject {
+                put("tab_url", sourceUrl)
+                put("votes", votes)
+                if (pageData != null) put("page_data", pageData)
+            }
+        )
+        return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
+    }
+
+    private suspend fun persistHydrated(sourceUrl: String, parsed: ParsedSongDto) {
+        val existingId = songDao.getBySourceUrl(sourceUrl)?.id
+        val id = existingId ?: UUID.randomUUID().toString()
+        val entity = parsed.toSongEntity(sourceUrl = sourceUrl, id = id)
+        val saved = client.from("songs")
+            .upsert(entity.toDto(), onConflict = "source_url") { select() }
+            .decodeSingle<SongDto>()
+        songDao.upsert(saved.toEntity().copy(createdAt = entity.createdAt))
     }
 
     override fun searchSongs(query: String, page: Int): Flow<SearchPage> =
@@ -225,24 +267,6 @@ class SupabaseSongRepository @Inject constructor(
         rows.forEach { r ->
             Log.d(DEDUP_TAG, "  $label title='${r.title}' type='${r.type}' votes=${r.votes} url=${r.tabUrl} key=${r.dedupKey()}")
         }
-    }
-
-    override suspend fun getTabSong(tabUrl: String, votes: Int): ParsedSongDto {
-        // UG dropped its data-content= JSON blob; the parser now consumes
-        // window.UGAPP.store.page.data, which is only populated inside a WebView.
-        val pageData = ugWebViewFetcher.fetchTabPageData(tabUrl)
-        if (pageData == null) {
-            Log.w("SongRepository", "fetchTabPageData returned null for $tabUrl")
-        }
-        val response = client.functions.invoke(
-            function = "get-song",
-            body = buildJsonObject {
-                put("tab_url", tabUrl)
-                put("votes", votes)
-                if (pageData != null) put("page_data", pageData)
-            }
-        )
-        return json.decodeFromString<GetSongResponse>(response.bodyAsText()).song
     }
 
     companion object {
