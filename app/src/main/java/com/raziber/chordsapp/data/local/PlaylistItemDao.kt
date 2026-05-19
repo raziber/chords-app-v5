@@ -35,4 +35,7 @@ interface PlaylistItemDao {
 
     @Query("SELECT COUNT(*) FROM playlist_items WHERE playlistId = :playlistId")
     suspend fun countForPlaylist(playlistId: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_items WHERE playlistId = :playlistId AND songId = :songId)")
+    suspend fun isInPlaylist(playlistId: String, songId: String): Boolean
 }

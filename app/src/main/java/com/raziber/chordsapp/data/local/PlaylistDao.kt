@@ -11,6 +11,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE userId = :userId ORDER BY updatedAt DESC")
     fun observePlaylistsForUser(userId: String): Flow<List<PlaylistEntity>>
 
+    @Query("SELECT id FROM playlists WHERE userId = :userId")
+    suspend fun getIdsForUser(userId: String): List<String>
+
     @Query("SELECT * FROM playlists WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): PlaylistEntity?
 
