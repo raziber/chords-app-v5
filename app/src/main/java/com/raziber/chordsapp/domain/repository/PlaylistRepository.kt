@@ -11,6 +11,7 @@ interface PlaylistRepository {
     fun observePlaylistItems(playlistId: String): Flow<List<Song>>
     fun observeLibraryRows(): Flow<List<PlaylistRow>>
     fun observeLikedSourceUrls(): Flow<Set<String>>
+    fun observeSongPlaylistMembership(sourceUrl: String): Flow<Set<String>>
 
     suspend fun createPlaylist(name: String): Playlist
     suspend fun renamePlaylist(id: String, name: String)

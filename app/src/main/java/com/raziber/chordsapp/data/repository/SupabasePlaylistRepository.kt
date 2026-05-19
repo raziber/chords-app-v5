@@ -141,6 +141,9 @@ class SupabasePlaylistRepository @Inject constructor(
             }
     }
 
+    override fun observeSongPlaylistMembership(sourceUrl: String): Flow<Set<String>> =
+        songDao.observePlaylistIdsForSourceUrl(sourceUrl).map { it.toSet() }
+
     override suspend fun createPlaylist(name: String): Playlist {
         val userId = requireUserId()
         val dto = PlaylistInsertDto(

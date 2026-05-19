@@ -32,6 +32,16 @@ interface SongDao {
     )
     fun observeLikedSourceUrls(likedPlaylistId: String): Flow<List<String>>
 
+    @Query(
+        """
+        SELECT pi.playlistId
+        FROM playlist_items pi
+        INNER JOIN songs s ON s.id = pi.songId
+        WHERE s.source_url = :sourceUrl
+        """
+    )
+    fun observePlaylistIdsForSourceUrl(sourceUrl: String): Flow<List<String>>
+
     @Query("DELETE FROM songs")
     suspend fun deleteAll()
 }
