@@ -5,6 +5,8 @@ object Routes {
     const val HOME = "home"
     const val SONG = "song"
     const val LIBRARY = "library"
+    const val PLAYLIST = "playlist"
+    const val PLAYLIST_ID_ARG = "playlistId"
     const val SETTINGS = "settings"
     const val SONG_ID_ARG = "songId"
     const val SONG_VOTES_ARG = "votes"

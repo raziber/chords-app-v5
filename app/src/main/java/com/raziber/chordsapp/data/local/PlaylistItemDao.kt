@@ -38,4 +38,15 @@ interface PlaylistItemDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM playlist_items WHERE playlistId = :playlistId AND songId = :songId)")
     suspend fun isInPlaylist(playlistId: String, songId: String): Boolean
+
+    @Query(
+        """
+        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, pi.addedAt AS addedAt
+        FROM playlist_items pi
+        INNER JOIN songs s ON s.id = pi.songId
+        WHERE pi.playlistId IN (SELECT id FROM playlists WHERE userId = :userId)
+        ORDER BY pi.addedAt DESC
+        """
+    )
+    fun observeLibraryCovers(userId: String): Flow<List<LibraryCoverRow>>
 }

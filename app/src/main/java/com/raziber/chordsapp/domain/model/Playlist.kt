@@ -15,3 +15,9 @@ data class Playlist(
     val createdAt: Long,
     val updatedAt: Long,
 )
+
+data class PlaylistRow(
+    val playlist: Playlist,
+    val songCount: Int,
+    val coverUrls: List<String>,
+)

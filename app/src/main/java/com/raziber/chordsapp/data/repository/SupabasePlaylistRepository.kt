@@ -18,6 +18,7 @@ import com.raziber.chordsapp.data.remote.toEntity
 import com.raziber.chordsapp.domain.model.PLAYLIST_KIND_LIKED
 import com.raziber.chordsapp.domain.model.PLAYLIST_KIND_USER
 import com.raziber.chordsapp.domain.model.Playlist
+import com.raziber.chordsapp.domain.model.PlaylistRow
 import com.raziber.chordsapp.domain.model.SYNTHETIC_LIKED_ID
 import com.raziber.chordsapp.domain.model.Song
 import com.raziber.chordsapp.domain.repository.PlaylistRepository
@@ -25,6 +26,7 @@ import com.raziber.chordsapp.domain.repository.SongRepository
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
@@ -88,6 +90,25 @@ class SupabasePlaylistRepository @Inject constructor(
     override fun observePlaylistItems(playlistId: String): Flow<List<Song>> {
         if (playlistId == SYNTHETIC_LIKED_ID) return flowOf(emptyList())
         return playlistItemDao.observeItems(playlistId).map { rows -> rows.map { it.toDomain() } }
+    }
+
+    override fun observeLibraryRows(): Flow<List<PlaylistRow>> {
+        val userId = currentUserId() ?: return flowOf(emptyList())
+        return combine(
+            observePlaylists(),
+            playlistItemDao.observeLibraryCovers(userId),
+        ) { playlists, covers ->
+            val grouped = covers.groupBy { it.playlistId }
+            playlists.map { playlist ->
+                if (playlist.id == SYNTHETIC_LIKED_ID) {
+                    PlaylistRow(playlist = playlist, songCount = 0, coverUrls = emptyList())
+                } else {
+                    val group = grouped[playlist.id].orEmpty()
+                    val coverUrls = group.take(4).mapNotNull { it.albumCoverUrl }.distinct().take(4)
+                    PlaylistRow(playlist = playlist, songCount = group.size, coverUrls = coverUrls)
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
