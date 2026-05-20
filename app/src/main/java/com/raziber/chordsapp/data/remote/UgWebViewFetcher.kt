@@ -34,7 +34,8 @@ data class UgScrapedResult(
     val tabUrl: String,
     val type: String,
     val votes: Int,
-    val rating: Int
+    val rating: Int,
+    val coverUrl: String?,
 )
 
 data class UgSearchPage(
@@ -230,7 +231,8 @@ class UgWebViewFetcher @Inject constructor(
                 tabUrl = r.optString("tab_url"),
                 type = r.optString("type"),
                 votes = r.optInt("votes"),
-                rating = r.optInt("rating")
+                rating = r.optInt("rating"),
+                coverUrl = r.optString("cover_url").ifEmpty { null },
             )
         }
         return UgSearchPage(out, obj.optBoolean("hasMore", false))
@@ -255,10 +257,31 @@ class UgWebViewFetcher @Inject constructor(
         // <article data-tab-id="N"> row and pulls title / artist / type / votes / rating.
         // UG injects a "Tab Pro" upsell anchor pointing at play.google.com inside each row;
         // we skip those and pick the canonical /tab/...-<id> link.
+        //
+        // Covers aren't in the article DOM, but UG ships the full search-result JSON on
+        // <div class="js-store" data-content="{...}"> during SSR. We parse that once and
+        // build a tab_id -> album cover URL map, then enrich each DOM row with it.
         private val EXTRACTOR_JS = """
             (function() {
               function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
               function num(s) { return parseInt(String(s || '').replace(/[^\d]/g, ''), 10) || 0; }
+              var coverByTabId = {};
+              try {
+                var store = document.querySelector('.js-store');
+                var raw = store && (store.dataset.content || store.getAttribute('data-content'));
+                if (raw) {
+                  var ssr = JSON.parse(raw);
+                  var ssrResults = ssr && ssr.store && ssr.store.page && ssr.store.page.data && ssr.store.page.data.results;
+                  if (Array.isArray(ssrResults)) {
+                    for (var si = 0; si < ssrResults.length; si++) {
+                      var sr = ssrResults[si];
+                      var sid = sr && sr.id;
+                      var cu = sr && sr.album_cover && sr.album_cover.web_album_cover && sr.album_cover.web_album_cover.small;
+                      if (sid && cu) coverByTabId[sid] = cu;
+                    }
+                  }
+                }
+              } catch (e) {}
               var TYPE_RE = /(CRD|CHORDS|TAB|TABS|BASS|UKE|UKULELE|GP|GUITAR PRO|POW|POWER|DRUM|DRUMS|VID|VIDEO|OFFICIAL|TAB PRO|PRO)/i;
               var TYPE_MAP = {
                 'CRD': 'Chords', 'CHORDS': 'Chords',
@@ -315,7 +338,8 @@ class UgWebViewFetcher @Inject constructor(
                   tab_url: tabUrl,
                   type: type,
                   votes: votes,
-                  rating: rating
+                  rating: rating,
+                  cover_url: coverByTabId[tabId] || ''
                 };
               }
               var articles = document.querySelectorAll('article[data-tab-id]');

@@ -8,7 +8,8 @@ data class SearchResult(
     val rating: Float,
     val votes: Int,
     val tabUrl: String,
-    val contentVersion: Int?
+    val contentVersion: Int?,
+    val albumCoverUrl: String? = null,
 )
 
 data class SearchPage(

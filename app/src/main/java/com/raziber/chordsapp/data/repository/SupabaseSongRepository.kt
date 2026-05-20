@@ -212,7 +212,8 @@ class SupabaseSongRepository @Inject constructor(
         rating = rating.toFloat(),
         votes = votes,
         tabUrl = tabUrl,
-        contentVersion = null
+        contentVersion = null,
+        albumCoverUrl = coverUrl,
     )
 
     private fun keepableUgResult(r: UgScrapedResult): Boolean =
@@ -229,7 +230,10 @@ class SupabaseSongRepository @Inject constructor(
                 db.copy(
                     rating = if (db.rating == 0f) ug.rating else db.rating,
                     // Always show the higher vote count — UG is the live source of truth.
-                    votes = maxOf(db.votes, ug.votes)
+                    votes = maxOf(db.votes, ug.votes),
+                    // DB-side cover (from songs.album_cover_url) is authoritative when present;
+                    // fall back to UG's so first-search rows aren't coverless.
+                    albumCoverUrl = db.albumCoverUrl ?: ug.albumCoverUrl,
                 )
             } ?: db
         }

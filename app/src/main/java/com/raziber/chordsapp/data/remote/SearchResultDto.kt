@@ -13,7 +13,8 @@ data class SearchResultDto(
     val rating: Float = 0f,
     val votes: Int = 0,
     @SerialName("tab_url") val tabUrl: String,
-    @SerialName("content_version") val contentVersion: Int? = null
+    @SerialName("content_version") val contentVersion: Int? = null,
+    @SerialName("album_cover_url") val albumCoverUrl: String? = null,
 )
 
 @Serializable
@@ -30,5 +31,6 @@ fun SearchResultDto.toDomain() = SearchResult(
     rating = rating,
     votes = votes,
     tabUrl = tabUrl,
-    contentVersion = contentVersion
+    contentVersion = contentVersion,
+    albumCoverUrl = albumCoverUrl,
 )

@@ -11,6 +11,7 @@ export interface SearchResult {
   votes: number;
   tab_url: string;
   content_version: number | null;
+  album_cover_url: string | null;
 }
 
 interface UGRawResult {
@@ -21,6 +22,11 @@ interface UGRawResult {
   type: string;
   votes: number;
   rating: number;
+  album_cover?: {
+    web_album_cover?: {
+      small?: string;
+    };
+  };
 }
 
 interface UGLegResponse {
@@ -80,6 +86,7 @@ async function searchUG(query: string, page = 1, titleHtml?: string, artistHtml?
     votes: r.votes,
     tab_url: r.tab_url,
     content_version: null,
+    album_cover_url: r.album_cover?.web_album_cover?.small ?? null,
   }));
 
   // Trust pagination metadata when either leg provides it: more pages exist
@@ -135,7 +142,7 @@ serve(async (req: Request) => {
     if (mode === "db") {
       const { data: cached, error } = await supabase
         .from("songs")
-        .select("id, title, artist, source_url, content_version, votes")
+        .select("id, title, artist, source_url, content_version, votes, album_cover_url")
         .or(`title.ilike.%${dbQuery}%,artist.ilike.%${dbQuery}%`)
         .order("title")
         .limit(20);
@@ -150,6 +157,7 @@ serve(async (req: Request) => {
         votes: row.votes ?? 0,
         tab_url: row.source_url ?? "",
         content_version: row.content_version ?? null,
+        album_cover_url: row.album_cover_url ?? null,
       }));
       // hasMore is determined by the UG leg the client fetches separately.
       return json({ results: dbResults, hasMore: false });
@@ -159,7 +167,7 @@ serve(async (req: Request) => {
     const [{ data: cached, error }, ug] = await Promise.all([
       supabase
         .from("songs")
-        .select("id, title, artist, source_url, content_version, votes")
+        .select("id, title, artist, source_url, content_version, votes, album_cover_url")
         .or(`title.ilike.%${dbQuery}%,artist.ilike.%${dbQuery}%`)
         .order("title")
         .limit(20),
@@ -189,6 +197,7 @@ serve(async (req: Request) => {
         votes: dbVotes > 0 ? dbVotes : (match?.votes ?? 0),
         tab_url: row.source_url ?? "",
         content_version: row.content_version ?? null,
+        album_cover_url: row.album_cover_url ?? match?.album_cover_url ?? null,
       };
     });
 
