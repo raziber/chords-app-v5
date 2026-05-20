@@ -1,16 +1,19 @@
 package com.raziber.chordsapp.ui.screen.song
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.domain.model.Song
+import com.raziber.chordsapp.domain.repository.PlaylistRepository
 import com.raziber.chordsapp.domain.repository.SongRepository
 import com.raziber.chordsapp.domain.usecase.GetSongUseCase
-import android.util.Log
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -25,11 +28,15 @@ data class SongUiState(
 @HiltViewModel
 class SongViewModel @Inject constructor(
     private val getSongUseCase: GetSongUseCase,
-    private val songRepository: SongRepository
+    private val songRepository: SongRepository,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SongUiState())
     val uiState: StateFlow<SongUiState> = _uiState.asStateFlow()
+
+    val likedSourceUrls: StateFlow<Set<String>> = playlistRepository.observeLikedSourceUrls()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun loadSong(arg: String, votes: Int = 0) {
         if (arg.isBlank()) return
@@ -47,6 +54,14 @@ class SongViewModel @Inject constructor(
                 Log.e("SongViewModel", "loadSong failed: ${e.javaClass.simpleName}: ${e.message}", e)
                 _uiState.update { it.copy(isLoading = false, error = "Failed to load song") }
             }
+        }
+    }
+
+    fun toggleLike(sourceUrl: String, title: String, artist: String) {
+        if (sourceUrl.isBlank()) return
+        viewModelScope.launch {
+            runCatching { playlistRepository.toggleLike(sourceUrl, title, artist) }
+                .onFailure { Log.w("SongViewModel", "toggleLike failed: ${it.message}") }
         }
     }
 }

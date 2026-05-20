@@ -250,6 +250,7 @@ fun ChordsNavGraph() {
             ) { songBackStackEntry ->
                 val viewModel: SongViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
+                val liked = viewModel.likedSourceUrls.collectAsStateWithLifecycle()
                 val votes = songBackStackEntry.arguments?.getInt(Routes.SONG_VOTES_ARG) ?: 0
                 val optionsJson = songBackStackEntry.arguments?.getString(Routes.SONG_OPTIONS_ARG)
                 val optionsOverride = remember(optionsJson) { decodeSongTypeOptions(optionsJson) }
@@ -257,6 +258,8 @@ fun ChordsNavGraph() {
                     songId = songBackStackEntry.arguments?.getString(Routes.SONG_ID_ARG).orEmpty(),
                     state = state.value,
                     onLoadSong = { arg -> viewModel.loadSong(arg, votes) },
+                    likedSourceUrls = liked.value,
+                    onToggleLike = viewModel::toggleLike,
                     optionsOverride = optionsOverride,
                     onVariantClick = { picked, allOptions ->
                         // Replace, don't push: switching types is "view this song a

@@ -21,12 +21,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,16 +52,23 @@ import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SongLineDto
 import com.raziber.chordsapp.data.remote.TabBlockDto
 import com.raziber.chordsapp.domain.model.typeFromTabUrl
+import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 
 @Composable
 fun SongScreen(
     songId: String,
     state: SongUiState,
     onLoadSong: (String) -> Unit,
+    likedSourceUrls: Set<String>,
+    onToggleLike: (sourceUrl: String, title: String, artist: String) -> Unit,
     optionsOverride: List<SongTypeOption>? = null,
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(songId) { onLoadSong(songId) }
+
+    // When the screen was navigated to via an http arg, that arg IS the source url;
+    // the ParsedSongDto's own sourceUrl may be blank on older edge-function responses.
+    val tabUrlArg = remember(songId) { if (songId.startsWith("http")) songId else null }
 
     when {
         state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -66,27 +77,19 @@ fun SongScreen(
         state.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(state.error, color = MaterialTheme.colorScheme.error)
         }
-        state.parsedSong != null -> ParsedSongContent(state.parsedSong, optionsOverride, onVariantClick)
-        state.song != null -> Column(
-            Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                state.song.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                state.song.artist,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                state.song.rawContent.orEmpty(),
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        state.parsedSong != null -> ParsedSongContent(
+            song = state.parsedSong,
+            fallbackSourceUrl = tabUrlArg,
+            optionsOverride = optionsOverride,
+            onVariantClick = onVariantClick,
+            likedSourceUrls = likedSourceUrls,
+            onToggleLike = onToggleLike,
+        )
+        state.song != null -> BasicSongContent(
+            song = state.song,
+            likedSourceUrls = likedSourceUrls,
+            onToggleLike = onToggleLike,
+        )
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "Song not found",
@@ -98,17 +101,81 @@ fun SongScreen(
 }
 
 @Composable
+private fun BasicSongContent(
+    song: com.raziber.chordsapp.domain.model.Song,
+    likedSourceUrls: Set<String>,
+    onToggleLike: (String, String, String) -> Unit,
+) {
+    var showSheet by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    song.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    song.artist,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            HeaderActions(
+                sourceUrl = song.sourceUrl,
+                title = song.title,
+                artist = song.artist,
+                isLiked = song.sourceUrl in likedSourceUrls,
+                onToggleLike = onToggleLike,
+                onOpenSheet = { showSheet = true },
+            )
+        }
+        Text(
+            song.rawContent.orEmpty(),
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+    if (showSheet) {
+        AddToPlaylistSheet(
+            sourceUrl = song.sourceUrl,
+            title = song.title,
+            artist = song.artist,
+            onDismiss = { showSheet = false },
+        )
+    }
+}
+
+@Composable
 private fun ParsedSongContent(
     song: ParsedSongDto,
+    fallbackSourceUrl: String?,
     optionsOverride: List<SongTypeOption>?,
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
+    likedSourceUrls: Set<String>,
+    onToggleLike: (String, String, String) -> Unit,
 ) {
+    val effectiveSourceUrl = song.sourceUrl.ifBlank { fallbackSourceUrl.orEmpty() }
+    var showSheet by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item { SongHeader(song, optionsOverride, onVariantClick) }
+        item {
+            SongHeader(
+                song = song,
+                effectiveSourceUrl = effectiveSourceUrl,
+                optionsOverride = optionsOverride,
+                onVariantClick = onVariantClick,
+                isLiked = effectiveSourceUrl.isNotBlank() && effectiveSourceUrl in likedSourceUrls,
+                onToggleLike = onToggleLike,
+                onOpenSheet = { showSheet = true },
+            )
+        }
 
         song.sections.forEach { section ->
             item { SectionLabel(section.name) }
@@ -118,13 +185,25 @@ private fun ParsedSongContent(
 
         item { Spacer(Modifier.height(32.dp)) }
     }
+    if (showSheet && effectiveSourceUrl.isNotBlank()) {
+        AddToPlaylistSheet(
+            sourceUrl = effectiveSourceUrl,
+            title = song.title,
+            artist = song.artist,
+            onDismiss = { showSheet = false },
+        )
+    }
 }
 
 @Composable
 private fun SongHeader(
     song: ParsedSongDto,
+    effectiveSourceUrl: String,
     optionsOverride: List<SongTypeOption>?,
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
+    isLiked: Boolean,
+    onToggleLike: (String, String, String) -> Unit,
+    onOpenSheet: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -135,16 +214,28 @@ private fun SongHeader(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                song.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                song.artist,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        song.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        song.artist,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HeaderActions(
+                    sourceUrl = effectiveSourceUrl,
+                    title = song.title,
+                    artist = song.artist,
+                    isLiked = isLiked,
+                    onToggleLike = onToggleLike,
+                    onOpenSheet = onOpenSheet,
+                )
+            }
             val metaChips = buildList {
                 song.tonality?.takeIf { it.isNotBlank() }?.let { add("Key  $it") }
                 song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
@@ -173,6 +264,40 @@ private fun SongHeader(
         }
     }
     Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun HeaderActions(
+    sourceUrl: String,
+    title: String,
+    artist: String,
+    isLiked: Boolean,
+    onToggleLike: (String, String, String) -> Unit,
+    onOpenSheet: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = { onToggleLike(sourceUrl, title, artist) },
+            enabled = sourceUrl.isNotBlank(),
+        ) {
+            Icon(
+                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = if (isLiked) "Unlike" else "Like",
+                tint = if (isLiked) MaterialTheme.colorScheme.primary
+                       else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(
+            onClick = onOpenSheet,
+            enabled = sourceUrl.isNotBlank(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = "Add to playlist",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
