@@ -14,9 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,13 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import com.raziber.chordsapp.domain.model.PLAYLIST_KIND_LIKED
 import com.raziber.chordsapp.domain.model.PlaylistRow
+import com.raziber.chordsapp.ui.components.PlaylistCover
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,7 +135,6 @@ private fun PlaylistCheckboxRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val isLiked = row.playlist.kind == PLAYLIST_KIND_LIKED
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -147,7 +142,7 @@ private fun PlaylistCheckboxRow(
             .padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(row = row, isLiked = isLiked)
+        PlaylistCover(playlist = row.playlist, size = 40.dp, cornerRadius = 6.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier
             .weight(1f)
@@ -166,32 +161,6 @@ private fun PlaylistCheckboxRow(
             )
         }
         Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun Cover(row: PlaylistRow, isLiked: Boolean) {
-    val shape = RoundedCornerShape(6.dp)
-    val firstUrl = row.coverUrls.firstOrNull()
-    when {
-        firstUrl != null -> AsyncImage(
-            model = firstUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(shape),
-        )
-        isLiked -> IconBox(
-            bg = MaterialTheme.colorScheme.primaryContainer,
-            icon = Icons.Filled.Favorite,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        else -> IconBox(
-            bg = MaterialTheme.colorScheme.secondaryContainer,
-            icon = Icons.AutoMirrored.Filled.List,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
     }
 }
 

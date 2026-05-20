@@ -1,6 +1,7 @@
 package com.raziber.chordsapp.data.repository
 
 import com.raziber.chordsapp.data.auth.SupabaseClientProvider
+import com.raziber.chordsapp.data.local.LibraryCoverRow
 import com.raziber.chordsapp.data.local.PlaylistDao
 import com.raziber.chordsapp.data.local.PlaylistEntity
 import com.raziber.chordsapp.data.local.PlaylistItemDao
@@ -65,8 +66,12 @@ class SupabasePlaylistRepository @Inject constructor(
         // when no real row exists yet on Supabase. Once syncFromRemote() or a like
         // action materializes the real row, observePlaylistsForUser emits it and
         // we drop the synthetic one.
-        val combined = playlistDao.observePlaylistsForUser(userId).map { rows ->
-            val real = rows.map { it.toDomain() }
+        val combined = combine(
+            playlistDao.observePlaylistsForUser(userId),
+            playlistItemDao.observeLibraryCovers(userId),
+        ) { rows, covers ->
+            val coversByPlaylist = covers.groupBy { it.playlistId }
+            val real = rows.map { it.toDomain().withCovers(coversByPlaylist[it.id].orEmpty()) }
             val hasRealLiked = real.any { it.kind == PLAYLIST_KIND_LIKED }
             val liked = if (hasRealLiked) {
                 real.first { it.kind == PLAYLIST_KIND_LIKED }
@@ -99,7 +104,12 @@ class SupabasePlaylistRepository @Inject constructor(
             )
             return flowOf(synthetic)
         }
-        return playlistDao.observeById(playlistId).map { it?.toDomain() }
+        return combine(
+            playlistDao.observeById(playlistId),
+            playlistItemDao.observeCoversForPlaylist(playlistId),
+        ) { entity, covers ->
+            entity?.toDomain()?.withCovers(covers)
+        }
     }
 
     override fun observePlaylistItems(playlistId: String): Flow<List<Song>> {
@@ -111,19 +121,22 @@ class SupabasePlaylistRepository @Inject constructor(
         val userId = currentUserId() ?: return flowOf(emptyList())
         return combine(
             observePlaylists(),
-            playlistItemDao.observeLibraryCovers(userId),
-        ) { playlists, covers ->
-            val grouped = covers.groupBy { it.playlistId }
+            playlistItemDao.observeLibraryCounts(userId),
+        ) { playlists, counts ->
+            val countById = counts.associate { it.playlistId to it.songCount }
             playlists.map { playlist ->
-                if (playlist.id == SYNTHETIC_LIKED_ID) {
-                    PlaylistRow(playlist = playlist, songCount = 0, coverUrls = emptyList())
-                } else {
-                    val group = grouped[playlist.id].orEmpty()
-                    val coverUrls = group.take(4).mapNotNull { it.albumCoverUrl }.distinct().take(4)
-                    PlaylistRow(playlist = playlist, songCount = group.size, coverUrls = coverUrls)
-                }
+                PlaylistRow(playlist = playlist, songCount = countById[playlist.id] ?: 0)
             }
         }
+    }
+
+    // Liked Songs is always rendered as a heart icon regardless of song covers,
+    // so the repo strips its covers up front rather than relying on every UI to
+    // remember the rule.
+    private fun Playlist.withCovers(covers: List<LibraryCoverRow>): Playlist {
+        if (kind == PLAYLIST_KIND_LIKED) return copy(coverUrls = emptyList())
+        val urls = covers.mapNotNull { it.albumCoverUrl }.distinct().take(4)
+        return copy(coverUrls = urls)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

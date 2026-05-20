@@ -47,14 +47,37 @@ interface PlaylistItemDao {
         if (items.isNotEmpty()) upsertAll(items)
     }
 
+    // Oldest-first so that once a playlist has 4 distinct covers, those four
+    // are the earliest-added ones and stay stable as more songs are added.
     @Query(
         """
         SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, pi.addedAt AS addedAt
         FROM playlist_items pi
         INNER JOIN songs s ON s.id = pi.songId
         WHERE pi.playlistId IN (SELECT id FROM playlists WHERE userId = :userId)
-        ORDER BY pi.addedAt DESC
+        ORDER BY pi.addedAt ASC
         """
     )
     fun observeLibraryCovers(userId: String): Flow<List<LibraryCoverRow>>
+
+    @Query(
+        """
+        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, pi.addedAt AS addedAt
+        FROM playlist_items pi
+        INNER JOIN songs s ON s.id = pi.songId
+        WHERE pi.playlistId = :playlistId
+        ORDER BY pi.addedAt ASC
+        """
+    )
+    fun observeCoversForPlaylist(playlistId: String): Flow<List<LibraryCoverRow>>
+
+    @Query(
+        """
+        SELECT playlistId, COUNT(*) AS songCount
+        FROM playlist_items
+        WHERE playlistId IN (SELECT id FROM playlists WHERE userId = :userId)
+        GROUP BY playlistId
+        """
+    )
+    fun observeLibraryCounts(userId: String): Flow<List<LibraryCountRow>>
 }

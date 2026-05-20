@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +59,7 @@ import com.raziber.chordsapp.domain.model.PLAYLIST_KIND_LIKED
 import com.raziber.chordsapp.domain.model.Playlist
 import com.raziber.chordsapp.domain.model.SYNTHETIC_LIKED_ID
 import com.raziber.chordsapp.domain.model.Song
+import com.raziber.chordsapp.ui.components.PlaylistCover
 import kotlinx.coroutines.launch
 
 @Composable
@@ -109,8 +109,6 @@ fun PlaylistDetailScreen(
                         Header(
                             playlist = playlist,
                             itemCount = state.items.size,
-                            coverUrls = state.items.mapNotNull { it.albumCoverUrl },
-                            isLiked = isLiked,
                             showOverflow = !isSynthetic && !isLiked,
                             onBack = onBack,
                             onRename = { showRename = true },
@@ -205,8 +203,6 @@ fun PlaylistDetailScreen(
 private fun Header(
     playlist: Playlist,
     itemCount: Int,
-    coverUrls: List<String>,
-    isLiked: Boolean,
     showOverflow: Boolean,
     onBack: () -> Unit,
     onRename: () -> Unit,
@@ -241,7 +237,7 @@ private fun Header(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HeaderCover(coverUrls = coverUrls.distinct().take(4), isLiked = isLiked)
+            PlaylistCover(playlist = playlist, size = 120.dp, cornerRadius = 12.dp)
             Spacer(Modifier.height(4.dp))
             Text(
                 text = playlist.name,
@@ -256,87 +252,6 @@ private fun Header(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun HeaderCover(coverUrls: List<String>, isLiked: Boolean) {
-    val shape = RoundedCornerShape(12.dp)
-    when {
-        coverUrls.isEmpty() && isLiked -> EmptyHeaderCover(
-            shape = shape,
-            bg = MaterialTheme.colorScheme.primaryContainer,
-            icon = Icons.Filled.Favorite,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        coverUrls.isEmpty() -> EmptyHeaderCover(
-            shape = shape,
-            bg = MaterialTheme.colorScheme.secondaryContainer,
-            icon = Icons.AutoMirrored.Filled.List,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-        coverUrls.size < 4 -> AsyncImage(
-            model = coverUrls.first(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(120.dp)
-                .clip(shape),
-        )
-        else -> Column(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(shape),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                CoverTile(url = coverUrls[0], modifier = Modifier.weight(1f).fillMaxSize())
-                CoverTile(url = coverUrls[1], modifier = Modifier.weight(1f).fillMaxSize())
-            }
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                CoverTile(url = coverUrls[2], modifier = Modifier.weight(1f).fillMaxSize())
-                CoverTile(url = coverUrls[3], modifier = Modifier.weight(1f).fillMaxSize())
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoverTile(url: String, modifier: Modifier = Modifier) {
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun EmptyHeaderCover(
-    shape: RoundedCornerShape,
-    bg: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-) {
-    Box(
-        modifier = Modifier
-            .size(120.dp)
-            .clip(shape)
-            .background(bg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(56.dp),
-        )
     }
 }
 

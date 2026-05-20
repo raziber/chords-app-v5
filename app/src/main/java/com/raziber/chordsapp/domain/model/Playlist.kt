@@ -14,10 +14,13 @@ data class Playlist(
     val kind: String,
     val createdAt: Long,
     val updatedAt: Long,
+    // Album covers picked by the repository (oldest-distinct first, max 4) so every
+    // screen renders the same cover. Liked Songs is always empty — UI shows the
+    // heart icon instead. Later, a user-set custom image can override this list.
+    val coverUrls: List<String> = emptyList(),
 )
 
 data class PlaylistRow(
     val playlist: Playlist,
     val songCount: Int,
-    val coverUrls: List<String>,
 )
