@@ -305,8 +305,10 @@ fun ChordsNavGraph() {
             ) {
                 val viewModel: PlaylistDetailViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
+                val liked = viewModel.likedSourceUrls.collectAsStateWithLifecycle()
                 PlaylistDetailScreen(
                     state = state.value,
+                    likedSourceUrls = liked.value,
                     onBack = { navController.popBackStack() },
                     onSongClick = { song ->
                         val arg = if (song.rawContent != null) song.id
@@ -315,6 +317,7 @@ fun ChordsNavGraph() {
                             "?${Routes.SONG_VOTES_ARG}=${song.votes}" else ""
                         navController.navigate("${Routes.SONG}/$arg$votesPart")
                     },
+                    onToggleLike = viewModel::toggleLike,
                     onRenamePlaylist = viewModel::renamePlaylist,
                     onDeletePlaylist = viewModel::deletePlaylist,
                     onConfirmRemove = { viewModel.confirmRemove(it) },

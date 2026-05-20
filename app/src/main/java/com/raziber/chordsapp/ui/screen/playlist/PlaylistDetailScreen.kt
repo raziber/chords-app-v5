@@ -1,25 +1,19 @@
 package com.raziber.chordsapp.ui.screen.playlist
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -48,25 +42,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.raziber.chordsapp.domain.model.PLAYLIST_KIND_LIKED
 import com.raziber.chordsapp.domain.model.Playlist
 import com.raziber.chordsapp.domain.model.SYNTHETIC_LIKED_ID
 import com.raziber.chordsapp.domain.model.Song
 import com.raziber.chordsapp.ui.components.PlaylistCover
+import com.raziber.chordsapp.ui.components.SongLikeButton
+import com.raziber.chordsapp.ui.components.SongListItem
+import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 import kotlinx.coroutines.launch
 
 @Composable
 fun PlaylistDetailScreen(
     state: PlaylistDetailUiState,
+    likedSourceUrls: Set<String>,
     onBack: () -> Unit,
     onSongClick: (Song) -> Unit,
+    onToggleLike: (sourceUrl: String, title: String, artist: String) -> Unit,
     onRenamePlaylist: (String) -> Unit,
     onDeletePlaylist: () -> Unit,
     onConfirmRemove: suspend (Song) -> Unit,
@@ -77,6 +72,7 @@ fun PlaylistDetailScreen(
 
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var sheetTarget by remember { mutableStateOf<Song?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
@@ -136,7 +132,12 @@ fun PlaylistDetailScreen(
                         items(state.items, key = { it.id }) { song ->
                             SwipeableSongRow(
                                 song = song,
+                                isLiked = song.sourceUrl.isNotBlank() && song.sourceUrl in likedSourceUrls,
                                 onClick = { onSongClick(song) },
+                                onLongClick = { sheetTarget = song },
+                                onToggleLike = {
+                                    onToggleLike(song.sourceUrl, song.title, song.artist)
+                                },
                                 onRemove = {
                                     scope.launch {
                                         onConfirmRemove(song)
@@ -196,6 +197,15 @@ fun PlaylistDetailScreen(
                 },
             )
         }
+    }
+
+    sheetTarget?.let { target ->
+        AddToPlaylistSheet(
+            sourceUrl = target.sourceUrl,
+            title = target.title,
+            artist = target.artist,
+            onDismiss = { sheetTarget = null },
+        )
     }
 }
 
@@ -296,7 +306,10 @@ private fun HeaderOverflowMenu(
 @Composable
 private fun SwipeableSongRow(
     song: Song,
+    isLiked: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleLike: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var removed by remember(song.id) { mutableStateOf(false) }
@@ -315,7 +328,21 @@ private fun SwipeableSongRow(
         enableDismissFromEndToStart = true,
         backgroundContent = { SwipeDeleteBackground() },
     ) {
-        SongRowItem(song = song, onClick = onClick)
+        SongListItem(
+            title = song.title,
+            subtitle = song.artist,
+            coverUrl = song.albumCoverUrl,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            trailing = {
+                SongLikeButton(
+                    isLiked = isLiked,
+                    enabled = song.sourceUrl.isNotBlank(),
+                    onClick = onToggleLike,
+                )
+            },
+        )
     }
 }
 
@@ -332,67 +359,6 @@ private fun SwipeDeleteBackground() {
             Icons.Filled.Delete,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
-        )
-    }
-}
-
-@Composable
-private fun SongRowItem(song: Song, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SongCover(url = song.albumCoverUrl)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SongCover(url: String?) {
-    val shape = RoundedCornerShape(6.dp)
-    if (url.isNullOrBlank()) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.List,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-    } else {
-        AsyncImage(
-            model = url,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(shape),
         )
     }
 }

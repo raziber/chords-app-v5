@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+
 data class PlaylistDetailUiState(
     val playlist: Playlist? = null,
     val items: List<Song> = emptyList(),
@@ -37,6 +38,17 @@ class PlaylistDetailViewModel @Inject constructor(
     ) { playlist, items ->
         PlaylistDetailUiState(playlist = playlist, items = items, isLoading = false)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState())
+
+    val likedSourceUrls: StateFlow<Set<String>> = playlistRepository.observeLikedSourceUrls()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun toggleLike(sourceUrl: String, title: String, artist: String) {
+        if (sourceUrl.isBlank()) return
+        viewModelScope.launch {
+            runCatching { playlistRepository.toggleLike(sourceUrl, title, artist) }
+                .onFailure { Log.w(TAG, "toggleLike failed: ${it.message}") }
+        }
+    }
 
     fun renamePlaylist(name: String) {
         viewModelScope.launch {
