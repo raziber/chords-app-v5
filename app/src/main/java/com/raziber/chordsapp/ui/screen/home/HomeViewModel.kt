@@ -1,13 +1,17 @@
 package com.raziber.chordsapp.ui.screen.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raziber.chordsapp.domain.model.SearchResult
+import com.raziber.chordsapp.domain.repository.PlaylistRepository
 import com.raziber.chordsapp.domain.repository.SongRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,11 +37,23 @@ data class HomeUiState(
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val songRepository: SongRepository
+    private val songRepository: SongRepository,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    val likedSourceUrls: StateFlow<Set<String>> = playlistRepository.observeLikedSourceUrls()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun toggleLike(sourceUrl: String, title: String, artist: String) {
+        if (sourceUrl.isBlank()) return
+        viewModelScope.launch {
+            runCatching { playlistRepository.toggleLike(sourceUrl, title, artist) }
+                .onFailure { Log.w("HomeViewModel", "toggleLike failed: ${it.message}") }
+        }
+    }
 
     private val _query = MutableStateFlow("")
     private var currentPage = 1

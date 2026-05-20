@@ -224,15 +224,18 @@ fun ChordsNavGraph() {
             composable(Routes.HOME) {
                 val viewModel: HomeViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
+                val liked = viewModel.likedSourceUrls.collectAsStateWithLifecycle()
                 HomeScreen(
                     state = state.value,
+                    likedSourceUrls = liked.value,
                     onSearchChanged = viewModel::onSearchChanged,
                     onRetry = viewModel::onRetry,
                     onSongClick = { tabUrlOrId, votes ->
                         val arg = if (tabUrlOrId.startsWith("http")) Uri.encode(tabUrlOrId) else tabUrlOrId
                         navController.navigate("${Routes.SONG}/$arg?${Routes.SONG_VOTES_ARG}=$votes")
                     },
-                    onLoadMore = viewModel::loadNextPage
+                    onLoadMore = viewModel::loadNextPage,
+                    onToggleLike = viewModel::toggleLike,
                 )
             }
 

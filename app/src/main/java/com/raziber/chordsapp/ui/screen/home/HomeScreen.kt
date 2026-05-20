@@ -6,7 +6,9 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,15 +57,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.raziber.chordsapp.domain.model.SearchResult
+import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 
 @Composable
 fun HomeScreen(
     state: HomeUiState,
+    likedSourceUrls: Set<String>,
     onSearchChanged: (String) -> Unit,
     onRetry: () -> Unit,
     onSongClick: (String, Int) -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    onToggleLike: (sourceUrl: String, title: String, artist: String) -> Unit,
 ) {
+    var sheetTarget by remember { mutableStateOf<SearchResult?>(null) }
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -113,10 +122,22 @@ fun HomeScreen(
 
             else -> ResultsList(
                 state = state,
+                likedSourceUrls = likedSourceUrls,
                 onSongClick = onSongClick,
-                onLoadMore = onLoadMore
+                onLoadMore = onLoadMore,
+                onToggleLike = onToggleLike,
+                onLongPress = { sheetTarget = it },
             )
         }
+    }
+
+    sheetTarget?.let { target ->
+        AddToPlaylistSheet(
+            sourceUrl = target.tabUrl,
+            title = target.title,
+            artist = target.artist,
+            onDismiss = { sheetTarget = null },
+        )
     }
 }
 
@@ -207,12 +228,15 @@ private fun ErrorState(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResultsList(
     state: HomeUiState,
+    likedSourceUrls: Set<String>,
     onSongClick: (String, Int) -> Unit,
     onLoadMore: () -> Unit,
+    onToggleLike: (String, String, String) -> Unit,
+    onLongPress: (SearchResult) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val groups = remember(state.results) { groupResultsBySong(state.results) }
@@ -231,11 +255,16 @@ private fun ResultsList(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(groups, key = { it.key }) { group ->
+            val primary = group.primary
             SongRow(
                 group = group,
+                isLiked = primary.tabUrl.isNotBlank() && primary.tabUrl in likedSourceUrls,
                 onClick = {
-                    val r = group.primary
-                    onSongClick(r.tabUrl.ifBlank { r.id }, r.votes)
+                    onSongClick(primary.tabUrl.ifBlank { primary.id }, primary.votes)
+                },
+                onLongPress = { onLongPress(primary) },
+                onToggleLike = {
+                    onToggleLike(primary.tabUrl, primary.title, primary.artist)
                 },
                 onVariantClick = { v ->
                     onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
@@ -259,10 +288,14 @@ private fun ResultsList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRow(
     group: SearchResultGroup,
+    isLiked: Boolean,
     onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    onToggleLike: () -> Unit,
     onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -270,7 +303,7 @@ private fun SongRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         tonalElevation = 0.dp,
@@ -278,7 +311,7 @@ private fun SongRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
                 .animateContentSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -312,6 +345,17 @@ private fun SongRow(
                 exit = fadeOut() + shrinkHorizontally(),
             ) {
                 VersionsChip(group = group, onVariantClick = onVariantClick)
+            }
+            IconButton(
+                onClick = onToggleLike,
+                enabled = primary.tabUrl.isNotBlank(),
+            ) {
+                Icon(
+                    imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = if (isLiked) "Unlike" else "Like",
+                    tint = if (isLiked) MaterialTheme.colorScheme.primary
+                           else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
