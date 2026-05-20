@@ -1,14 +1,12 @@
 package com.raziber.chordsapp.ui.screen.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,6 +53,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.raziber.chordsapp.domain.model.SearchResult
+import com.raziber.chordsapp.ui.components.SongLikeButton
+import com.raziber.chordsapp.ui.components.SongListItem
 import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 
 @Composable
@@ -251,25 +248,48 @@ private fun ResultsList(
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         items(groups, key = { it.key }) { group ->
             val primary = group.primary
-            SongRow(
-                group = group,
-                isLiked = primary.tabUrl.isNotBlank() && primary.tabUrl in likedSourceUrls,
-                onClick = {
-                    onSongClick(primary.tabUrl.ifBlank { primary.id }, primary.votes)
+            val isLiked = primary.tabUrl.isNotBlank() && primary.tabUrl in likedSourceUrls
+            SongListItem(
+                title = primary.title,
+                subtitle = "${primary.artist}  ·  ${primary.type}",
+                coverUrl = null,
+                onClick = { onSongClick(primary.tabUrl.ifBlank { primary.id }, primary.votes) },
+                onLongClick = { onLongPress(primary) },
+                modifier = Modifier.animateItemPlacement(),
+                trailing = {
+                    // Chips can pop in on the second emission (UG arrives with vote counts and
+                    // additional transcription types). Fade + expand horizontally so the row
+                    // settles smoothly instead of jumping.
+                    AnimatedVisibility(
+                        visible = primary.votes > 0,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally(),
+                    ) {
+                        VotesChip(votes = primary.votes)
+                    }
+                    AnimatedVisibility(
+                        visible = group.variants.size > 1,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally(),
+                    ) {
+                        VersionsChip(
+                            group = group,
+                            onVariantClick = { v ->
+                                onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
+                            },
+                        )
+                    }
+                    SongLikeButton(
+                        isLiked = isLiked,
+                        enabled = primary.tabUrl.isNotBlank(),
+                        onClick = { onToggleLike(primary.tabUrl, primary.title, primary.artist) },
+                    )
                 },
-                onLongPress = { onLongPress(primary) },
-                onToggleLike = {
-                    onToggleLike(primary.tabUrl, primary.title, primary.artist)
-                },
-                onVariantClick = { v ->
-                    onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
-                },
-                modifier = Modifier.animateItemPlacement()
             )
         }
         if (state.isLoadingMore) {
@@ -283,79 +303,6 @@ private fun ResultsList(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SongRow(
-    group: SearchResultGroup,
-    isLiked: Boolean,
-    onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    onToggleLike: () -> Unit,
-    onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val primary = group.primary
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
-                .animateContentSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    primary.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    "${primary.artist}  ·  ${primary.type}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            // Chips can pop in on the second emission (UG arrives with vote counts and
-            // additional transcription types). Fade + expand horizontally so the row
-            // settles smoothly instead of jumping.
-            AnimatedVisibility(
-                visible = primary.votes > 0,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                VotesChip(votes = primary.votes)
-            }
-            AnimatedVisibility(
-                visible = group.variants.size > 1,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                VersionsChip(group = group, onVariantClick = onVariantClick)
-            }
-            IconButton(
-                onClick = onToggleLike,
-                enabled = primary.tabUrl.isNotBlank(),
-            ) {
-                Icon(
-                    imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = if (isLiked) "Unlike" else "Like",
-                    tint = if (isLiked) MaterialTheme.colorScheme.primary
-                           else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
