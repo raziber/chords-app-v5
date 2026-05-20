@@ -47,8 +47,22 @@ class SongViewModel @Inject constructor(
                     val parsed = songRepository.getTabSong(arg, votes)
                     _uiState.update { it.copy(parsedSong = parsed, isLoading = false) }
                 } else {
-                    val song = getSongUseCase(arg)
-                    _uiState.update { it.copy(song = song, isLoading = false) }
+                    // Opened by id (e.g. tapped from a playlist). Prefer the hydrated
+                    // jsonb cached in Room so the parsed view shows instantly without
+                    // re-fetching UG. Fall back to fetching by source_url if this is
+                    // still a stub.
+                    val cached = songRepository.getCachedParsed(arg)
+                    if (cached != null) {
+                        _uiState.update { it.copy(parsedSong = cached, isLoading = false) }
+                    } else {
+                        val song = getSongUseCase(arg)
+                        if (song != null && song.sourceUrl.isNotBlank()) {
+                            val parsed = songRepository.getTabSong(song.sourceUrl, votes)
+                            _uiState.update { it.copy(parsedSong = parsed, isLoading = false) }
+                        } else {
+                            _uiState.update { it.copy(song = song, isLoading = false) }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("SongViewModel", "loadSong failed: ${e.javaClass.simpleName}: ${e.message}", e)

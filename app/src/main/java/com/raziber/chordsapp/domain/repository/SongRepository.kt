@@ -17,4 +17,9 @@ interface SongRepository {
     fun searchSongs(query: String, page: Int = 1): Flow<SearchPage>
 
     suspend fun getTabSong(tabUrl: String, votes: Int = 0): ParsedSongDto
+
+    // Reconstructs a ParsedSongDto from the local hydrated row, or null if the
+    // song is a stub. Lets the SongScreen render the parsed view from cache
+    // when opened by id (e.g. tap from a playlist) without re-fetching.
+    suspend fun getCachedParsed(songId: String): ParsedSongDto?
 }

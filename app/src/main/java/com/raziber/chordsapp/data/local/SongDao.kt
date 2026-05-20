@@ -1,9 +1,8 @@
 package com.raziber.chordsapp.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,10 +16,12 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE source_url = :sourceUrl LIMIT 1")
     suspend fun getBySourceUrl(sourceUrl: String): SongEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // @Upsert to avoid DELETE+INSERT on update — playlist_items.song_id has
+    // ON DELETE CASCADE, so REPLACE would briefly wipe membership.
+    @Upsert
     suspend fun insertAll(songs: List<SongEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(song: SongEntity)
 
     @Query(

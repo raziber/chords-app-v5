@@ -247,14 +247,9 @@ class SupabasePlaylistRepository @Inject constructor(
         val remoteItems = client.from("playlist_items")
             .select { filter { isIn("playlist_id", remoteIds.toList()) } }
             .decodeList<PlaylistItemDto>()
-        val itemsByPlaylist = remoteItems.groupBy { it.playlistId }
-        itemsByPlaylist.forEach { (playlistId, items) ->
-            playlistItemDao.deleteForPlaylist(playlistId)
-            playlistItemDao.upsertAll(items.map { it.toEntity() })
-        }
-        // Playlists with no items still need their existing local items cleared.
-        (remoteIds - itemsByPlaylist.keys).forEach { playlistItemDao.deleteForPlaylist(it) }
 
+        // Songs must land in Room before items so the playlist_items.song_id FK
+        // doesn't reject the upsert. Earlier ordering wiped items silently.
         val songIds = remoteItems.map { it.songId }.distinct()
         if (songIds.isNotEmpty()) {
             val songs = client.from("songs")
@@ -262,6 +257,12 @@ class SupabasePlaylistRepository @Inject constructor(
                 .decodeList<SongDto>()
             songDao.insertAll(songs.map { it.toEntity() })
         }
+
+        val itemsByPlaylist = remoteItems.groupBy { it.playlistId }
+        itemsByPlaylist.forEach { (playlistId, items) ->
+            playlistItemDao.replaceForPlaylist(playlistId, items.map { it.toEntity() })
+        }
+        (remoteIds - itemsByPlaylist.keys).forEach { playlistItemDao.replaceForPlaylist(it, emptyList()) }
     }
 
     override suspend fun clearLocal() {

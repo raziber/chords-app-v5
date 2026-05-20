@@ -1,9 +1,8 @@
 package com.raziber.chordsapp.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -23,10 +22,13 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE userId = :userId AND kind = 'liked' LIMIT 1")
     suspend fun getLikedFor(userId: String): PlaylistEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // @Upsert (true SQLite ON CONFLICT DO UPDATE) instead of @Insert(REPLACE)
+    // so updating an existing playlist row doesn't DELETE+INSERT and cascade
+    // its child playlist_items away in between.
+    @Upsert
     suspend fun upsertAll(playlists: List<PlaylistEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(playlist: PlaylistEntity)
 
     @Query("DELETE FROM playlists WHERE id = :id")

@@ -1,9 +1,9 @@
 package com.raziber.chordsapp.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -18,10 +18,10 @@ interface PlaylistItemDao {
     )
     fun observeItems(playlistId: String): Flow<List<SongEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(item: PlaylistItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertAll(items: List<PlaylistItemEntity>)
 
     @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId AND songId = :songId")
@@ -38,6 +38,14 @@ interface PlaylistItemDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM playlist_items WHERE playlistId = :playlistId AND songId = :songId)")
     suspend fun isInPlaylist(playlistId: String, songId: String): Boolean
+
+    // Atomic delete+upsert so a sync re-emits the items flow exactly once per
+    // playlist instead of going through a brief 0-items state.
+    @Transaction
+    suspend fun replaceForPlaylist(playlistId: String, items: List<PlaylistItemEntity>) {
+        deleteForPlaylist(playlistId)
+        if (items.isNotEmpty()) upsertAll(items)
+    }
 
     @Query(
         """

@@ -3,19 +3,20 @@ package com.raziber.chordsapp.data.repository
 import android.util.Log
 import com.raziber.chordsapp.data.auth.SupabaseClientProvider
 import com.raziber.chordsapp.data.local.SongDao
-import com.raziber.chordsapp.data.local.SongEntity
 import com.raziber.chordsapp.data.local.toDomain
 import com.raziber.chordsapp.data.remote.GetSongResponse
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SearchResponse
 import com.raziber.chordsapp.data.remote.SongDto
+import com.raziber.chordsapp.data.remote.SongUpsertDto
 import com.raziber.chordsapp.data.remote.UgScrapedResult
 import com.raziber.chordsapp.data.remote.UgSearchPage
 import com.raziber.chordsapp.data.remote.UgWebViewFetcher
 import com.raziber.chordsapp.data.remote.toDomain
-import com.raziber.chordsapp.data.remote.toDto
 import com.raziber.chordsapp.data.remote.toEntity
+import com.raziber.chordsapp.data.remote.toParsedDto
 import com.raziber.chordsapp.data.remote.toSongEntity
+import com.raziber.chordsapp.data.remote.toUpsertDto
 import com.raziber.chordsapp.domain.model.SearchPage
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.model.Song
@@ -33,7 +34,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,11 +55,13 @@ class SupabaseSongRepository @Inject constructor(
     override suspend fun getSongBySourceUrl(sourceUrl: String): Song? =
         songDao.getBySourceUrl(sourceUrl)?.toDomain()
 
+    override suspend fun getCachedParsed(songId: String): ParsedSongDto? =
+        songDao.getSongById(songId)?.toParsedDto()
+
     override suspend fun upsertStub(sourceUrl: String, title: String, artist: String): Song {
         songDao.getBySourceUrl(sourceUrl)?.let { return it.toDomain() }
 
-        val stub = SongDto(
-            id = UUID.randomUUID().toString(),
+        val stub = SongUpsertDto(
             title = title,
             artist = artist,
             sourceUrl = sourceUrl,
@@ -104,10 +106,12 @@ class SupabaseSongRepository @Inject constructor(
 
     private suspend fun persistHydrated(sourceUrl: String, parsed: ParsedSongDto) {
         val existingId = songDao.getBySourceUrl(sourceUrl)?.id
-        val id = existingId ?: UUID.randomUUID().toString()
-        val entity = parsed.toSongEntity(sourceUrl = sourceUrl, id = id)
+        // The id passed here is only used to build the entity that holds the
+        // jsonb-encoded payload; it gets discarded on upsert (toUpsertDto omits id)
+        // and the real id comes back in the response.
+        val entity = parsed.toSongEntity(sourceUrl = sourceUrl, id = existingId.orEmpty())
         val saved = client.from("songs")
-            .upsert(entity.toDto(), onConflict = "source_url") { select() }
+            .upsert(entity.toUpsertDto(), onConflict = "source_url") { select() }
             .decodeSingle<SongDto>()
         songDao.upsert(saved.toEntity().copy(createdAt = entity.createdAt))
     }
