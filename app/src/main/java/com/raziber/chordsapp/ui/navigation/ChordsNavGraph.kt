@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -43,6 +44,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import coil.compose.AsyncImage
+import com.raziber.chordsapp.R
 import com.raziber.chordsapp.ui.AppViewModel
 import android.net.Uri
 import com.raziber.chordsapp.ui.screen.auth.AuthScreen
@@ -59,6 +61,7 @@ import com.raziber.chordsapp.ui.screen.song.SongTypeOption
 import com.raziber.chordsapp.ui.screen.song.SongViewModel
 import com.raziber.chordsapp.ui.screen.song.decodeSongTypeOptions
 import com.raziber.chordsapp.ui.screen.song.encodeSongTypeOptions
+import com.raziber.chordsapp.ui.screen.tuner.TunerScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +69,7 @@ fun ChordsNavGraph() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val topLevelRoutes = setOf(Routes.HOME, Routes.LIBRARY)
+    val topLevelRoutes = setOf(Routes.HOME, Routes.LIBRARY, Routes.TUNER)
     val showBottomBar = currentRoute in topLevelRoutes
     val showTopBar = currentRoute != Routes.AUTH
 
@@ -191,6 +194,24 @@ fun ChordsNavGraph() {
                         label = { Text(text = "Library") },
                         colors = navColors,
                     )
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.TUNER,
+                        onClick = {
+                            navController.navigate(Routes.TUNER) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_tuning_fork_24),
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(text = "Tuner") },
+                        colors = navColors,
+                    )
                 }
             }
         }
@@ -297,6 +318,10 @@ fun ChordsNavGraph() {
                     onDeletePlaylist = viewModel::deletePlaylist,
                     onRefresh = viewModel::refresh,
                 )
+            }
+
+            composable(Routes.TUNER) {
+                TunerScreen()
             }
 
             composable(
