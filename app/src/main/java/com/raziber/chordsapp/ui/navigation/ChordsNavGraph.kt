@@ -62,6 +62,7 @@ import com.raziber.chordsapp.ui.screen.song.SongViewModel
 import com.raziber.chordsapp.ui.screen.song.decodeSongTypeOptions
 import com.raziber.chordsapp.ui.screen.song.encodeSongTypeOptions
 import com.raziber.chordsapp.ui.screen.tuner.TunerScreen
+import com.raziber.chordsapp.ui.util.KeepScreenOn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +86,8 @@ fun ChordsNavGraph() {
     }
 
     val isSongRoute = currentRoute?.startsWith("${Routes.SONG}/") == true
+    KeepScreenOn(enabled = currentRoute == Routes.TUNER || isSongRoute)
+
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
 
