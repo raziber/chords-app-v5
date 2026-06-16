@@ -7,9 +7,11 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
@@ -54,20 +59,27 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.raziber.chordsapp.tuner.NoteMapper
+import com.raziber.chordsapp.tuner.TunerFilter
 import com.raziber.chordsapp.tuner.TunerEngine
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val GOOD_CENTS = 10
 private const val START_ANGLE = -125f
 private const val END_ANGLE = 125f
 private const val CENTS_RANGE = 100f
-private const val NOTE_CHANGE_CONFIRMATION_FRAMES = 2
-private const val SIGNAL_LOSS_CONFIRMATION_FRAMES = 2
+private const val TONE_HISTORY_WINDOW_MS = 6_000L
+private const val TONE_HISTORY_MAX_POINTS = 160
+private const val TONE_HISTORY_MIN_CENTS = -50f
+private const val TONE_HISTORY_MAX_CENTS = 50f
+
+private data class ToneHistoryPoint(
+    val timestampMs: Long,
+    val cents: Float?,
+)
 
 @Composable
 fun TunerScreen(modifier: Modifier = Modifier) {
@@ -77,27 +89,43 @@ fun TunerScreen(modifier: Modifier = Modifier) {
 
     var hasAudioPermission by remember { mutableStateOf(context.hasRecordAudioPermission()) }
     var reading by remember { mutableStateOf<NoteMapper.Reading?>(null) }
-    var displayCents by remember { mutableIntStateOf(0) }
+    var displayCents by remember { mutableFloatStateOf(0f) }
     var lastNoteKey by remember { mutableStateOf<String?>(null) }
     var pendingNoteKey by remember { mutableStateOf<String?>(null) }
     var pendingNoteFrames by remember { mutableIntStateOf(0) }
     var missingSignalFrames by remember { mutableIntStateOf(0) }
     var smoothedCents by remember { mutableFloatStateOf(0f) }
     var engine by remember { mutableStateOf<TunerEngine?>(null) }
+    val toneHistory = remember { mutableStateListOf<ToneHistoryPoint>() }
+    val filterSettings = remember { TunerFilter.defaultSettings }
+
+    fun recordCents(cents: Float?) {
+        val now = SystemClock.elapsedRealtime()
+        toneHistory += ToneHistoryPoint(timestampMs = now, cents = cents)
+        val cutoff = now - TONE_HISTORY_WINDOW_MS
+        while (toneHistory.isNotEmpty() && toneHistory.first().timestampMs < cutoff) {
+            toneHistory.removeAt(0)
+        }
+        while (toneHistory.size > TONE_HISTORY_MAX_POINTS) {
+            toneHistory.removeAt(0)
+        }
+    }
 
     fun applyReading(next: NoteMapper.Reading?) {
+        val settings = filterSettings
         if (next == null) {
             if (reading != null) {
                 missingSignalFrames += 1
-                if (missingSignalFrames < SIGNAL_LOSS_CONFIRMATION_FRAMES) return
+                if (missingSignalFrames < settings.signalLossConfirmationFrames) return
             }
             reading = null
-            displayCents = 0
+            displayCents = 0f
             lastNoteKey = null
             pendingNoteKey = null
             pendingNoteFrames = 0
             missingSignalFrames = 0
             smoothedCents = 0f
+            recordCents(null)
             return
         }
 
@@ -110,22 +138,24 @@ fun TunerScreen(modifier: Modifier = Modifier) {
                 pendingNoteKey = noteKey
                 pendingNoteFrames = 1
             }
-            if (pendingNoteFrames < NOTE_CHANGE_CONFIRMATION_FRAMES) return
+            if (pendingNoteFrames < settings.noteChangeConfirmationFrames) return
         } else {
             pendingNoteKey = null
             pendingNoteFrames = 0
         }
 
         smoothedCents = if (noteKey != lastNoteKey) {
-            next.cents.toFloat()
+            next.cents
         } else {
-            smoothedCents + (next.cents - smoothedCents) * 0.65f
+            smoothedCents + (next.cents - smoothedCents) * settings.centsFollowRatio
         }
         lastNoteKey = noteKey
         pendingNoteKey = null
         pendingNoteFrames = 0
-        displayCents = smoothedCents.roundToInt().coerceIn(-50, 50)
-        reading = next.copy(cents = displayCents)
+        displayCents = smoothedCents.coerceIn(-50f, 50f)
+        val filteredReading = next.copy(cents = displayCents)
+        reading = filteredReading
+        recordCents(displayCents)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -180,6 +210,7 @@ fun TunerScreen(modifier: Modifier = Modifier) {
         TunerContent(
             reading = reading,
             cents = displayCents,
+            toneHistory = toneHistory,
             modifier = modifier,
         )
     } else {
@@ -193,7 +224,8 @@ fun TunerScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun TunerContent(
     reading: NoteMapper.Reading?,
-    cents: Int,
+    cents: Float,
+    toneHistory: List<ToneHistoryPoint>,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -202,6 +234,7 @@ private fun TunerContent(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -214,14 +247,104 @@ private fun TunerContent(
                 .fillMaxWidth()
                 .aspectRatio(1f),
         )
+        if (reading != null) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "${reading.name}${reading.octave}  ${String.format(Locale.US, "%.1f Hz", reading.frequency)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(14.dp))
-        Text(
-            text = reading?.let { "${it.name}${it.octave}  ${String.format(Locale.US, "%.1f Hz", it.frequency)}" }
-                ?: "Listening",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+        ToneHistoryPlot(
+            points = toneHistory,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp),
         )
+    }
+}
+
+@Composable
+private fun ToneHistoryPlot(
+    points: List<ToneHistoryPoint>,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val lineColor = Color(0xFF64DDBB)
+    val gridColor = colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val centerColor = colorScheme.primary.copy(alpha = 0.38f)
+    val textColor = colorScheme.onSurfaceVariant
+    val backgroundColor = colorScheme.surfaceVariant.copy(alpha = 0.34f)
+
+    Canvas(modifier = modifier) {
+        val corner = 8.dp.toPx()
+        drawRoundRect(
+            color = backgroundColor,
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+        )
+
+        val plotPaddingHorizontal = 12.dp.toPx()
+        val plotPaddingTop = 12.dp.toPx()
+        val plotPaddingBottom = 16.dp.toPx()
+        val left = plotPaddingHorizontal
+        val right = size.width - plotPaddingHorizontal
+        val top = plotPaddingTop
+        val bottom = size.height - plotPaddingBottom
+        if (right <= left || bottom <= top) return@Canvas
+
+        val now = points.lastOrNull()?.timestampMs ?: SystemClock.elapsedRealtime()
+        val visiblePoints = points.filter { it.timestampMs >= now - TONE_HISTORY_WINDOW_MS }
+
+        for (i in 0..2) {
+            val y = top + (bottom - top) * i / 2f
+            drawLine(
+                color = gridColor,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+
+        val centerY = yForCents(0f, top, bottom)
+        drawLine(
+            color = centerColor,
+            start = Offset(left, centerY),
+            end = Offset(right, centerY),
+            strokeWidth = 1.5.dp.toPx(),
+        )
+        drawCenteredText(
+            text = "0",
+            center = Offset(right - 8.dp.toPx(), centerY - 8.dp.toPx()),
+            color = textColor,
+            textSizePx = 10.sp.toPx(),
+            typeface = Typeface.DEFAULT,
+        )
+
+        clipRect(left = left, top = top, right = right, bottom = bottom) {
+            var previous: Offset? = null
+            visiblePoints.forEach { point ->
+                val cents = point.cents
+                if (cents == null) {
+                    previous = null
+                    return@forEach
+                }
+                val x = right - ((now - point.timestampMs).toFloat() / TONE_HISTORY_WINDOW_MS) * (right - left)
+                val y = yForCents(cents.coerceIn(TONE_HISTORY_MIN_CENTS, TONE_HISTORY_MAX_CENTS), top, bottom)
+                val current = Offset(x, y)
+                previous?.let {
+                    drawLine(
+                        color = lineColor,
+                        start = it,
+                        end = current,
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                previous = current
+            }
+        }
     }
 }
 
@@ -263,7 +386,7 @@ private fun MicrophonePermissionPrompt(
 @Composable
 private fun TunerDial(
     reading: NoteMapper.Reading?,
-    cents: Int,
+    cents: Float,
     tunedColor: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -336,29 +459,8 @@ private fun TunerDial(
             )
         }
 
-        drawCenteredText(
-            text = reading?.name ?: "--",
-            center = center,
-            color = textColor,
-            textSizePx = radius * 0.58f,
-            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL),
-        )
-
-        val centsText = when {
-            !hasSignal -> "listening..."
-            cents > 0 -> "+$cents cents"
-            else -> "$cents cents"
-        }
-        drawCenteredText(
-            text = centsText,
-            center = Offset(center.x, center.y + radius * 0.43f),
-            color = if (isInTune) tunedColor else mutedTextColor,
-            textSizePx = 16.sp.toPx(),
-            typeface = Typeface.DEFAULT,
-        )
-
         if (hasSignal) {
-            val tip = polar(center, radius - 8.dp.toPx(), valueToAngle(cents.toFloat()))
+            val tip = polar(center, radius - 8.dp.toPx(), valueToAngle(cents))
             drawLine(
                 color = needleColor,
                 start = center,
@@ -367,14 +469,50 @@ private fun TunerDial(
                 cap = StrokeCap.Round,
             )
         }
+
+        drawCenteredText(
+            text = reading?.name ?: "-",
+            center = center,
+            color = textColor,
+            textSizePx = radius * 0.58f,
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL),
+        )
+
+        val centsText = when {
+            !hasSignal -> null
+            cents > 0f -> "+${formatCents(cents)}"
+            else -> formatCents(cents)
+        }
+        if (centsText != null) {
+            drawCenteredText(
+                text = centsText,
+                center = Offset(center.x, center.y + radius * 0.43f),
+                color = if (isInTune) tunedColor else mutedTextColor,
+                textSizePx = 16.sp.toPx(),
+                typeface = Typeface.DEFAULT,
+            )
+        }
     }
 }
 
 private fun Context.hasRecordAudioPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+private fun formatCents(cents: Float): String =
+    String.format(Locale.US, "%.1f", cents)
+
 private fun valueToAngle(cents: Float): Float =
     START_ANGLE + (cents + 50f) / CENTS_RANGE * (END_ANGLE - START_ANGLE)
+
+private fun yForCents(
+    cents: Float,
+    top: Float,
+    bottom: Float,
+): Float {
+    val normalized = ((cents - TONE_HISTORY_MIN_CENTS) /
+        (TONE_HISTORY_MAX_CENTS - TONE_HISTORY_MIN_CENTS)).coerceIn(0f, 1f)
+    return bottom - normalized * (bottom - top)
+}
 
 private fun polar(center: Offset, radius: Float, angleDeg: Float): Offset {
     val radians = Math.toRadians((angleDeg - 90f).toDouble())

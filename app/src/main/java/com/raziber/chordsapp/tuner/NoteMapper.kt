@@ -19,7 +19,7 @@ object NoteMapper {
     data class Reading(
         val name: String,
         val octave: Int,
-        val cents: Int,
+        val cents: Float,
         val frequency: Double,
     )
 
@@ -28,7 +28,7 @@ object NoteMapper {
 
         val midiReal = 12.0 * (ln(frequency / A4) / ln(2.0)) + A4_MIDI
         val midi = midiReal.roundToInt()
-        val cents = ((midiReal - midi) * 100.0).roundToInt()
+        val cents = ((midiReal - midi) * 100.0).toFloat()
         val name = names[(midi % 12 + 12) % 12]
         val octave = midi / 12 - 1
 

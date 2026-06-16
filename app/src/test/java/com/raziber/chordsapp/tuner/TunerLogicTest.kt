@@ -17,7 +17,7 @@ class TunerLogicTest {
 
         assertEquals("A", reading!!.name)
         assertEquals(4, reading.octave)
-        assertEquals(0, reading.cents)
+        assertEquals(0f, reading.cents, 0.001f)
     }
 
     @Test
@@ -28,7 +28,16 @@ class TunerLogicTest {
 
         assertEquals("A", reading!!.name)
         assertEquals(4, reading.octave)
-        assertEquals(10, reading.cents)
+        assertEquals(10f, reading.cents, 0.001f)
+    }
+
+    @Test
+    fun `note mapper preserves fractional cents`() {
+        val tenPointFiveCentsSharp = 440.0 * 2.0.pow(10.5 / 1200.0)
+        val reading = NoteMapper.map(tenPointFiveCentsSharp)
+        assertNotNull(reading)
+
+        assertEquals(10.5f, reading!!.cents, 0.001f)
     }
 
     @Test
@@ -48,5 +57,14 @@ class TunerLogicTest {
         val frequency = PitchDetector(sampleRate, bufferSize).detect(audio)
 
         assertEquals(440.0, frequency.toDouble(), 2.0)
+    }
+
+    @Test
+    fun `default filter setting matches tuned values`() {
+        val default = TunerFilter.defaultSettings
+
+        assertEquals(1, default.noteChangeConfirmationFrames)
+        assertEquals(2, default.signalLossConfirmationFrames)
+        assertEquals(0.44f, default.centsFollowRatio, 0.001f)
     }
 }
