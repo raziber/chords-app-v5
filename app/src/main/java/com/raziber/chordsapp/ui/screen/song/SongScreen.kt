@@ -25,6 +25,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +55,13 @@ import com.raziber.chordsapp.data.remote.LyricsLineDto
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SongLineDto
 import com.raziber.chordsapp.data.remote.TabBlockDto
+import com.raziber.chordsapp.domain.music.ChordTransposer
+import com.raziber.chordsapp.domain.music.NoteSpelling
 import com.raziber.chordsapp.domain.model.typeFromTabUrl
 import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
+
+private const val MIN_TRANSPOSE_SEMITONES = -11
+private const val MAX_TRANSPOSE_SEMITONES = 11
 
 @Composable
 fun SongScreen(
@@ -107,6 +116,15 @@ private fun BasicSongContent(
     onToggleLike: (String, String, String) -> Unit,
 ) {
     var showSheet by remember { mutableStateOf(false) }
+    var transposeSteps by rememberSaveable(song.id, song.sourceUrl) { mutableStateOf(0) }
+    val transposeSpelling = remember(song.tonality, transposeSteps) {
+        ChordTransposer.spellingForTransposedKey(song.tonality, transposeSteps)
+    }
+    val rawContent = song.rawContent.orEmpty()
+    val hasTransposeControls = remember(rawContent) { ChordTransposer.hasChordTags(rawContent) }
+    val displayedContent = remember(rawContent, transposeSteps, transposeSpelling) {
+        ChordTransposer.formatChordTagLine(rawContent, transposeSteps, transposeSpelling)
+    }
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -133,8 +151,14 @@ private fun BasicSongContent(
                 onOpenSheet = { showSheet = true },
             )
         }
+        if (hasTransposeControls) {
+            TransposeStepper(
+                transposeSteps = transposeSteps,
+                onTransposeChange = { transposeSteps = it },
+            )
+        }
         Text(
-            song.rawContent.orEmpty(),
+            displayedContent,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -160,6 +184,11 @@ private fun ParsedSongContent(
 ) {
     val effectiveSourceUrl = song.sourceUrl.ifBlank { fallbackSourceUrl.orEmpty() }
     var showSheet by remember { mutableStateOf(false) }
+    var transposeSteps by rememberSaveable(song.id, song.sourceUrl) { mutableStateOf(0) }
+    val transposeSpelling = remember(song.tonality, transposeSteps) {
+        ChordTransposer.spellingForTransposedKey(song.tonality, transposeSteps)
+    }
+    val hasTransposeControls = remember(song.sections) { song.hasTransposableContent() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
@@ -174,12 +203,22 @@ private fun ParsedSongContent(
                 isLiked = effectiveSourceUrl.isNotBlank() && effectiveSourceUrl in likedSourceUrls,
                 onToggleLike = onToggleLike,
                 onOpenSheet = { showSheet = true },
+                transposeSteps = transposeSteps,
+                transposeSpelling = transposeSpelling,
+                showTransposeControls = hasTransposeControls,
+                onTransposeChange = { transposeSteps = it },
             )
         }
 
         song.sections.forEach { section ->
             item { SectionLabel(section.name) }
-            items(section.lines) { line -> SongLineItem(line) }
+            items(section.lines) { line ->
+                SongLineItem(
+                    line = line,
+                    transposeSteps = transposeSteps,
+                    transposeSpelling = transposeSpelling,
+                )
+            }
             item { Spacer(Modifier.height(12.dp)) }
         }
 
@@ -204,6 +243,10 @@ private fun SongHeader(
     isLiked: Boolean,
     onToggleLike: (String, String, String) -> Unit,
     onOpenSheet: () -> Unit,
+    transposeSteps: Int,
+    transposeSpelling: NoteSpelling?,
+    showTransposeControls: Boolean,
+    onTransposeChange: (Int) -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -237,7 +280,9 @@ private fun SongHeader(
                 )
             }
             val metaChips = buildList {
-                song.tonality?.takeIf { it.isNotBlank() }?.let { add("Key  $it") }
+                ChordTransposer.transposeKey(song.tonality, transposeSteps, transposeSpelling)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { add("Key  $it") }
                 song.capo?.takeIf { it > 0 }?.let { add("Capo $it") }
                 song.tuning?.takeIf { it.isNotBlank() }?.let { add(it) }
                 song.difficulty?.takeIf { it.isNotBlank() }
@@ -252,13 +297,16 @@ private fun SongHeader(
                 ?: remember(song.versions) { groupTypesFromTabVersions(song.versions) }
             val currentType = remember(song.sourceUrl) { typeFromTabUrl(song.sourceUrl) }
             val showSwitcher = typeOptions.size > 1
-            if (showSwitcher || metaChips.isNotEmpty()) {
+            if (showSwitcher || metaChips.isNotEmpty() || showTransposeControls) {
                 Spacer(Modifier.height(8.dp))
                 HeaderChipsRow(
                     metaChips = metaChips,
                     typeOptions = if (showSwitcher) typeOptions else emptyList(),
                     currentType = currentType,
                     onVariantClick = onVariantClick,
+                    transposeSteps = transposeSteps,
+                    showTransposeControls = showTransposeControls,
+                    onTransposeChange = onTransposeChange,
                 )
             }
         }
@@ -307,6 +355,9 @@ private fun HeaderChipsRow(
     typeOptions: List<SongTypeOption>,
     currentType: String?,
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
+    transposeSteps: Int,
+    showTransposeControls: Boolean,
+    onTransposeChange: (Int) -> Unit,
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -318,6 +369,12 @@ private fun HeaderChipsRow(
                 options = typeOptions,
                 currentType = currentType,
                 onVariantClick = onVariantClick,
+            )
+        }
+        if (showTransposeControls) {
+            TransposeStepper(
+                transposeSteps = transposeSteps,
+                onTransposeChange = onTransposeChange,
             )
         }
         metaChips.forEach { MetaChip(it) }
@@ -418,6 +475,68 @@ private fun VersionSwitcherChip(
 }
 
 @Composable
+private fun TransposeStepper(
+    transposeSteps: Int,
+    onTransposeChange: (Int) -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        ) {
+            IconButton(
+                onClick = {
+                    onTransposeChange((transposeSteps - 1).coerceAtLeast(MIN_TRANSPOSE_SEMITONES))
+                },
+                enabled = transposeSteps > MIN_TRANSPOSE_SEMITONES,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Transpose down",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = transposeSteps.labelWithSign(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.width(28.dp),
+            )
+            IconButton(
+                onClick = {
+                    onTransposeChange((transposeSteps + 1).coerceAtMost(MAX_TRANSPOSE_SEMITONES))
+                },
+                enabled = transposeSteps < MAX_TRANSPOSE_SEMITONES,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Transpose up",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (transposeSteps != 0) {
+                IconButton(
+                    onClick = { onTransposeChange(0) },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = "Reset transpose",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionLabel(name: String) {
     Spacer(Modifier.height(24.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -442,10 +561,14 @@ private fun SectionLabel(name: String) {
 }
 
 @Composable
-private fun SongLineItem(line: SongLineDto) {
+private fun SongLineItem(
+    line: SongLineDto,
+    transposeSteps: Int,
+    transposeSpelling: NoteSpelling?,
+) {
     when (line) {
         is ChordLineDto -> Text(
-            text = buildChordString(line),
+            text = buildChordString(line, transposeSteps, transposeSpelling),
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyMedium,
@@ -460,7 +583,11 @@ private fun SongLineItem(line: SongLineDto) {
         is TabBlockDto -> Column {
             line.lines.forEach { tabLine ->
                 Text(
-                    text = tabLine,
+                    text = ChordTransposer.formatChordTagLine(
+                        line = tabLine,
+                        semitones = transposeSteps,
+                        spelling = transposeSpelling,
+                    ),
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -471,11 +598,38 @@ private fun SongLineItem(line: SongLineDto) {
     }
 }
 
-private fun buildChordString(line: ChordLineDto): String {
+private fun buildChordString(
+    line: ChordLineDto,
+    transposeSteps: Int,
+    transposeSpelling: NoteSpelling?,
+): String {
     val sb = StringBuilder()
-    for (cp in line.chords) {
-        while (sb.length < cp.position) sb.append(' ')
-        sb.append(cp.chord)
+    line.chords.forEachIndexed { index, cp ->
+        val chord = ChordTransposer.transposeChord(cp.chord, transposeSteps, transposeSpelling)
+        val position = if (index == 0) {
+            cp.position
+        } else {
+            maxOf(cp.position, sb.length + 1)
+        }
+        while (sb.length < position) sb.append(' ')
+        sb.append(chord)
     }
     return sb.toString()
+}
+
+private fun ParsedSongDto.hasTransposableContent(): Boolean =
+    sections.any { section ->
+        section.lines.any { line ->
+            when (line) {
+                is ChordLineDto -> line.chords.isNotEmpty()
+                is TabBlockDto -> line.lines.any { ChordTransposer.hasChordTags(it) }
+                EmptyLineDto,
+                is LyricsLineDto -> false
+            }
+        }
+    }
+
+private fun Int.labelWithSign(): String = when {
+    this > 0 -> "+$this"
+    else -> toString()
 }
