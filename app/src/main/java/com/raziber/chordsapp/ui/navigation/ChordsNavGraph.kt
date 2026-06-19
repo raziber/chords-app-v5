@@ -2,6 +2,7 @@ package com.raziber.chordsapp.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.NavHost
@@ -76,12 +79,39 @@ fun ChordsNavGraph() {
 
     val appViewModel: AppViewModel = hiltViewModel()
     val currentUser by appViewModel.currentUser.collectAsStateWithLifecycle()
+    val restoreDestination by appViewModel.restoreDestination.collectAsStateWithLifecycle()
 
-    LaunchedEffect(currentUser) {
-        if (currentUser == null && currentRoute != null && currentRoute != Routes.AUTH) {
-            navController.navigate(Routes.AUTH) {
-                popUpTo(0) { inclusive = true }
+    LaunchedEffect(currentUser, currentRoute, restoreDestination) {
+        when {
+            currentUser == null && currentRoute != null && currentRoute != Routes.AUTH -> {
+                navController.navigate(Routes.AUTH) {
+                    popUpTo(0) { inclusive = true }
+                }
             }
+
+            currentUser != null && currentRoute == Routes.AUTH && restoreDestination.isLoaded -> {
+                val target = restoreDestination.route
+                    ?.takeIf { it.isRestorableRoute() }
+                    ?: Routes.HOME
+                navController.navigate(Routes.HOME) {
+                    popUpTo(Routes.AUTH) { inclusive = true }
+                    launchSingleTop = true
+                }
+                if (target != Routes.HOME) {
+                    runCatching {
+                        navController.navigate(target)
+                    }.onFailure { throwable ->
+                        Log.w(TAG, "Failed to restore route $target", throwable)
+                        appViewModel.rememberDestination(Routes.HOME)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(backStackEntry, currentUser) {
+        if (currentUser != null) {
+            backStackEntry?.toRestorableRoute()?.let(appViewModel::rememberDestination)
         }
     }
 
@@ -113,11 +143,7 @@ fun ChordsNavGraph() {
                             text = "Chords",
                             style = MaterialTheme.typography.headlineSmall,
                             modifier = Modifier.clickable(role = Role.Button) {
-                                navController.navigate(Routes.HOME) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.navigateTopLevel(Routes.HOME)
                             }
                         )
                     },
@@ -174,11 +200,7 @@ fun ChordsNavGraph() {
                     NavigationBarItem(
                         selected = currentRoute == Routes.HOME,
                         onClick = {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigateTopLevel(Routes.HOME)
                         },
                         icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                         label = { Text(text = "Home") },
@@ -187,11 +209,7 @@ fun ChordsNavGraph() {
                     NavigationBarItem(
                         selected = currentRoute == Routes.LIBRARY,
                         onClick = {
-                            navController.navigate(Routes.LIBRARY) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigateTopLevel(Routes.LIBRARY)
                         },
                         icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                         label = { Text(text = "Library") },
@@ -200,11 +218,7 @@ fun ChordsNavGraph() {
                     NavigationBarItem(
                         selected = currentRoute == Routes.TUNER,
                         onClick = {
-                            navController.navigate(Routes.TUNER) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigateTopLevel(Routes.TUNER)
                         },
                         icon = {
                             Icon(
@@ -237,11 +251,6 @@ fun ChordsNavGraph() {
                     onGoogleTokenReceived = viewModel::onGoogleTokenReceived,
                     onSignInCancelled = viewModel::onSignInCancelled,
                     onSignInFailed = viewModel::onSignInFailed,
-                    onSignedIn = {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.AUTH) { inclusive = true }
-                        }
-                    }
                 )
             }
 
@@ -359,3 +368,60 @@ fun ChordsNavGraph() {
         }
     }
 }
+
+private fun NavHostController.navigateTopLevel(route: String) {
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun NavBackStackEntry.toRestorableRoute(): String? {
+    val route = destination.route
+    return when {
+        route == Routes.HOME || route == Routes.LIBRARY || route == Routes.TUNER -> route
+
+        route?.startsWith("${Routes.SONG}/{") == true -> {
+            val songId = arguments?.getString(Routes.SONG_ID_ARG)
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            val votes = arguments?.getInt(Routes.SONG_VOTES_ARG) ?: 0
+            val options = arguments?.getString(Routes.SONG_OPTIONS_ARG)
+                ?.takeIf { it.isNotBlank() }
+            buildString {
+                append(Routes.SONG)
+                append("/")
+                append(Uri.encode(songId))
+                append("?")
+                append(Routes.SONG_VOTES_ARG)
+                append("=")
+                append(votes)
+                if (options != null) {
+                    append("&")
+                    append(Routes.SONG_OPTIONS_ARG)
+                    append("=")
+                    append(Uri.encode(options))
+                }
+            }
+        }
+
+        route?.startsWith("${Routes.PLAYLIST}/{") == true -> {
+            val playlistId = arguments?.getString(Routes.PLAYLIST_ID_ARG)
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            "${Routes.PLAYLIST}/${Uri.encode(playlistId)}"
+        }
+
+        else -> null
+    }
+}
+
+private fun String.isRestorableRoute(): Boolean =
+    this == Routes.HOME ||
+        this == Routes.LIBRARY ||
+        this == Routes.TUNER ||
+        startsWith("${Routes.SONG}/") ||
+        startsWith("${Routes.PLAYLIST}/")
+
+private const val TAG = "ChordsNavGraph"

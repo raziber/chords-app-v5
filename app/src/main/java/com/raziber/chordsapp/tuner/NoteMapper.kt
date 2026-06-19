@@ -1,6 +1,7 @@
 package com.raziber.chordsapp.tuner
 
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -24,10 +25,24 @@ object NoteMapper {
     )
 
     fun map(frequency: Double): Reading? {
+        val midi = midiForFrequency(frequency) ?: return null
+        return mapToMidi(frequency, midi)
+    }
+
+    fun midiForFrequency(frequency: Double): Int? {
         if (frequency <= 0.0) return null
 
         val midiReal = 12.0 * (ln(frequency / A4) / ln(2.0)) + A4_MIDI
-        val midi = midiReal.roundToInt()
+        return midiReal.roundToInt()
+    }
+
+    fun mapToMidi(
+        frequency: Double,
+        midi: Int,
+    ): Reading? {
+        if (frequency <= 0.0) return null
+
+        val midiReal = 12.0 * (ln(frequency / A4) / ln(2.0)) + A4_MIDI
         val cents = ((midiReal - midi) * 100.0).toFloat()
         val name = names[(midi % 12 + 12) % 12]
         val octave = midi / 12 - 1
@@ -39,4 +54,7 @@ object NoteMapper {
             frequency = frequency,
         )
     }
+
+    fun targetFrequencyForMidi(midi: Int): Double =
+        A4 * 2.0.pow((midi - A4_MIDI) / 12.0)
 }

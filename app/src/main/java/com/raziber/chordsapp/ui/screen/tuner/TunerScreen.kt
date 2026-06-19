@@ -33,8 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +56,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.raziber.chordsapp.tuner.NoteMapper
-import com.raziber.chordsapp.tuner.TunerFilter
 import com.raziber.chordsapp.tuner.TunerEngine
+import com.raziber.chordsapp.tuner.TunerFrame
+import com.raziber.chordsapp.tuner.TunerState
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -71,8 +68,8 @@ private const val GOOD_CENTS = 10
 private const val START_ANGLE = -125f
 private const val END_ANGLE = 125f
 private const val CENTS_RANGE = 100f
-private const val TONE_HISTORY_WINDOW_MS = 6_000L
-private const val TONE_HISTORY_MAX_POINTS = 160
+private const val TONE_HISTORY_WINDOW_MS = 3_000L
+private const val TONE_HISTORY_MAX_POINTS = 120
 private const val TONE_HISTORY_MIN_CENTS = -50f
 private const val TONE_HISTORY_MAX_CENTS = 50f
 
@@ -88,16 +85,11 @@ fun TunerScreen(modifier: Modifier = Modifier) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var hasAudioPermission by remember { mutableStateOf(context.hasRecordAudioPermission()) }
-    var reading by remember { mutableStateOf<NoteMapper.Reading?>(null) }
-    var displayCents by remember { mutableFloatStateOf(0f) }
-    var lastNoteKey by remember { mutableStateOf<String?>(null) }
-    var pendingNoteKey by remember { mutableStateOf<String?>(null) }
-    var pendingNoteFrames by remember { mutableIntStateOf(0) }
-    var missingSignalFrames by remember { mutableIntStateOf(0) }
-    var smoothedCents by remember { mutableFloatStateOf(0f) }
+    var tunerFrame by remember {
+        mutableStateOf(TunerFrame.silence(SystemClock.elapsedRealtime()))
+    }
     var engine by remember { mutableStateOf<TunerEngine?>(null) }
     val toneHistory = remember { mutableStateListOf<ToneHistoryPoint>() }
-    val filterSettings = remember { TunerFilter.defaultSettings }
 
     fun recordCents(cents: Float?) {
         val now = SystemClock.elapsedRealtime()
@@ -111,51 +103,9 @@ fun TunerScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    fun applyReading(next: NoteMapper.Reading?) {
-        val settings = filterSettings
-        if (next == null) {
-            if (reading != null) {
-                missingSignalFrames += 1
-                if (missingSignalFrames < settings.signalLossConfirmationFrames) return
-            }
-            reading = null
-            displayCents = 0f
-            lastNoteKey = null
-            pendingNoteKey = null
-            pendingNoteFrames = 0
-            missingSignalFrames = 0
-            smoothedCents = 0f
-            recordCents(null)
-            return
-        }
-
-        missingSignalFrames = 0
-        val noteKey = "${next.name}${next.octave}"
-        if (reading != null && noteKey != lastNoteKey) {
-            if (noteKey == pendingNoteKey) {
-                pendingNoteFrames += 1
-            } else {
-                pendingNoteKey = noteKey
-                pendingNoteFrames = 1
-            }
-            if (pendingNoteFrames < settings.noteChangeConfirmationFrames) return
-        } else {
-            pendingNoteKey = null
-            pendingNoteFrames = 0
-        }
-
-        smoothedCents = if (noteKey != lastNoteKey) {
-            next.cents
-        } else {
-            smoothedCents + (next.cents - smoothedCents) * settings.centsFollowRatio
-        }
-        lastNoteKey = noteKey
-        pendingNoteKey = null
-        pendingNoteFrames = 0
-        displayCents = smoothedCents.coerceIn(-50f, 50f)
-        val filteredReading = next.copy(cents = displayCents)
-        reading = filteredReading
-        recordCents(displayCents)
+    fun applyFrame(next: TunerFrame) {
+        tunerFrame = next
+        recordCents(next.plotCents())
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -174,14 +124,14 @@ fun TunerScreen(modifier: Modifier = Modifier) {
         fun startEngineIfGranted() {
             if (!context.hasRecordAudioPermission() || engine != null) return
             engine = TunerEngine { next ->
-                mainHandler.post { applyReading(next) }
+                mainHandler.post { applyFrame(next) }
             }.also { it.start() }
         }
 
         fun stopEngine() {
             engine?.stop()
             engine = null
-            applyReading(null)
+            applyFrame(TunerFrame.silence(SystemClock.elapsedRealtime()))
         }
 
         val observer = LifecycleEventObserver { _, event ->
@@ -208,8 +158,7 @@ fun TunerScreen(modifier: Modifier = Modifier) {
 
     if (hasAudioPermission) {
         TunerContent(
-            reading = reading,
-            cents = displayCents,
+            frame = tunerFrame,
             toneHistory = toneHistory,
             modifier = modifier,
         )
@@ -223,8 +172,7 @@ fun TunerScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TunerContent(
-    reading: NoteMapper.Reading?,
-    cents: Float,
+    frame: TunerFrame,
     toneHistory: List<ToneHistoryPoint>,
     modifier: Modifier = Modifier,
 ) {
@@ -240,17 +188,16 @@ private fun TunerContent(
         verticalArrangement = Arrangement.Center,
     ) {
         TunerDial(
-            reading = reading,
-            cents = cents,
+            frame = frame,
             tunedColor = tunedColor,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
         )
-        if (reading != null) {
+        if (frame.frequencyHz != null && frame.note != null && frame.octave != null) {
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "${reading.name}${reading.octave}  ${String.format(Locale.US, "%.1f Hz", reading.frequency)}",
+                text = "${frame.note}${frame.octave}  ${String.format(Locale.US, "%.1f Hz", frame.frequencyHz)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -385,14 +332,19 @@ private fun MicrophonePermissionPrompt(
 
 @Composable
 private fun TunerDial(
-    reading: NoteMapper.Reading?,
-    cents: Float,
+    frame: TunerFrame,
     tunedColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val hasSignal = reading != null
-    val isInTune = hasSignal && abs(cents) <= GOOD_CENTS
+    val cents = frame.cents ?: 0f
+    val hasSignal = frame.visibleCents() != null && frame.note != null
+    val isInTune = hasSignal && frame.state == TunerState.InTune
+    val needleAlpha = when {
+        !hasSignal -> 0f
+        frame.state == TunerState.Unstable -> 0.38f
+        else -> frame.confidence.coerceIn(0.55f, 1f)
+    }
     val needleColor = when {
         !hasSignal -> colorScheme.onSurfaceVariant
         isInTune -> tunedColor
@@ -462,7 +414,7 @@ private fun TunerDial(
         if (hasSignal) {
             val tip = polar(center, radius - 8.dp.toPx(), valueToAngle(cents))
             drawLine(
-                color = needleColor,
+                color = needleColor.copy(alpha = needleAlpha),
                 start = center,
                 end = tip,
                 strokeWidth = 3.dp.toPx(),
@@ -471,7 +423,7 @@ private fun TunerDial(
         }
 
         drawCenteredText(
-            text = reading?.name ?: "-",
+            text = frame.note ?: "-",
             center = center,
             color = textColor,
             textSizePx = radius * 0.58f,
@@ -497,6 +449,22 @@ private fun TunerDial(
 
 private fun Context.hasRecordAudioPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+private fun TunerFrame.visibleCents(): Float? = when (state) {
+    TunerState.Locked,
+    TunerState.InTune,
+    TunerState.Unstable -> cents
+    TunerState.Silence,
+    TunerState.Acquiring -> null
+}
+
+private fun TunerFrame.plotCents(): Float? = when (state) {
+    TunerState.Locked,
+    TunerState.InTune,
+    TunerState.Unstable -> rawCents ?: cents
+    TunerState.Silence,
+    TunerState.Acquiring -> null
+}
 
 private fun formatCents(cents: Float): String =
     String.format(Locale.US, "%.1f", cents)

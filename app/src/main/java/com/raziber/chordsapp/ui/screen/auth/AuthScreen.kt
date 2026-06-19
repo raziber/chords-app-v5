@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,15 +33,10 @@ fun AuthScreen(
     onGoogleTokenReceived: (String, String?) -> Unit,
     onSignInCancelled: () -> Unit,
     onSignInFailed: (String) -> Unit,
-    onSignedIn: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(state.isSignedIn) {
-        if (state.isSignedIn) onSignedIn()
-    }
 
     Column(
         modifier = Modifier

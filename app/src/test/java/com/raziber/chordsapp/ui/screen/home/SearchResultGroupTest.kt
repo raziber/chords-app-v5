@@ -34,7 +34,7 @@ class SearchResultGroupTest {
 
         assertEquals(1, grouped.size)
         val group = grouped.single()
-        assertEquals("Tab", group.primary.type)
+        assertEquals("Chords", group.primary.type)
         assertEquals(listOf("Tab", "Chords", "Ukulele"), group.variants.map { it.type })
     }
 
@@ -60,7 +60,7 @@ class SearchResultGroupTest {
         val grouped = groupResultsBySong(listOf(betaChords, alphaChords, alphaTab))
 
         assertEquals(listOf("beta", "alpha"), grouped.map { it.primary.title.removePrefix("t-") })
-        assertEquals("Tab", grouped[1].primary.type)
+        assertEquals("Chords", grouped[1].primary.type)
     }
 
     @Test
@@ -89,6 +89,6 @@ class SearchResultGroupTest {
 
         assertEquals(2, grouped.size)
         assertEquals(2, grouped.first { it.primary.id == "x" }.variants.size)
-        assertEquals("Tab", grouped.first { it.primary.id == "x" }.primary.type)
+        assertEquals("Chords", grouped.first { it.primary.id == "x" }.primary.type)
     }
 }
