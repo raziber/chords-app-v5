@@ -297,6 +297,8 @@ fun ChordsNavGraph() {
                     likedSourceUrls = liked.value,
                     onToggleLike = viewModel::toggleLike,
                     optionsOverride = optionsOverride,
+                    onShowChordShapes = viewModel::showChordShapes,
+                    onDismissChordShapes = viewModel::dismissChordShapes,
                     onVariantClick = { picked, allOptions ->
                         // Replace, don't push: switching types is "view this song a
                         // different way," not "keep both open." popUpTo on the current

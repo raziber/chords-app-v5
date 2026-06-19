@@ -114,6 +114,11 @@ serve(async (req: Request) => {
         song.votes = votes;
       }
 
+      await syncChordShapeCatalog(supabase, song, {
+        sourceSongId: cached.id,
+        sourceUrl: cached.source_url,
+      });
+
       return json({ song, source: "cache" });
     }
 
@@ -196,6 +201,8 @@ serve(async (req: Request) => {
       .select("id")
       .single();
 
+    const savedSongId = savedSong?.id ?? null;
+
     if (saveError) {
       console.error("Failed to save song to DB:", saveError.message);
     } else if (savedSong && song.strummings.length > 0) {
@@ -214,6 +221,12 @@ serve(async (req: Request) => {
       );
     }
 
+    await syncChordShapeCatalog(supabase, song, {
+      sourceSongId: savedSongId,
+      sourceUrl: song.source_url,
+      tabType: tab?.type ?? null,
+    });
+
     return json({ song, source: "ug" });
   } catch (err) {
     return json({ error: (err as Error).message }, 500);
@@ -225,4 +238,157 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
+}
+
+interface ChordShapeCatalogContext {
+  sourceSongId?: string | null;
+  sourceUrl: string;
+  tabType?: string | null;
+}
+
+interface ChordShapeCatalogRow {
+  chord_name: string;
+  normalized_chord_name: string;
+  instrument: string;
+  tuning: string;
+  tuning_key: string;
+  shape_key: string;
+  source_shape_id: string | null;
+  string_order: "treble_to_bass";
+  frets: number[];
+  fingers: number[];
+  base_fret: number;
+  shape_type: string | null;
+  note_index: number | null;
+  notes: number[];
+  list_capos: unknown[];
+  base_display_note: string | null;
+  source_song_id: string | null;
+  source_url: string | null;
+}
+
+async function syncChordShapeCatalog(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  song: ParsedSong,
+  context: ChordShapeCatalogContext,
+): Promise<void> {
+  const rows = buildChordShapeCatalogRows(song, context);
+  if (rows.length === 0) return;
+
+  const { error } = await supabase
+    .from("chord_shape_catalog")
+    .upsert(rows, {
+      onConflict: "normalized_chord_name,instrument,tuning_key,shape_key",
+    });
+
+  if (error) {
+    console.error("Failed to sync chord shape catalog:", error.message);
+  }
+}
+
+function buildChordShapeCatalogRows(
+  song: ParsedSong,
+  context: ChordShapeCatalogContext,
+): ChordShapeCatalogRow[] {
+  const tuning = normalizeTuning(song.tuning);
+  const tuningKey = normalizeKey(tuning);
+  const instrument = inferInstrument(context.sourceUrl, context.tabType);
+  const sourceUrl = context.sourceUrl || song.source_url || null;
+  const sourceSongId = context.sourceSongId ?? null;
+  const rows = new Map<string, ChordShapeCatalogRow>();
+
+  for (const [chordNameRaw, variants] of Object.entries(song.chord_shapes ?? {})) {
+    const chordName = chordNameRaw.trim();
+    if (!chordName || !Array.isArray(variants)) continue;
+    const normalizedChordName = normalizeChordName(chordName);
+
+    for (const variant of variants) {
+      const frets = numberArray(variant.frets);
+      if (frets.length === 0) continue;
+      const fingers = numberArray(variant.fingers);
+      const notes = numberArray(variant.notes);
+      const baseFret = Number.isFinite(variant.fret) ? Number(variant.fret) : 0;
+      const key = shapeKey({
+        frets,
+        fingers,
+        baseFret,
+        type: variant.type ?? "",
+        noteIndex: variant.note_index,
+        notes,
+      });
+      const catalogKey = [
+        normalizedChordName,
+        instrument,
+        tuningKey,
+        key,
+      ].join("::");
+
+      rows.set(catalogKey, {
+        chord_name: chordName,
+        normalized_chord_name: normalizedChordName,
+        instrument,
+        tuning,
+        tuning_key: tuningKey,
+        shape_key: key,
+        source_shape_id: variant.id || null,
+        string_order: "treble_to_bass",
+        frets,
+        fingers,
+        base_fret: baseFret,
+        shape_type: variant.type || null,
+        note_index: variant.note_index ?? null,
+        notes,
+        list_capos: Array.isArray(variant.list_capos) ? variant.list_capos : [],
+        base_display_note: variant.base_display_note || null,
+        source_song_id: sourceSongId,
+        source_url: sourceUrl,
+      });
+    }
+  }
+
+  return [...rows.values()];
+}
+
+function normalizeTuning(tuning: string | null): string {
+  const value = tuning?.trim();
+  return value && value.length > 0 ? value : "Standard";
+}
+
+function normalizeKey(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function normalizeChordName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function inferInstrument(sourceUrl: string, tabType?: string | null): string {
+  const haystack = `${sourceUrl} ${tabType ?? ""}`.toLowerCase();
+  if (haystack.includes("ukulele")) return "ukulele";
+  if (haystack.includes("bass")) return "bass";
+  return sourceUrl || tabType ? "guitar" : "unknown";
+}
+
+function numberArray(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => Number(item)).filter(Number.isFinite);
+}
+
+function shapeKey(shape: {
+  frets: number[];
+  fingers: number[];
+  baseFret: number;
+  type: string;
+  noteIndex: number | null;
+  notes: number[];
+}): string {
+  return [
+    shape.frets.join(","),
+    shape.fingers.join(","),
+    String(shape.baseFret),
+    shape.type,
+    shape.noteIndex == null ? "" : String(shape.noteIndex),
+    shape.notes.join(","),
+  ].join("|");
 }

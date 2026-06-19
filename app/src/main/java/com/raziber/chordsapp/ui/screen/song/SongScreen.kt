@@ -1,5 +1,8 @@
 package com.raziber.chordsapp.ui.screen.song
 
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,17 +30,22 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,15 +55,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.raziber.chordsapp.data.remote.ChordShapeDto
 import com.raziber.chordsapp.data.remote.ChordLineDto
 import com.raziber.chordsapp.data.remote.EmptyLineDto
 import com.raziber.chordsapp.data.remote.LyricsLineDto
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SongLineDto
 import com.raziber.chordsapp.data.remote.TabBlockDto
+import com.raziber.chordsapp.data.remote.normalizeChordCatalogName
 import com.raziber.chordsapp.domain.music.ChordTransposer
 import com.raziber.chordsapp.domain.music.NoteSpelling
 import com.raziber.chordsapp.domain.model.typeFromTabUrl
@@ -62,6 +81,14 @@ import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 
 private const val MIN_TRANSPOSE_SEMITONES = -11
 private const val MAX_TRANSPOSE_SEMITONES = 11
+private val CHORD_LINE_SOLO_HEIGHT = 48.dp
+private val CHORD_TEXT_CENTER_Y = 24.dp
+private val CHORD_LYRIC_TOP_PADDING = 32.dp
+private val CHORD_HITBOX_HORIZONTAL_PADDING = 8.dp
+private val CHORD_HITBOX_VERTICAL_PADDING = 8.dp
+private val CHORD_HITBOX_MIN_WIDTH = 34.dp
+private val CHORD_HITBOX_MIN_HEIGHT = 48.dp
+private val CHORD_HITBOX_GAP = 4.dp
 
 @Composable
 fun SongScreen(
@@ -72,6 +99,13 @@ fun SongScreen(
     onToggleLike: (sourceUrl: String, title: String, artist: String) -> Unit,
     optionsOverride: List<SongTypeOption>? = null,
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit = { _, _ -> },
+    onShowChordShapes: (
+        chordName: String,
+        tuning: String?,
+        sourceUrl: String,
+        fallbackShapes: List<ChordShapeDto>,
+    ) -> Unit = { _, _, _, _ -> },
+    onDismissChordShapes: () -> Unit = {},
 ) {
     LaunchedEffect(songId) { onLoadSong(songId) }
 
@@ -93,6 +127,9 @@ fun SongScreen(
             onVariantClick = onVariantClick,
             likedSourceUrls = likedSourceUrls,
             onToggleLike = onToggleLike,
+            chordShapeSheet = state.chordShapeSheet,
+            onShowChordShapes = onShowChordShapes,
+            onDismissChordShapes = onDismissChordShapes,
         )
         state.song != null -> BasicSongContent(
             song = state.song,
@@ -181,6 +218,14 @@ private fun ParsedSongContent(
     onVariantClick: (SongTypeOption, List<SongTypeOption>) -> Unit,
     likedSourceUrls: Set<String>,
     onToggleLike: (String, String, String) -> Unit,
+    chordShapeSheet: ChordShapeSheetUiState?,
+    onShowChordShapes: (
+        chordName: String,
+        tuning: String?,
+        sourceUrl: String,
+        fallbackShapes: List<ChordShapeDto>,
+    ) -> Unit,
+    onDismissChordShapes: () -> Unit,
 ) {
     val effectiveSourceUrl = song.sourceUrl.ifBlank { fallbackSourceUrl.orEmpty() }
     var showSheet by remember { mutableStateOf(false) }
@@ -189,6 +234,17 @@ private fun ParsedSongContent(
         ChordTransposer.spellingForTransposedKey(song.tonality, transposeSteps)
     }
     val hasTransposeControls = remember(song.sections) { song.hasTransposableContent() }
+    val onChordClick: (String) -> Unit = { chordName ->
+        onShowChordShapes(
+            chordName,
+            song.tuning,
+            effectiveSourceUrl,
+            song.chordShapes.findShapesForChord(chordName),
+        )
+    }
+    val sectionRows = remember(song.sections) {
+        song.sections.map { section -> section to section.lines.toSongLineDisplayRows() }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
@@ -210,14 +266,24 @@ private fun ParsedSongContent(
             )
         }
 
-        song.sections.forEach { section ->
+        sectionRows.forEach { (section, rows) ->
             item { SectionLabel(section.name) }
-            items(section.lines) { line ->
-                SongLineItem(
-                    line = line,
-                    transposeSteps = transposeSteps,
-                    transposeSpelling = transposeSpelling,
-                )
+            items(rows) { row ->
+                when (row) {
+                    is SongLineDisplayRow.ChordWithLyrics -> ChordLyricsLineItem(
+                        chordLine = row.chordLine,
+                        lyricLine = row.lyricLine,
+                        transposeSteps = transposeSteps,
+                        transposeSpelling = transposeSpelling,
+                        onChordClick = onChordClick,
+                    )
+                    is SongLineDisplayRow.Single -> SongLineItem(
+                        line = row.line,
+                        transposeSteps = transposeSteps,
+                        transposeSpelling = transposeSpelling,
+                        onChordClick = onChordClick,
+                    )
+                }
             }
             item { Spacer(Modifier.height(12.dp)) }
         }
@@ -230,6 +296,12 @@ private fun ParsedSongContent(
             title = song.title,
             artist = song.artist,
             onDismiss = { showSheet = false },
+        )
+    }
+    chordShapeSheet?.let { sheet ->
+        ChordShapeSheet(
+            state = sheet,
+            onDismiss = onDismissChordShapes,
         )
     }
 }
@@ -565,14 +637,18 @@ private fun SongLineItem(
     line: SongLineDto,
     transposeSteps: Int,
     transposeSpelling: NoteSpelling?,
+    onChordClick: (String) -> Unit = {},
 ) {
     when (line) {
-        is ChordLineDto -> Text(
-            text = buildChordString(line, transposeSteps, transposeSpelling),
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
+        is ChordLineDto -> ChordLineCanvas(
+            line = line,
+            transposeSteps = transposeSteps,
+            transposeSpelling = transposeSpelling,
+            chordTextCenterY = CHORD_TEXT_CENTER_Y,
+            onChordClick = onChordClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(CHORD_LINE_SOLO_HEIGHT),
         )
         is LyricsLineDto -> Text(
             text = line.text,
@@ -598,24 +674,237 @@ private fun SongLineItem(
     }
 }
 
-private fun buildChordString(
+@Composable
+private fun ChordLyricsLineItem(
+    chordLine: ChordLineDto,
+    lyricLine: LyricsLineDto,
+    transposeSteps: Int,
+    transposeSpelling: NoteSpelling?,
+    onChordClick: (String) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = lyricLine.text,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = CHORD_LYRIC_TOP_PADDING),
+        )
+        ChordLineCanvas(
+            line = chordLine,
+            transposeSteps = transposeSteps,
+            transposeSpelling = transposeSpelling,
+            chordTextCenterY = CHORD_TEXT_CENTER_Y,
+            onChordClick = onChordClick,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+}
+
+@Composable
+private fun ChordLineCanvas(
     line: ChordLineDto,
     transposeSteps: Int,
     transposeSpelling: NoteSpelling?,
-): String {
-    val sb = StringBuilder()
+    chordTextCenterY: Dp,
+    onChordClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chordColor = MaterialTheme.colorScheme.primary
+    val chordLine = remember(line, transposeSteps, transposeSpelling) {
+        buildChordLineLayout(
+            line = line,
+            transposeSteps = transposeSteps,
+            transposeSpelling = transposeSpelling,
+        )
+    }
+    val density = LocalDensity.current
+    val chordTextCenterYPx = with(density) { chordTextCenterY.toPx() }
+    val horizontalPaddingPx = with(density) { CHORD_HITBOX_HORIZONTAL_PADDING.toPx() }
+    val verticalPaddingPx = with(density) { CHORD_HITBOX_VERTICAL_PADDING.toPx() }
+    val minWidthPx = with(density) { CHORD_HITBOX_MIN_WIDTH.toPx() }
+    val minHeightPx = with(density) { CHORD_HITBOX_MIN_HEIGHT.toPx() }
+    val targetGapPx = with(density) { CHORD_HITBOX_GAP.toPx() }
+    val textSizePx = with(density) { 14.sp.toPx() }
+    val hitTargets = remember(
+        chordLine,
+        chordTextCenterYPx,
+        horizontalPaddingPx,
+        verticalPaddingPx,
+        minWidthPx,
+        minHeightPx,
+        targetGapPx,
+        textSizePx,
+    ) {
+        chordLine.toCanvasHitTargets(
+            chordTextCenterY = chordTextCenterYPx,
+            textSize = textSizePx,
+            horizontalPadding = horizontalPaddingPx,
+            verticalPadding = verticalPaddingPx,
+            minWidth = minWidthPx,
+            minHeight = minHeightPx,
+            targetGap = targetGapPx,
+        )
+    }
+    Canvas(
+        modifier = modifier.pointerInput(hitTargets) {
+            detectTapGestures { offset ->
+                hitTargets.firstOrNull { it.rect.contains(offset) }
+                    ?.let { onChordClick(it.chord) }
+            }
+        }
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = chordColor.toArgb()
+            textSize = textSizePx
+            typeface = Typeface.MONOSPACE
+            isFakeBoldText = true
+        }
+        hitTargets.forEach { target ->
+            drawContext.canvas.nativeCanvas.drawText(
+                target.chord,
+                target.textX,
+                target.baseline,
+                paint,
+            )
+        }
+    }
+}
+
+private fun buildChordLineLayout(
+    line: ChordLineDto,
+    transposeSteps: Int,
+    transposeSpelling: NoteSpelling?,
+): ChordLineLayout {
+    val text = StringBuilder()
+    val ranges = mutableListOf<ChordTextRange>()
     line.chords.forEachIndexed { index, cp ->
         val chord = ChordTransposer.transposeChord(cp.chord, transposeSteps, transposeSpelling)
         val position = if (index == 0) {
             cp.position
         } else {
-            maxOf(cp.position, sb.length + 1)
+            maxOf(cp.position, text.length + 1)
         }
-        while (sb.length < position) sb.append(' ')
-        sb.append(chord)
+        while (text.length < position) text.append(' ')
+        val start = text.length
+        text.append(chord)
+        ranges += ChordTextRange(chord = chord, start = start, end = text.length)
     }
-    return sb.toString()
+    return ChordLineLayout(text = text.toString(), ranges = ranges)
 }
+
+private sealed class SongLineDisplayRow {
+    data class ChordWithLyrics(
+        val chordLine: ChordLineDto,
+        val lyricLine: LyricsLineDto,
+    ) : SongLineDisplayRow()
+
+    data class Single(val line: SongLineDto) : SongLineDisplayRow()
+}
+
+private fun List<SongLineDto>.toSongLineDisplayRows(): List<SongLineDisplayRow> {
+    val rows = mutableListOf<SongLineDisplayRow>()
+    var index = 0
+    while (index < size) {
+        val current = this[index]
+        val next = getOrNull(index + 1)
+        if (current is ChordLineDto && next is LyricsLineDto) {
+            rows += SongLineDisplayRow.ChordWithLyrics(current, next)
+            index += 2
+        } else {
+            rows += SongLineDisplayRow.Single(current)
+            index += 1
+        }
+    }
+    return rows
+}
+
+private data class ChordLineLayout(
+    val text: String,
+    val ranges: List<ChordTextRange>,
+)
+
+private data class ChordTextRange(
+    val chord: String,
+    val start: Int,
+    val end: Int,
+)
+
+private data class ChordCanvasHitTarget(
+    val chord: String,
+    val rect: Rect,
+    val textX: Float,
+    val baseline: Float,
+)
+
+private fun ChordLineLayout.toCanvasHitTargets(
+    chordTextCenterY: Float,
+    textSize: Float,
+    horizontalPadding: Float,
+    verticalPadding: Float,
+    minWidth: Float,
+    minHeight: Float,
+    targetGap: Float,
+): List<ChordCanvasHitTarget> {
+    if (ranges.isEmpty()) return emptyList()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.textSize = textSize
+        typeface = Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    val charWidth = paint.measureText(" ")
+    val metrics = paint.fontMetrics
+    val baseline = chordTextCenterY - (metrics.ascent + metrics.descent) / 2f
+    val targetHeight = maxOf((metrics.descent - metrics.ascent) + verticalPadding * 2f, minHeight)
+    val top = chordTextCenterY - targetHeight / 2f
+    val bottom = chordTextCenterY + targetHeight / 2f
+    val rawTargets = ranges.map { range ->
+        val textX = range.start * charWidth
+        val textWidth = paint.measureText(range.chord)
+        RawChordCanvasTarget(
+            chord = range.chord,
+            textX = textX,
+            textWidth = textWidth,
+            centerX = textX + textWidth / 2f,
+        )
+    }
+    return rawTargets.mapIndexed { index, target ->
+        val desiredHalfWidth = maxOf(
+            (target.textWidth + horizontalPadding * 2f) / 2f,
+            minWidth / 2f,
+        )
+        val leftLimit = rawTargets.getOrNull(index - 1)?.let { previous ->
+            (previous.centerX + target.centerX) / 2f + targetGap / 2f
+        } ?: (target.centerX - desiredHalfWidth)
+        val rightLimit = rawTargets.getOrNull(index + 1)?.let { next ->
+            (target.centerX + next.centerX) / 2f - targetGap / 2f
+        } ?: (target.centerX + desiredHalfWidth)
+        val availableHalfWidth = minOf(
+            desiredHalfWidth,
+            (target.centerX - leftLimit).coerceAtLeast(0f),
+            (rightLimit - target.centerX).coerceAtLeast(0f),
+        )
+        val halfWidth = availableHalfWidth.coerceAtLeast(1f)
+        ChordCanvasHitTarget(
+            chord = target.chord,
+            rect = Rect(
+                left = target.centerX - halfWidth,
+                top = top,
+                right = target.centerX + halfWidth,
+                bottom = bottom,
+            ),
+            textX = target.textX,
+            baseline = baseline,
+        )
+    }
+}
+
+private data class RawChordCanvasTarget(
+    val chord: String,
+    val textX: Float,
+    val textWidth: Float,
+    val centerX: Float,
+)
 
 private fun ParsedSongDto.hasTransposableContent(): Boolean =
     sections.any { section ->
@@ -632,4 +921,209 @@ private fun ParsedSongDto.hasTransposableContent(): Boolean =
 private fun Int.labelWithSign(): String = when {
     this > 0 -> "+$this"
     else -> toString()
+}
+
+private fun Map<String, List<ChordShapeDto>>.findShapesForChord(chordName: String): List<ChordShapeDto> {
+    this[chordName]?.let { return it }
+    val normalized = normalizeChordCatalogName(chordName)
+    return entries.firstOrNull { normalizeChordCatalogName(it.key) == normalized }?.value.orEmpty()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChordShapeSheet(
+    state: ChordShapeSheetUiState,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedIndex by rememberSaveable(state.requestKey, state.shapes.size) { mutableStateOf(0) }
+    LaunchedEffect(state.shapes.size) {
+        selectedIndex = selectedIndex.coerceIn(0, state.shapes.lastIndex.coerceAtLeast(0))
+    }
+    val selectedShape = state.shapes.getOrNull(selectedIndex)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = state.chordName,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            if (selectedShape != null) {
+                ChordShapeDiagram(
+                    shape = selectedShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                )
+                Text(
+                    text = selectedShape.frets.asReversed().joinToString(" "),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    IconButton(
+                        onClick = { selectedIndex = (selectedIndex - 1).coerceAtLeast(0) },
+                        enabled = selectedIndex > 0,
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowLeft,
+                            contentDescription = "Previous shape",
+                        )
+                    }
+                    Text(
+                        text = "${selectedIndex + 1} / ${state.shapes.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                    IconButton(
+                        onClick = { selectedIndex = (selectedIndex + 1).coerceAtMost(state.shapes.lastIndex) },
+                        enabled = selectedIndex < state.shapes.lastIndex,
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = "Next shape",
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = state.error ?: "No shape data for this chord yet",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChordShapeDiagram(
+    shape: ChordShapeDto,
+    modifier: Modifier = Modifier,
+) {
+    val fretsBassToTreble = remember(shape) { shape.frets.asReversed() }
+    val positiveFrets = fretsBassToTreble.filter { it > 0 }
+    val baseFret = remember(shape) {
+        when {
+            shape.fret > 1 -> shape.fret
+            positiveFrets.any { it > 5 } -> positiveFrets.minOrNull() ?: 1
+            else -> 1
+        }
+    }
+    val displayedFrets = remember(fretsBassToTreble, baseFret) {
+        fretsBassToTreble.map { fret ->
+            if (fret > 0 && baseFret > 1) fret - baseFret + 1 else fret
+        }
+    }
+    val fretCount = (displayedFrets.filter { it > 0 }.maxOrNull() ?: 4)
+        .coerceAtLeast(4)
+        .coerceAtMost(6)
+    val stringColor = MaterialTheme.colorScheme.outline
+    val nutColor = MaterialTheme.colorScheme.onSurface
+    val dotColor = MaterialTheme.colorScheme.primary
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Canvas(modifier = modifier) {
+        val stringCount = displayedFrets.size.coerceAtLeast(1)
+        val left = 34.dp.toPx()
+        val right = size.width - 24.dp.toPx()
+        val top = 34.dp.toPx()
+        val bottom = size.height - 24.dp.toPx()
+        val stringGap = if (stringCount > 1) (right - left) / (stringCount - 1) else 0f
+        val fretGap = (bottom - top) / fretCount
+        val gridStroke = 1.5.dp.toPx()
+
+        repeat(stringCount) { index ->
+            val x = if (stringCount > 1) left + index * stringGap else size.width / 2f
+            drawLine(
+                color = stringColor,
+                start = Offset(x, top),
+                end = Offset(x, bottom),
+                strokeWidth = gridStroke,
+            )
+        }
+
+        repeat(fretCount + 1) { index ->
+            val y = top + index * fretGap
+            drawLine(
+                color = if (index == 0 && baseFret == 1) nutColor else stringColor,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                strokeWidth = if (index == 0 && baseFret == 1) 4.dp.toPx() else gridStroke,
+            )
+        }
+
+        val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = labelColor.toArgb()
+            textAlign = Paint.Align.CENTER
+            textSize = 13.sp.toPx()
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val basePaint = Paint(markerPaint).apply {
+            textAlign = Paint.Align.RIGHT
+            textSize = 12.sp.toPx()
+        }
+
+        if (baseFret > 1) {
+            drawContext.canvas.nativeCanvas.drawText(
+                baseFret.toString(),
+                left - 10.dp.toPx(),
+                top + fretGap * 0.65f,
+                basePaint,
+            )
+        }
+
+        displayedFrets.forEachIndexed { index, fret ->
+            val x = if (stringCount > 1) left + index * stringGap else size.width / 2f
+            when {
+                fret < 0 -> drawContext.canvas.nativeCanvas.drawText(
+                    "X",
+                    x,
+                    top - 12.dp.toPx(),
+                    markerPaint,
+                )
+                fret == 0 -> drawContext.canvas.nativeCanvas.drawText(
+                    "O",
+                    x,
+                    top - 12.dp.toPx(),
+                    markerPaint,
+                )
+                fret in 1..fretCount -> {
+                    val y = top + (fret - 0.5f) * fretGap
+                    drawCircle(
+                        color = dotColor,
+                        radius = 9.dp.toPx(),
+                        center = Offset(x, y),
+                    )
+                }
+            }
+        }
+    }
 }

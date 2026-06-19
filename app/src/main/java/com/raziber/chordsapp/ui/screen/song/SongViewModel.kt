@@ -3,6 +3,7 @@ package com.raziber.chordsapp.ui.screen.song
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.raziber.chordsapp.data.remote.ChordShapeDto
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.domain.model.Song
 import com.raziber.chordsapp.domain.repository.PlaylistRepository
@@ -22,7 +23,16 @@ data class SongUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val song: Song? = null,
-    val parsedSong: ParsedSongDto? = null
+    val parsedSong: ParsedSongDto? = null,
+    val chordShapeSheet: ChordShapeSheetUiState? = null,
+)
+
+data class ChordShapeSheetUiState(
+    val requestKey: String,
+    val chordName: String,
+    val shapes: List<ChordShapeDto> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
 )
 
 @HiltViewModel
@@ -42,6 +52,7 @@ class SongViewModel @Inject constructor(
         if (arg.isBlank()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(chordShapeSheet = null) }
             try {
                 if (arg.startsWith("http")) {
                     val parsed = songRepository.getTabSong(arg, votes)
@@ -78,4 +89,62 @@ class SongViewModel @Inject constructor(
                 .onFailure { Log.w("SongViewModel", "toggleLike failed: ${it.message}") }
         }
     }
+
+    fun showChordShapes(
+        chordName: String,
+        tuning: String?,
+        sourceUrl: String,
+        fallbackShapes: List<ChordShapeDto>,
+    ) {
+        val cleanedChord = chordName.trim()
+        if (cleanedChord.isBlank()) return
+        val requestKey = listOf(cleanedChord, tuning.orEmpty(), sourceUrl).joinToString("|")
+        val fallback = fallbackShapes.distinctBy { it.shapeIdentity() }
+        _uiState.update {
+            it.copy(
+                chordShapeSheet = ChordShapeSheetUiState(
+                    requestKey = requestKey,
+                    chordName = cleanedChord,
+                    shapes = fallback,
+                    isLoading = true,
+                )
+            )
+        }
+        viewModelScope.launch {
+            val catalogShapes = songRepository.getCatalogChordShapes(
+                chordName = cleanedChord,
+                tuning = tuning,
+                sourceUrl = sourceUrl,
+            )
+            val shapes = catalogShapes.ifEmpty { fallback }.distinctBy { it.shapeIdentity() }
+            _uiState.update { state ->
+                val currentSheet = state.chordShapeSheet
+                if (currentSheet?.requestKey != requestKey) {
+                    state
+                } else {
+                    state.copy(
+                        chordShapeSheet = currentSheet.copy(
+                            shapes = shapes,
+                            isLoading = false,
+                            error = if (shapes.isEmpty()) "No shape data for this chord yet" else null,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissChordShapes() {
+        _uiState.update { it.copy(chordShapeSheet = null) }
+    }
 }
+
+private fun ChordShapeDto.shapeIdentity(): String =
+    listOf(
+        frets.joinToString(","),
+        fingers.joinToString(","),
+        fret.toString(),
+        type,
+        noteIndex?.toString().orEmpty(),
+        notes.joinToString(","),
+    ).joinToString("|")

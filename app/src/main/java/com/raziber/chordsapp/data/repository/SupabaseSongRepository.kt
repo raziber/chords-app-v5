@@ -4,6 +4,8 @@ import android.util.Log
 import com.raziber.chordsapp.data.auth.SupabaseClientProvider
 import com.raziber.chordsapp.data.local.SongDao
 import com.raziber.chordsapp.data.local.toDomain
+import com.raziber.chordsapp.data.remote.ChordShapeDto
+import com.raziber.chordsapp.data.remote.ChordShapeCatalogDto
 import com.raziber.chordsapp.data.remote.GetSongResponse
 import com.raziber.chordsapp.data.remote.ParsedSongDto
 import com.raziber.chordsapp.data.remote.SearchResponse
@@ -12,7 +14,13 @@ import com.raziber.chordsapp.data.remote.SongUpsertDto
 import com.raziber.chordsapp.data.remote.UgScrapedResult
 import com.raziber.chordsapp.data.remote.UgSearchPage
 import com.raziber.chordsapp.data.remote.UgWebViewFetcher
+import com.raziber.chordsapp.data.remote.inferChordCatalogInstrument
+import com.raziber.chordsapp.data.remote.normalizeChordCatalogKey
+import com.raziber.chordsapp.data.remote.normalizeChordCatalogName
+import com.raziber.chordsapp.data.remote.normalizeChordCatalogTuningName
 import com.raziber.chordsapp.data.remote.toDomain
+import com.raziber.chordsapp.data.remote.toChordShapeDto
+import com.raziber.chordsapp.data.remote.toChordShapeCatalogRows
 import com.raziber.chordsapp.data.remote.toEntity
 import com.raziber.chordsapp.data.remote.toParsedDto
 import com.raziber.chordsapp.data.remote.toSongEntity
@@ -55,8 +63,11 @@ class SupabaseSongRepository @Inject constructor(
     override suspend fun getSongBySourceUrl(sourceUrl: String): Song? =
         songDao.getBySourceUrl(sourceUrl)?.toDomain()
 
-    override suspend fun getCachedParsed(songId: String): ParsedSongDto? =
-        songDao.getSongById(songId)?.toParsedDto()
+    override suspend fun getCachedParsed(songId: String): ParsedSongDto? {
+        val parsed = songDao.getSongById(songId)?.toParsedDto()
+        if (parsed != null) syncChordShapeCatalog(parsed)
+        return parsed
+    }
 
     override suspend fun upsertStub(sourceUrl: String, title: String, artist: String): Song {
         songDao.getBySourceUrl(sourceUrl)?.let { return it.toDomain() }
@@ -114,6 +125,53 @@ class SupabaseSongRepository @Inject constructor(
             .upsert(entity.toUpsertDto(), onConflict = "source_url") { select() }
             .decodeSingle<SongDto>()
         songDao.upsert(saved.toEntity().copy(createdAt = entity.createdAt))
+    }
+
+    private suspend fun syncChordShapeCatalog(parsed: ParsedSongDto, fallbackSourceUrl: String? = null) {
+        val rows = parsed.toChordShapeCatalogRows(fallbackSourceUrl)
+        if (rows.isEmpty()) return
+        runCatching {
+            client.from("chord_shape_catalog").upsert(
+                rows,
+                onConflict = "normalized_chord_name,instrument,tuning_key,shape_key",
+                ignoreDuplicates = true,
+            )
+        }.onFailure {
+            Log.w("SongRepository", "syncChordShapeCatalog failed: ${it.message}")
+        }
+    }
+
+    override suspend fun getCatalogChordShapes(
+        chordName: String,
+        tuning: String?,
+        sourceUrl: String,
+    ): List<ChordShapeDto> {
+        val normalizedChordName = normalizeChordCatalogName(chordName)
+        if (normalizedChordName.isBlank()) return emptyList()
+        val tuningKey = normalizeChordCatalogKey(normalizeChordCatalogTuningName(tuning))
+        val instrument = inferChordCatalogInstrument(sourceUrl)
+
+        return runCatching {
+            client.from("chord_shape_catalog")
+                .select {
+                    filter {
+                        eq("normalized_chord_name", normalizedChordName)
+                        eq("instrument", instrument)
+                        eq("tuning_key", tuningKey)
+                    }
+                }
+                .decodeList<ChordShapeCatalogDto>()
+                .sortedWith(
+                    compareByDescending<ChordShapeCatalogDto> { it.seenCount }
+                        .thenBy { it.chordName }
+                        .thenBy { it.shapeKey }
+                )
+                .distinctBy { it.shapeKey }
+                .map { it.toChordShapeDto() }
+        }.getOrElse {
+            Log.w("SongRepository", "getCatalogChordShapes failed: ${it.message}")
+            emptyList()
+        }
     }
 
     override fun searchSongs(query: String, page: Int): Flow<SearchPage> =
