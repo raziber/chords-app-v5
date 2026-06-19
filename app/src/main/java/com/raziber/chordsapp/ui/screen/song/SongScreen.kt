@@ -58,10 +58,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,17 @@ import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
 
 private const val MIN_TRANSPOSE_SEMITONES = -11
 private const val MAX_TRANSPOSE_SEMITONES = 11
+private const val DEFAULT_CHORD_SHAPE_FRETS = 5
+private const val MAX_AUTO_CHORD_SHAPE_FRETS = 10
+private const val DEFAULT_CHORD_STRING_GAP_DP = 28f
+private const val DEFAULT_CHORD_FRET_GAP_DP = 36f
+private const val DEFAULT_CHORD_TOP_PADDING_DP = 28f
+private const val DEFAULT_CHORD_DOT_RADIUS_DP = 8.7f
+private const val DEFAULT_CHORD_FRET_STROKE_DP = 1.3f
+private const val DEFAULT_CHORD_STRING_STROKE_DP = 1.9f
+private const val DEFAULT_CHORD_NUT_STROKE_DP = 5f
+private const val DEFAULT_CHORD_FRET_SHADE = 17f
+private const val DEFAULT_CHORD_STRING_SHADE = -7f
 private val CHORD_LINE_SOLO_HEIGHT = 48.dp
 private val CHORD_TEXT_CENTER_Y = 24.dp
 private val CHORD_LYRIC_TOP_PADDING = 32.dp
@@ -941,6 +954,12 @@ private fun ChordShapeSheet(
         selectedIndex = selectedIndex.coerceIn(0, state.shapes.lastIndex.coerceAtLeast(0))
     }
     val selectedShape = state.shapes.getOrNull(selectedIndex)
+    val selectedShapeDisplay = remember(selectedShape) {
+        selectedShape?.toChordShapeDisplay(DEFAULT_CHORD_SHAPE_FRETS)
+    }
+    val diagramHeight = selectedShapeDisplay?.let { display ->
+        (DEFAULT_CHORD_TOP_PADDING_DP + display.fretCount.toFloat() * DEFAULT_CHORD_FRET_GAP_DP + 28f).dp
+    } ?: 220.dp
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -952,35 +971,44 @@ private fun ChordShapeSheet(
                 .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = state.chordName,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.isLoading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(20.dp),
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
 
-            if (selectedShape != null) {
+            if (selectedShape != null && selectedShapeDisplay != null) {
                 ChordShapeDiagram(
-                    shape = selectedShape,
+                    display = selectedShapeDisplay,
+                    stringGap = DEFAULT_CHORD_STRING_GAP_DP.dp,
+                    fretGap = DEFAULT_CHORD_FRET_GAP_DP.dp,
+                    topPadding = DEFAULT_CHORD_TOP_PADDING_DP.dp,
+                    dotRadius = DEFAULT_CHORD_DOT_RADIUS_DP.dp,
+                    fretStrokeWidth = DEFAULT_CHORD_FRET_STROKE_DP.dp,
+                    stringStrokeWidth = DEFAULT_CHORD_STRING_STROKE_DP.dp,
+                    fretShade = DEFAULT_CHORD_FRET_SHADE,
+                    stringShade = DEFAULT_CHORD_STRING_SHADE,
+                    nutStrokeWidth = DEFAULT_CHORD_NUT_STROKE_DP.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp),
-                )
-                Text(
-                    text = selectedShape.frets.asReversed().joinToString(" "),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .height(diagramHeight),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1023,62 +1051,127 @@ private fun ChordShapeSheet(
     }
 }
 
+private fun shadeLineColor(
+    base: Color,
+    paleTarget: Color,
+    darkTarget: Color,
+    shadePercent: Float,
+): Color {
+    val clamped = shadePercent.coerceIn(-50f, 50f)
+    return if (clamped >= 0f) {
+        base.blendToward(paleTarget, clamped / 100f)
+    } else {
+        base.blendToward(darkTarget, -clamped / 100f)
+    }
+}
+
+private fun Color.blendToward(target: Color, amount: Float): Color {
+    val t = amount.coerceIn(0f, 1f)
+    return Color(
+        red = red + (target.red - red) * t,
+        green = green + (target.green - green) * t,
+        blue = blue + (target.blue - blue) * t,
+        alpha = alpha + (target.alpha - alpha) * t,
+    )
+}
+
+private data class ChordShapeDisplay(
+    val frets: List<Int>,
+    val baseFret: Int,
+    val fretCount: Int,
+)
+
+private fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDisplay {
+    val fretsBassToTreble = frets.asReversed()
+    val positiveFrets = fretsBassToTreble.filter { it > 0 }
+    val baseFret = when {
+        fret > 1 -> fret
+        positiveFrets.any { it > DEFAULT_CHORD_SHAPE_FRETS } -> positiveFrets.minOrNull() ?: 1
+        else -> 1
+    }
+    val displayedFrets = fretsBassToTreble.map { fret ->
+        if (fret > 0 && baseFret > 1) fret - baseFret + 1 else fret
+    }
+    val fretCount = (displayedFrets.filter { it > 0 }.maxOrNull() ?: minFretCount)
+        .coerceAtLeast(minFretCount)
+        .coerceAtMost(MAX_AUTO_CHORD_SHAPE_FRETS)
+    return ChordShapeDisplay(
+        frets = displayedFrets,
+        baseFret = baseFret,
+        fretCount = fretCount,
+    )
+}
+
 @Composable
 private fun ChordShapeDiagram(
-    shape: ChordShapeDto,
+    display: ChordShapeDisplay,
     modifier: Modifier = Modifier,
+    stringGap: Dp,
+    fretGap: Dp,
+    topPadding: Dp,
+    dotRadius: Dp,
+    fretStrokeWidth: Dp,
+    stringStrokeWidth: Dp,
+    fretShade: Float,
+    stringShade: Float,
+    nutStrokeWidth: Dp,
 ) {
-    val fretsBassToTreble = remember(shape) { shape.frets.asReversed() }
-    val positiveFrets = fretsBassToTreble.filter { it > 0 }
-    val baseFret = remember(shape) {
-        when {
-            shape.fret > 1 -> shape.fret
-            positiveFrets.any { it > 5 } -> positiveFrets.minOrNull() ?: 1
-            else -> 1
-        }
-    }
-    val displayedFrets = remember(fretsBassToTreble, baseFret) {
-        fretsBassToTreble.map { fret ->
-            if (fret > 0 && baseFret > 1) fret - baseFret + 1 else fret
-        }
-    }
-    val fretCount = (displayedFrets.filter { it > 0 }.maxOrNull() ?: 4)
-        .coerceAtLeast(4)
-        .coerceAtMost(6)
-    val stringColor = MaterialTheme.colorScheme.outline
+    val baseLineColor = MaterialTheme.colorScheme.outline
+    val paleLineColor = MaterialTheme.colorScheme.surface
+    val darkLineColor = MaterialTheme.colorScheme.onSurface
+    val stringColor = shadeLineColor(baseLineColor, paleLineColor, darkLineColor, stringShade)
+    val fretColor = shadeLineColor(baseLineColor, paleLineColor, darkLineColor, fretShade)
     val nutColor = MaterialTheme.colorScheme.onSurface
     val dotColor = MaterialTheme.colorScheme.primary
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Canvas(modifier = modifier) {
-        val stringCount = displayedFrets.size.coerceAtLeast(1)
-        val left = 34.dp.toPx()
-        val right = size.width - 24.dp.toPx()
-        val top = 34.dp.toPx()
-        val bottom = size.height - 24.dp.toPx()
-        val stringGap = if (stringCount > 1) (right - left) / (stringCount - 1) else 0f
-        val fretGap = (bottom - top) / fretCount
-        val gridStroke = 1.5.dp.toPx()
+        val stringCount = display.frets.size.coerceAtLeast(1)
+        val fretCount = display.fretCount
+        val requestedGridWidth = stringGap.toPx() * (stringCount - 1)
+        val horizontalPadding = 20.dp.toPx()
+        val availableWidth = (size.width - horizontalPadding * 2f).coerceAtLeast(0f)
+        val gridWidth = if (stringCount > 1) {
+            minOf(requestedGridWidth, availableWidth)
+        } else {
+            0f
+        }
+        val left = (size.width - gridWidth) / 2f
+        val right = left + gridWidth
+        val top = topPadding.toPx()
+        val fretGapPx = fretGap.toPx()
+        val bottom = top + fretGapPx * fretCount
+        val stringGapPx = if (stringCount > 1) gridWidth / (stringCount - 1) else 0f
+        val fretStroke = fretStrokeWidth.toPx()
+        val stringStroke = stringStrokeWidth.toPx()
+        val nutStroke = nutStrokeWidth.toPx()
+
+        for (index in 1..fretCount) {
+            val y = top + index * fretGapPx
+            drawLine(
+                color = fretColor,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                strokeWidth = fretStroke,
+            )
+        }
 
         repeat(stringCount) { index ->
-            val x = if (stringCount > 1) left + index * stringGap else size.width / 2f
+            val x = if (stringCount > 1) left + index * stringGapPx else size.width / 2f
             drawLine(
                 color = stringColor,
                 start = Offset(x, top),
                 end = Offset(x, bottom),
-                strokeWidth = gridStroke,
+                strokeWidth = stringStroke,
             )
         }
 
-        repeat(fretCount + 1) { index ->
-            val y = top + index * fretGap
-            drawLine(
-                color = if (index == 0 && baseFret == 1) nutColor else stringColor,
-                start = Offset(left, y),
-                end = Offset(right, y),
-                strokeWidth = if (index == 0 && baseFret == 1) 4.dp.toPx() else gridStroke,
-            )
-        }
+        drawLine(
+            color = nutColor,
+            start = Offset(left, top),
+            end = Offset(right, top),
+            strokeWidth = nutStroke,
+        )
 
         val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = labelColor.toArgb()
@@ -1091,17 +1184,17 @@ private fun ChordShapeDiagram(
             textSize = 12.sp.toPx()
         }
 
-        if (baseFret > 1) {
+        if (display.baseFret > 1) {
             drawContext.canvas.nativeCanvas.drawText(
-                baseFret.toString(),
+                display.baseFret.toString(),
                 left - 10.dp.toPx(),
-                top + fretGap * 0.65f,
+                top + fretGapPx * 0.65f,
                 basePaint,
             )
         }
 
-        displayedFrets.forEachIndexed { index, fret ->
-            val x = if (stringCount > 1) left + index * stringGap else size.width / 2f
+        display.frets.forEachIndexed { index, fret ->
+            val x = if (stringCount > 1) left + index * stringGapPx else size.width / 2f
             when {
                 fret < 0 -> drawContext.canvas.nativeCanvas.drawText(
                     "X",
@@ -1116,10 +1209,10 @@ private fun ChordShapeDiagram(
                     markerPaint,
                 )
                 fret in 1..fretCount -> {
-                    val y = top + (fret - 0.5f) * fretGap
+                    val y = top + (fret - 0.5f) * fretGapPx
                     drawCircle(
                         color = dotColor,
-                        radius = 9.dp.toPx(),
+                        radius = dotRadius.toPx(),
                         center = Offset(x, y),
                     )
                 }
