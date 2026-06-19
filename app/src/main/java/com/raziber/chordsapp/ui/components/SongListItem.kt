@@ -34,8 +34,8 @@ import coil.compose.AsyncImage
 /**
  * Single song row used wherever the app lists songs (search results,
  * playlist detail, ...). Layout: cover · title/subtitle · optional trailing
- * actions. Callers tailor the trailing slot to their context (e.g. search
- * adds votes + versions chips; both screens add a heart).
+ * actions. Callers tailor the trailing slot to their context (e.g. metadata
+ * menus, hearts).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

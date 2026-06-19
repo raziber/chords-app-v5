@@ -1,12 +1,6 @@
 package com.raziber.chordsapp.ui.screen.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,18 +15,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -262,28 +256,12 @@ private fun ResultsList(
                 onLongClick = { onLongPress(primary) },
                 modifier = Modifier.animateItemPlacement(),
                 trailing = {
-                    // Chips can pop in on the second emission (UG arrives with vote counts and
-                    // additional transcription types). Fade + expand horizontally so the row
-                    // settles smoothly instead of jumping.
-                    AnimatedVisibility(
-                        visible = primary.votes > 0,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally(),
-                    ) {
-                        VotesChip(votes = primary.votes)
-                    }
-                    AnimatedVisibility(
-                        visible = group.variants.size > 1,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally(),
-                    ) {
-                        VersionsChip(
-                            group = group,
-                            onVariantClick = { v ->
-                                onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
-                            },
-                        )
-                    }
+                    SearchResultContextMenu(
+                        group = group,
+                        onVariantClick = { v ->
+                            onSongClick(v.tabUrl.ifBlank { v.id }, v.votes)
+                        },
+                    )
                     SongLikeButton(
                         isLiked = isLiked,
                         enabled = primary.tabUrl.isNotBlank(),
@@ -309,81 +287,79 @@ private fun ResultsList(
 }
 
 @Composable
-private fun VotesChip(votes: Int) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.padding(start = 8.dp)
-    ) {
-        Text(
-            text = votes.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun VersionsChip(
+private fun SearchResultContextMenu(
     group: SearchResultGroup,
-    onVariantClick: (com.raziber.chordsapp.domain.model.SearchResult) -> Unit,
+    onVariantClick: (SearchResult) -> Unit,
 ) {
+    val hasVotes = group.primary.votes > 0
+    val hasVersions = group.variants.size > 1
+    if (!hasVotes && !hasVersions) return
+
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .clickable { expanded = true }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-            ) {
-                Text(
-                    text = "${group.variants.size} versions",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = "Song details",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            group.variants.forEach { v ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                v.type,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (v.votes > 0) {
-                                Text(
-                                    text = v.votes.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 12.dp)
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onVariantClick(v)
-                    }
-                )
+            if (hasVotes) {
+                ContextMenuLabel("${group.primary.votes} votes")
             }
+            if (hasVotes && hasVersions) {
+                HorizontalDivider()
+            }
+            if (hasVersions) {
+                ContextMenuLabel("${group.variants.size} versions")
+                group.variants.forEach { v ->
+                    DropdownMenuItem(
+                        text = {
+                            VersionMenuRow(type = v.type, votes = v.votes)
+                        },
+                        onClick = {
+                            expanded = false
+                            onVariantClick(v)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContextMenuLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun VersionMenuRow(type: String, votes: Int) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = type,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (votes > 0) {
+            Text(
+                text = votes.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp),
+            )
         }
     }
 }

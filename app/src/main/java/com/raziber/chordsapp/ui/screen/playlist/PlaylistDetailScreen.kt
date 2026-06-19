@@ -336,6 +336,7 @@ private fun SwipeableSongRow(
             onLongClick = onLongClick,
             modifier = Modifier.background(MaterialTheme.colorScheme.background),
             trailing = {
+                SongMetadataMenu(votes = song.votes)
                 SongLikeButton(
                     isLiked = isLiked,
                     enabled = song.sourceUrl.isNotBlank(),
@@ -343,6 +344,32 @@ private fun SwipeableSongRow(
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun SongMetadataMenu(votes: Int?) {
+    val voteCount = votes?.takeIf { it > 0 } ?: return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = "Song details",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            Text(
+                text = "$voteCount votes",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
