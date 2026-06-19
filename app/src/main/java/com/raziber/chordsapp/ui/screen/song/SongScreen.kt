@@ -56,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -80,6 +82,10 @@ import com.raziber.chordsapp.domain.music.ChordTransposer
 import com.raziber.chordsapp.domain.music.NoteSpelling
 import com.raziber.chordsapp.domain.model.typeFromTabUrl
 import com.raziber.chordsapp.ui.screen.addtoplaylist.AddToPlaylistSheet
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 private const val MIN_TRANSPOSE_SEMITONES = -11
 private const val MAX_TRANSPOSE_SEMITONES = 11
@@ -1075,13 +1081,20 @@ private fun Color.blendToward(target: Color, amount: Float): Color {
     )
 }
 
-private data class ChordShapeDisplay(
+internal data class ChordShapeDisplay(
     val frets: List<Int>,
     val baseFret: Int,
     val fretCount: Int,
+    val barres: List<ChordShapeBarre>,
 )
 
-private fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDisplay {
+internal data class ChordShapeBarre(
+    val fret: Int,
+    val startString: Int,
+    val endString: Int,
+)
+
+internal fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDisplay {
     val fretsBassToTreble = frets.asReversed()
     val positiveFrets = fretsBassToTreble.filter { it > 0 }
     val baseFret = when {
@@ -1099,8 +1112,35 @@ private fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDisp
         frets = displayedFrets,
         baseFret = baseFret,
         fretCount = fretCount,
+        barres = toDisplayedBarres(baseFret = baseFret, fretCount = fretCount),
     )
 }
+
+private fun ChordShapeDto.toDisplayedBarres(baseFret: Int, fretCount: Int): List<ChordShapeBarre> {
+    val stringCount = frets.size
+    if (stringCount == 0) return emptyList()
+    return listCapos.mapNotNull { capo ->
+        val sourceFret = capo.intProperty("fret") ?: return@mapNotNull null
+        val sourceStart = capo.intProperty("startString") ?: return@mapNotNull null
+        val sourceEnd = capo.intProperty("lastString") ?: return@mapNotNull null
+        val displayFret = if (sourceFret > 0 && baseFret > 1) sourceFret - baseFret + 1 else sourceFret
+        if (displayFret !in 1..fretCount) return@mapNotNull null
+
+        val displayStart = stringCount - 1 - sourceStart
+        val displayEnd = stringCount - 1 - sourceEnd
+        if (displayStart !in 0 until stringCount || displayEnd !in 0 until stringCount) {
+            return@mapNotNull null
+        }
+        ChordShapeBarre(
+            fret = displayFret,
+            startString = minOf(displayStart, displayEnd),
+            endString = maxOf(displayStart, displayEnd),
+        )
+    }
+}
+
+private fun JsonElement.intProperty(name: String): Int? =
+    ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.intOrNull
 
 @Composable
 private fun ChordShapeDiagram(
@@ -1193,6 +1233,19 @@ private fun ChordShapeDiagram(
             )
         }
 
+        val dotRadiusPx = dotRadius.toPx()
+        display.barres.forEach { barre ->
+            val startX = if (stringCount > 1) left + barre.startString * stringGapPx else size.width / 2f
+            val endX = if (stringCount > 1) left + barre.endString * stringGapPx else size.width / 2f
+            val y = top + (barre.fret - 0.5f) * fretGapPx
+            drawRoundRect(
+                color = dotColor,
+                topLeft = Offset(startX - dotRadiusPx, y - dotRadiusPx),
+                size = Size(endX - startX + dotRadiusPx * 2f, dotRadiusPx * 2f),
+                cornerRadius = CornerRadius(dotRadiusPx, dotRadiusPx),
+            )
+        }
+
         display.frets.forEachIndexed { index, fret ->
             val x = if (stringCount > 1) left + index * stringGapPx else size.width / 2f
             when {
@@ -1209,10 +1262,11 @@ private fun ChordShapeDiagram(
                     markerPaint,
                 )
                 fret in 1..fretCount -> {
+                    if (display.hasBarreAt(index, fret)) return@forEachIndexed
                     val y = top + (fret - 0.5f) * fretGapPx
                     drawCircle(
                         color = dotColor,
-                        radius = dotRadius.toPx(),
+                        radius = dotRadiusPx,
                         center = Offset(x, y),
                     )
                 }
@@ -1220,3 +1274,8 @@ private fun ChordShapeDiagram(
         }
     }
 }
+
+private fun ChordShapeDisplay.hasBarreAt(stringIndex: Int, fret: Int): Boolean =
+    barres.any { barre ->
+        fret == barre.fret && stringIndex in barre.startString..barre.endString
+    }
