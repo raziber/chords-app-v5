@@ -1083,6 +1083,7 @@ private fun Color.blendToward(target: Color, amount: Float): Color {
 
 internal data class ChordShapeDisplay(
     val frets: List<Int>,
+    val fingers: List<Int>,
     val baseFret: Int,
     val fretCount: Int,
     val barres: List<ChordShapeBarre>,
@@ -1096,6 +1097,9 @@ internal data class ChordShapeBarre(
 
 internal fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDisplay {
     val fretsBassToTreble = frets.asReversed()
+    val fingersBassToTreble = frets.indices.reversed().map { sourceIndex ->
+        fingers.getOrNull(sourceIndex) ?: 0
+    }
     val positiveFrets = fretsBassToTreble.filter { it > 0 }
     val baseFret = when {
         fret > 1 -> fret
@@ -1110,6 +1114,7 @@ internal fun ChordShapeDto.toChordShapeDisplay(minFretCount: Int): ChordShapeDis
         .coerceAtMost(MAX_AUTO_CHORD_SHAPE_FRETS)
     return ChordShapeDisplay(
         frets = displayedFrets,
+        fingers = fingersBassToTreble,
         baseFret = baseFret,
         fretCount = fretCount,
         barres = toDisplayedBarres(baseFret = baseFret, fretCount = fretCount),
@@ -1163,6 +1168,7 @@ private fun ChordShapeDiagram(
     val fretColor = shadeLineColor(baseLineColor, paleLineColor, darkLineColor, fretShade)
     val nutColor = MaterialTheme.colorScheme.onSurface
     val dotColor = MaterialTheme.colorScheme.primary
+    val dotLabelColor = MaterialTheme.colorScheme.onPrimary
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Canvas(modifier = modifier) {
@@ -1223,6 +1229,12 @@ private fun ChordShapeDiagram(
             textAlign = Paint.Align.RIGHT
             textSize = 12.sp.toPx()
         }
+        val dotLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = dotLabelColor.toArgb()
+            textAlign = Paint.Align.CENTER
+            textSize = 11.sp.toPx()
+            typeface = Typeface.DEFAULT_BOLD
+        }
 
         if (display.baseFret > 1) {
             drawContext.canvas.nativeCanvas.drawText(
@@ -1269,6 +1281,15 @@ private fun ChordShapeDiagram(
                         radius = dotRadiusPx,
                         center = Offset(x, y),
                     )
+                    display.fingers.getOrNull(index)?.takeIf { it > 0 }?.let { finger ->
+                        val textY = y - (dotLabelPaint.ascent() + dotLabelPaint.descent()) / 2f
+                        drawContext.canvas.nativeCanvas.drawText(
+                            finger.toString(),
+                            x,
+                            textY,
+                            dotLabelPaint,
+                        )
+                    }
                 }
             }
         }
