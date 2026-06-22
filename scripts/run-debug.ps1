@@ -44,6 +44,9 @@ Write-Host "Installing APK..."
 adb -s $serial install -r --fastdeploy $apkPath
 
 Write-Host "Launching app..."
-adb -s $serial shell am start -n "$PackageName/$MainActivity"
+adb -s $serial shell am start `
+    -a android.intent.action.MAIN `
+    -c android.intent.category.LAUNCHER `
+    -n "$PackageName/$MainActivity"
 
 Write-Host "Done."

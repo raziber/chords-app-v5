@@ -15,16 +15,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            ChordsApp()
+            ChordsApp(restorePreviousSession = savedInstanceState != null)
         }
     }
 }
 
 @Composable
-fun ChordsApp() {
+fun ChordsApp(restorePreviousSession: Boolean = false) {
     ChordsTheme {
         Surface {
-            ChordsNavGraph()
+            ChordsNavGraph(restorePreviousSession = restorePreviousSession)
         }
     }
 }

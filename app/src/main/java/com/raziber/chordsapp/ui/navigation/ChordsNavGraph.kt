@@ -69,7 +69,7 @@ import com.raziber.chordsapp.ui.util.KeepScreenOn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChordsNavGraph() {
+fun ChordsNavGraph(restorePreviousSession: Boolean = false) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -78,10 +78,12 @@ fun ChordsNavGraph() {
     val showTopBar = currentRoute != Routes.AUTH
 
     val appViewModel: AppViewModel = hiltViewModel()
-    val currentUser by appViewModel.currentUser.collectAsStateWithLifecycle()
+    val authState by appViewModel.authState.collectAsStateWithLifecycle()
+    val currentUser = authState.user
     val restoreDestination by appViewModel.restoreDestination.collectAsStateWithLifecycle()
 
-    LaunchedEffect(currentUser, currentRoute, restoreDestination) {
+    LaunchedEffect(authState, currentRoute, restoreDestination, restorePreviousSession) {
+        if (!authState.isLoaded) return@LaunchedEffect
         when {
             currentUser == null && currentRoute != null && currentRoute != Routes.AUTH -> {
                 navController.navigate(Routes.AUTH) {
@@ -90,9 +92,13 @@ fun ChordsNavGraph() {
             }
 
             currentUser != null && currentRoute == Routes.AUTH && restoreDestination.isLoaded -> {
-                val target = restoreDestination.route
-                    ?.takeIf { it.isRestorableRoute() }
-                    ?: Routes.HOME
+                val target = if (restorePreviousSession) {
+                    restoreDestination.route
+                        ?.takeIf { it.isRestorableRoute() }
+                        ?: Routes.HOME
+                } else {
+                    Routes.HOME
+                }
                 navController.navigate(Routes.HOME) {
                     popUpTo(Routes.AUTH) { inclusive = true }
                     launchSingleTop = true
@@ -243,15 +249,17 @@ fun ChordsNavGraph() {
             popExitTransition = { ExitTransition.None }
         ) {
             composable(Routes.AUTH) {
-                val viewModel: AuthViewModel = hiltViewModel()
-                val state = viewModel.uiState.collectAsStateWithLifecycle()
-                AuthScreen(
-                    state = state.value,
-                    onSignInStarted = viewModel::onSignInStarted,
-                    onGoogleTokenReceived = viewModel::onGoogleTokenReceived,
-                    onSignInCancelled = viewModel::onSignInCancelled,
-                    onSignInFailed = viewModel::onSignInFailed,
-                )
+                if (authState.isLoaded && currentUser == null) {
+                    val viewModel: AuthViewModel = hiltViewModel()
+                    val state = viewModel.uiState.collectAsStateWithLifecycle()
+                    AuthScreen(
+                        state = state.value,
+                        onSignInStarted = viewModel::onSignInStarted,
+                        onGoogleTokenReceived = viewModel::onGoogleTokenReceived,
+                        onSignInCancelled = viewModel::onSignInCancelled,
+                        onSignInFailed = viewModel::onSignInFailed,
+                    )
+                }
             }
 
             composable(Routes.HOME) {
@@ -382,7 +390,10 @@ private fun NavHostController.navigateTopLevel(route: String) {
 private fun NavBackStackEntry.toRestorableRoute(): String? {
     val route = destination.route
     return when {
-        route == Routes.HOME || route == Routes.LIBRARY || route == Routes.TUNER -> route
+        route == Routes.HOME ||
+            route == Routes.LIBRARY ||
+            route == Routes.TUNER ||
+            route == Routes.SETTINGS -> route
 
         route?.startsWith("${Routes.SONG}/{") == true -> {
             val songId = arguments?.getString(Routes.SONG_ID_ARG)
@@ -423,6 +434,7 @@ private fun String.isRestorableRoute(): Boolean =
     this == Routes.HOME ||
         this == Routes.LIBRARY ||
         this == Routes.TUNER ||
+        this == Routes.SETTINGS ||
         startsWith("${Routes.SONG}/") ||
         startsWith("${Routes.PLAYLIST}/")
 

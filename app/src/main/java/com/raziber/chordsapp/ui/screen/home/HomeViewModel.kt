@@ -1,9 +1,9 @@
 package com.raziber.chordsapp.ui.screen.home
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.raziber.chordsapp.data.local.SessionPreferences
 import com.raziber.chordsapp.domain.model.SearchResult
 import com.raziber.chordsapp.domain.repository.PlaylistRepository
 import com.raziber.chordsapp.domain.repository.SongRepository
@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -41,10 +40,11 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val songRepository: SongRepository,
     private val playlistRepository: PlaylistRepository,
-    private val sessionPreferences: SessionPreferences,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _query = MutableStateFlow(savedStateHandle[SEARCH_QUERY_KEY] ?: "")
+    private val _uiState = MutableStateFlow(HomeUiState(query = _query.value))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     val likedSourceUrls: StateFlow<Set<String>> = playlistRepository.observeLikedSourceUrls()
@@ -58,7 +58,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private val _query = MutableStateFlow("")
     private var currentPage = 1
     private var paginationJob: Job? = null
 
@@ -69,7 +68,6 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            restoreRecentSearchQuery()
             val queryChanges = _query
                 .debounce(300)
                 .map { it.trim() }
@@ -128,10 +126,7 @@ class HomeViewModel @Inject constructor(
     fun onSearchChanged(value: String) {
         _query.value = value
         _uiState.update { it.copy(query = value) }
-        viewModelScope.launch {
-            runCatching { sessionPreferences.rememberHomeSearchQuery(value) }
-                .onFailure { Log.w("HomeViewModel", "rememberHomeSearchQuery failed: ${it.message}") }
-        }
+        savedStateHandle[SEARCH_QUERY_KEY] = value
     }
 
     fun onRetry() {
@@ -169,14 +164,5 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun restoreRecentSearchQuery() {
-        val recent = sessionPreferences.recentSearchQuery.first() ?: return
-        if (System.currentTimeMillis() - recent.savedAtMillis > SEARCH_RESTORE_WINDOW_MILLIS) return
-        _query.value = recent.query
-        _uiState.update { it.copy(query = recent.query) }
-    }
-
-    private companion object {
-        const val SEARCH_RESTORE_WINDOW_MILLIS = 4 * 60 * 60 * 1000L
-    }
+    private companion object { const val SEARCH_QUERY_KEY = "home_search_query" }
 }

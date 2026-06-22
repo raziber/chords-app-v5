@@ -9,7 +9,7 @@ import io.github.jan.supabase.gotrue.providers.Google
 import io.github.jan.supabase.gotrue.providers.builtin.IDToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,10 +21,14 @@ class SupabaseAuthRepository @Inject constructor(
     private val supabase = supabaseClientProvider.client
 
     override val currentUser: Flow<User?> = supabase.auth.sessionStatus
-        .map { status ->
+        .transform { status ->
             when (status) {
-                is SessionStatus.Authenticated -> status.session.user?.toDomainUser()
-                else -> supabase.auth.currentUserOrNull()?.toDomainUser()
+                is SessionStatus.Authenticated -> emit(status.session.user?.toDomainUser())
+                SessionStatus.LoadingFromStorage -> {
+                    supabase.auth.currentUserOrNull()?.toDomainUser()?.let { emit(it) }
+                }
+                SessionStatus.NetworkError -> emit(supabase.auth.currentUserOrNull()?.toDomainUser())
+                is SessionStatus.NotAuthenticated -> emit(null)
             }
         }
         .distinctUntilChanged()
