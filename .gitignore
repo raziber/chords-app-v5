@@ -12,6 +12,7 @@ local.properties
 
 # Log/OS Files
 *.log
+docs/fetches/
 
 # Android Studio generated files and folders
 captures/
