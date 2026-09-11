@@ -266,6 +266,7 @@ fun ChordsNavGraph(restorePreviousSession: Boolean = false) {
                 val viewModel: HomeViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle()
                 val liked = viewModel.likedSourceUrls.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { viewModel.resumeSearchAfterNavigation() }
                 HomeScreen(
                     state = state.value,
                     likedSourceUrls = liked.value,

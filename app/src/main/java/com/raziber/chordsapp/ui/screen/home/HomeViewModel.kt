@@ -62,6 +62,7 @@ class HomeViewModel @Inject constructor(
     private var currentPage = 1
     private var paginationJob: Job? = null
     private var activeSearchJob: Job? = null
+    private var searchPausedForNavigation = false
 
     // Retry channel: bypasses `distinctUntilChanged` so the user can re-run
     // the same query after a failure (network flake, server error). Without
@@ -80,7 +81,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun startSearch(q: String) {
+    private fun startSearch(q: String, preserveVisibleResults: Boolean = false) {
         // A new query replaces all UG work for the previous one. In particular, this releases
         // the hidden WebView so a freshly selected song is never stuck behind stale search work.
         activeSearchJob?.cancel()
@@ -91,7 +92,15 @@ class HomeViewModel @Inject constructor(
             _uiState.update { it.copy(results = emptyList(), isLoading = false, isLoadingMore = false, error = null, canLoadMore = false) }
             return
         }
-        _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null, results = emptyList(), canLoadMore = false) }
+        _uiState.update { state ->
+            state.copy(
+                isLoading = !preserveVisibleResults || state.results.isEmpty(),
+                isLoadingMore = preserveVisibleResults && state.results.isNotEmpty(),
+                error = null,
+                results = if (preserveVisibleResults) state.results else emptyList(),
+                canLoadMore = if (preserveVisibleResults) state.canLoadMore else false,
+            )
+        }
         activeSearchJob = viewModelScope.launch {
             try {
                         // Repo emits up to twice: first the DB-only rows (or empty), then the
@@ -147,10 +156,19 @@ class HomeViewModel @Inject constructor(
      * cancel their background UG request so the selected tab owns the one shared WebView.
      */
     fun cancelPendingSearch() {
+        searchPausedForNavigation = true
         activeSearchJob?.cancel()
         paginationJob?.cancel()
         paginationJob = null
         _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
+    }
+
+    /** Resume the paused first page when navigating Back without discarding visible results. */
+    fun resumeSearchAfterNavigation() {
+        if (!searchPausedForNavigation) return
+        searchPausedForNavigation = false
+        val query = _uiState.value.query.trim()
+        if (query.isNotBlank()) startSearch(query, preserveVisibleResults = true)
     }
 
     fun loadNextPage() {
