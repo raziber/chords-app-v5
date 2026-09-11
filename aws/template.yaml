@@ -1,0 +1,223 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Chords app HTTP API and DynamoDB persistence
+
+Parameters:
+  GoogleClientId:
+    Type: String
+    Description: OAuth web client ID accepted in Google ID-token aud claims
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 30
+    Tracing: Active
+    Environment:
+      Variables:
+        SONGS_TABLE: !Ref SongsTable
+        SONG_ALIASES_TABLE: !Ref SongAliasesTable
+        SONG_SEARCH_TABLE: !Ref SongSearchTable
+        CHORD_SHAPES_TABLE: !Ref ChordShapesTable
+        USER_LIBRARY_TABLE: !Ref UserLibraryTable
+        CATALOG_PLAYLISTS_TABLE: !Ref CatalogPlaylistsTable
+        INGESTION_STATE_TABLE: !Ref IngestionStateTable
+        CONTENT_BUCKET: !Ref ContentBucket
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, PATCH, PUT, DELETE, OPTIONS]
+        AllowOrigins: ['*']
+      Auth:
+        DefaultAuthorizer: GoogleJwt
+        Authorizers:
+          GoogleJwt:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: https://accounts.google.com
+              audience: [!Ref GoogleClientId]
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handler.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref SongsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SongAliasesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SongSearchTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ChordShapesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref UserLibraryTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref CatalogPlaylistsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref IngestionStateTable }
+        - S3CrudPolicy: { BucketName: !Ref ContentBucket }
+      Events:
+        SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
+        IngestSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/ingest } }
+        UpsertStub: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/stubs } }
+        GetSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/{songId} } }
+        GetSongBySource: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/by-source } }
+        GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /artists/{artistKey}/songs } }
+        ChordShapes: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /chord-shapes } }
+        Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
+        CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }
+        RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: /playlists/{playlistId} } }
+        DeletePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId} } }
+        PutPlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /playlists/{playlistId}/songs/{songId} } }
+        DeletePlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId}/songs/{songId} } }
+        PutPlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /playlists/{playlistId}/items/{songId} } }
+        DeletePlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId}/items/{songId} } }
+
+  SongsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: songId, AttributeType: S }
+        - { AttributeName: artistKey, AttributeType: S }
+        - { AttributeName: artistSongKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: songId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: ArtistIndex
+          KeySchema:
+            - { AttributeName: artistKey, KeyType: HASH }
+            - { AttributeName: artistSongKey, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  SongAliasesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: aliasKey, AttributeType: S }]
+      KeySchema: [{ AttributeName: aliasKey, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  SongSearchTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: bucket, AttributeType: S }
+        - { AttributeName: searchKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: bucket, KeyType: HASH }
+        - { AttributeName: searchKey, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  ChordShapesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: shapeId, AttributeType: S }
+        - { AttributeName: lookupKey, AttributeType: S }
+        - { AttributeName: shapeSortKey, AttributeType: S }
+      KeySchema: [{ AttributeName: shapeId, KeyType: HASH }]
+      GlobalSecondaryIndexes:
+        - IndexName: LookupIndex
+          KeySchema:
+            - { AttributeName: lookupKey, KeyType: HASH }
+            - { AttributeName: shapeSortKey, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  UserLibraryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: libraryKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+        - { AttributeName: libraryKey, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  CatalogPlaylistsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: catalogPlaylistId, AttributeType: S }
+        - { AttributeName: catalogKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: catalogPlaylistId, KeyType: HASH }
+        - { AttributeName: catalogKey, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  IngestionStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: ingestionKey, AttributeType: S }]
+      KeySchema: [{ AttributeName: ingestionKey, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  ContentBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  ApiFunctionName:
+    Description: Lambda name for IAM-authorized offline migration/replay invocations
+    Value: !Ref ApiFunction
+  ContentBucketName:
+    Value: !Ref ContentBucket
+  SongsTableName:
+    Value: !Ref SongsTable
+  SongAliasesTableName:
+    Value: !Ref SongAliasesTable
+  SongSearchTableName:
+    Value: !Ref SongSearchTable
+  ChordShapesTableName:
+    Value: !Ref ChordShapesTable
+  UserLibraryTableName:
+    Value: !Ref UserLibraryTable
+  CatalogPlaylistsTableName:
+    Value: !Ref CatalogPlaylistsTable
+  IngestionStateTableName:
+    Value: !Ref IngestionStateTable
