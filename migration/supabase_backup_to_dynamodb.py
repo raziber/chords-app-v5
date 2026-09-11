@@ -193,6 +193,21 @@ class Write:
     row_number: int
 
 
+def merge_chord_shape_writes(existing: Write, incoming: Write) -> Write:
+    """Collapse legacy observations that map to the same physical shape."""
+    if existing.table != "ChordShapes" or incoming.table != "ChordShapes":
+        raise ValueError("only ChordShapes writes can be merged")
+    if existing.item.get("shapeId") != incoming.item.get("shapeId"):
+        raise ValueError("cannot merge different chord shapes")
+    item = dict(existing.item)
+    item["seen_count"] = (int_value(existing.item.get("seen_count")) or 0) + (int_value(incoming.item.get("seen_count")) or 0)
+    first_seen = [value for value in (existing.item.get("first_seen_at"), incoming.item.get("first_seen_at")) if value]
+    last_seen = [value for value in (existing.item.get("last_seen_at"), incoming.item.get("last_seen_at")) if value]
+    item["first_seen_at"] = min(first_seen) if first_seen else None
+    item["last_seen_at"] = max(last_seen) if last_seen else None
+    return Write("ChordShapes", item, existing.source_table, max(existing.row_number, incoming.row_number))
+
+
 class Checkpoint:
     def __init__(self, path: Path, migration_id: str, enabled: bool):
         self.path, self.migration_id = path, migration_id
@@ -403,6 +418,8 @@ def import_backup(args: argparse.Namespace, dynamo_client: Any = None, s3_client
     pending_playlist_items: list[tuple[int, dict[str, str | None]]] = []
     rows, failures, cursors = Counter(), [], {k: checkpoint.seen(k) for k in ALLOWED_PUBLIC}
     batch: list[Write] = []
+    shape_aggregates: dict[str, Write] = {}
+    shape_catalog_active = False
 
     def flush(commit: bool = True) -> None:
         nonlocal batch
@@ -414,11 +431,29 @@ def import_backup(args: argparse.Namespace, dynamo_client: Any = None, s3_client
             checkpoint.commit(cursors, rows)
         batch = []
 
+    def flush_chord_shape_aggregates() -> None:
+        """Write one item per physical shape, including all legacy observations.
+
+        This intentionally rebuilds the entire chord-shape catalog on resume:
+        early attempts could have written a partial catalog before a duplicate
+        shape key was encountered in a DynamoDB batch.
+        """
+        nonlocal shape_catalog_active
+        for write in sorted(shape_aggregates.values(), key=lambda value: value.row_number):
+            batch.append(write)
+            if len(batch) == 25:
+                flush()
+        flush()
+        shape_aggregates.clear()
+        shape_catalog_active = False
+
     with gzip.open(args.backup, "rt", encoding="utf-8", errors="surrogateescape", newline="") as handle:
         per_table = Counter()
         for schema, table, _, row in iter_copy_rows(handle):
             per_table[table] += 1
             number = per_table[table]
+            if shape_catalog_active and table != "chord_shape_catalog":
+                flush_chord_shape_aggregates()
             if table == "identities":
                 if row.get("provider") == "google" and row.get("user_id"):
                     identity_data = json_value(row.get("identity_data"))
@@ -446,6 +481,23 @@ def import_backup(args: argparse.Namespace, dynamo_client: Any = None, s3_client
                 owner = identities.get(row.get("user_id") or "")
                 if owner:
                     playlist_owners[row.get("id") or ""] = owner
+            if table == "chord_shape_catalog":
+                # Do not honor this table's cursor here.  The aggregate must
+                # include every historical observation to make its seen_count
+                # and first/last timestamps correct after a resumed import.
+                rows[table] += 1
+                try:
+                    converted = convert_row(table, row, identities, s3, number, args.migration_id, legacy_song_ids, strummings, args.content_version)
+                    if len(converted) != 1:
+                        raise ValueError("chord shape conversion must produce exactly one write")
+                    write = converted[0]
+                    shape_id = str(write.item["shapeId"])
+                    shape_aggregates[shape_id] = merge_chord_shape_writes(shape_aggregates[shape_id], write) if shape_id in shape_aggregates else write
+                    shape_catalog_active = True
+                except Exception as error:
+                    failures.append({"table": table, "row": number, "error": str(error)})
+                    if args.fail_fast: raise
+                continue
             if number <= checkpoint.seen(table):
                 continue
             rows[table] += 1
@@ -465,6 +517,8 @@ def import_backup(args: argparse.Namespace, dynamo_client: Any = None, s3_client
             except Exception as error:
                 failures.append({"table": table, "row": number, "error": str(error)})
                 if args.fail_fast: raise
+        if shape_catalog_active:
+            flush_chord_shape_aggregates()
         flush()
     for number, row in pending_playlist_items:
         owner = playlist_owners.get(row.get("playlist_id") or "")

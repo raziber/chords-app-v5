@@ -48,6 +48,18 @@ bad\tbad
 
 
 class CopyDecoderTests(unittest.TestCase):
+    def test_duplicate_chord_shape_writes_merge_observations(self):
+        first = importer.Write("ChordShapes", {"shapeId": "same", "seen_count": 2, "first_seen_at": "2026-01-03", "last_seen_at": "2026-01-05", "source_url": "first"}, "chord_shape_catalog", 4)
+        later = importer.Write("ChordShapes", {"shapeId": "same", "seen_count": 7, "first_seen_at": "2026-01-01", "last_seen_at": "2026-01-07", "source_url": "later"}, "chord_shape_catalog", 9)
+
+        merged = importer.merge_chord_shape_writes(first, later)
+
+        self.assertEqual(merged.item["seen_count"], 9)
+        self.assertEqual(merged.item["first_seen_at"], "2026-01-01")
+        self.assertEqual(merged.item["last_seen_at"], "2026-01-07")
+        self.assertEqual(merged.item["source_url"], "first")
+        self.assertEqual(merged.row_number, 9)
+
     def test_escapes_and_allowlist(self):
         rows = list(importer.iter_copy_rows(FIXTURE.splitlines(keepends=True)))
         self.assertEqual([row[1] for row in rows], ["identities", "identities", "songs", "playlists", "playlist_items"])
