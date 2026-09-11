@@ -63,18 +63,18 @@ Resources:
         SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
         IngestSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/ingest } }
         UpsertStub: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/stubs } }
-        GetSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/{songId} } }
+        GetSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/songs/{songId}' } }
         GetSongBySource: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/by-source } }
-        GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /artists/{artistKey}/songs } }
+        GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/artists/{artistKey}/songs' } }
         ChordShapes: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /chord-shapes } }
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }
-        RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: /playlists/{playlistId} } }
-        DeletePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId} } }
-        PutPlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /playlists/{playlistId}/songs/{songId} } }
-        DeletePlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId}/songs/{songId} } }
-        PutPlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /playlists/{playlistId}/items/{songId} } }
-        DeletePlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /playlists/{playlistId}/items/{songId} } }
+        RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/playlists/{playlistId}' } }
+        DeletePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/playlists/{playlistId}' } }
+        PutPlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/songs/{songId}' } }
+        DeletePlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/playlists/{playlistId}/songs/{songId}' } }
+        PutPlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/items/{songId}' } }
+        DeletePlaylistItem: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/playlists/{playlistId}/items/{songId}' } }
 
   SongsTable:
     Type: AWS::DynamoDB::Table

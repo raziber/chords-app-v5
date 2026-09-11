@@ -67,6 +67,13 @@ class CopyDecoderTests(unittest.TestCase):
             self.assertEqual(s3.objects[0]["Key"], "songs/s1/v2.json.gz")
             writes = [item for call in ddb.calls for values in call["RequestItems"].values() for item in values]
             records = [write["PutRequest"]["Item"] for write in writes]
+            if importer.TypeSerializer:
+                from boto3.dynamodb.types import TypeDeserializer
+                deserializer = TypeDeserializer()
+                records = [
+                    {key: deserializer.deserialize(value) for key, value in record.items()}
+                    for record in records
+                ]
             self.assertTrue(any(record.get("songId") == "s1" and record.get("contentKey") == "songs/s1/v2.json.gz" for record in records))
             self.assertTrue(any(record.get("userId") == "google-sub" and record.get("songId") == "s1" for record in records))
             # A second run starts at the checkpoint and produces no duplicate writes.
