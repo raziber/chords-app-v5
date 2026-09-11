@@ -108,6 +108,10 @@ Use the Gradle wrapper, not a global Gradle. Run the narrowest relevant check fi
 
 Prioritize unit tests for: use cases, repositories, data mappings, the UG parser, chord positioning/transposition, search ranking/dedup, ViewModel state. Key existing tests: `ChordTransposerTest.kt`, `ChordShapeDisplayTest.kt`. Use instrumented/Compose tests for Room, navigation, and rendered UI.
 
+### Regression-test rule
+
+When fixing a user-reported defect or changing an established behavior, add the narrowest useful regression test in the same change whenever the behavior can be tested deterministically. Prefer a unit test for pure logic or a ViewModel/repository boundary; use an instrumented or Compose test when UI interaction is the behavior under test. If an automated test is genuinely impractical (for example, a third-party WebView lifecycle), document why and still test the closest deterministic boundary. Running the existing suite alone is not a substitute for new coverage.
+
 Don't weaken or delete tests to get a pass. Never claim a check ran when it didn't — state explicitly when something couldn't run (missing SDK, device, credential, etc.).
 
 ## Device run

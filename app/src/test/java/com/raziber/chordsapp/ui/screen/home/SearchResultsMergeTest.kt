@@ -73,6 +73,27 @@ class SearchResultsMergeTest {
     }
 
     @Test
+    fun `resuming a search keeps the visible order while appending newly found songs`() {
+        // The first list is what the user saw before opening a song. On Back, the
+        // database-only response can arrive before UG finishes again; it must not reshuffle
+        // the visible list while that refresh is in progress.
+        val visibleBeforeNavigation = listOf(
+            forSong("ug-1", 10, "first"),
+            forSong("ug-2", 20, "second"),
+            forSong("ug-3", 30, "third"),
+        )
+        val resumedResponse = listOf(
+            forSong("db-2", 99, "second"),
+            forSong("db-4", 5, "fourth"),
+        )
+
+        val merged = mergePagedResults(visibleBeforeNavigation, resumedResponse)
+
+        assertEquals(listOf("first", "second", "third", "fourth"), merged.map(::slugOf))
+        assertEquals(99, merged[1].votes)
+    }
+
+    @Test
     fun `dedups duplicates within incoming page`() {
         val merged = mergePagedResults(
             existing = emptyList(),
