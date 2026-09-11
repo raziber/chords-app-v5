@@ -26,9 +26,11 @@ from typing import Any, Callable, Iterator, TextIO
 try:
     import boto3
     from boto3.dynamodb.types import TypeSerializer
+    from botocore.config import Config
 except ImportError:  # permits parser/unit-test use before AWS dependencies are installed
     boto3 = None
     TypeSerializer = None
+    Config = None
 
 
 ALLOWED_PUBLIC = {
@@ -45,6 +47,14 @@ STACK_TABLE_OUTPUTS = {
     "CatalogPlaylists": "CatalogPlaylistsTableName",
     "IngestionState": "IngestionStateTableName",
 }
+AWS_CLIENT_CONFIG = (
+    Config(
+        connect_timeout=10,
+        read_timeout=30,
+        retries={"mode": "standard", "max_attempts": 3},
+    )
+    if Config else None
+)
 COPY_RE = re.compile(r"^COPY\s+([\w]+)\.([\w]+)\s+\((.+)\)\s+FROM stdin;$")
 
 
@@ -374,18 +384,18 @@ def import_backup(args: argparse.Namespace, dynamo_client: Any = None, s3_client
     if args.apply and dynamo_client is None:
         if not args.stack_name:
             raise ValueError("--stack-name is required with --apply")
-        outputs = stack_outputs(session.client("cloudformation"), args.stack_name)
+        outputs = stack_outputs(session.client("cloudformation", config=AWS_CLIENT_CONFIG), args.stack_name)
         missing = [output for output in STACK_TABLE_OUTPUTS.values() if output not in outputs]
         if missing:
             raise ValueError(f"stack is missing outputs: {', '.join(missing)}")
         table_names = {logical: outputs[output] for logical, output in STACK_TABLE_OUTPUTS.items()}
         content_bucket = content_bucket or outputs.get("ContentBucketName")
     writer = DynamoWriter(
-        dynamo_client or (session.client("dynamodb") if session else None),
+        dynamo_client or (session.client("dynamodb", config=AWS_CLIENT_CONFIG) if session else None),
         args.apply,
         table_names=table_names,
     )
-    s3 = S3Writer(s3_client or (session.client("s3") if session else None), content_bucket, args.apply)
+    s3 = S3Writer(s3_client or (session.client("s3", config=AWS_CLIENT_CONFIG) if session else None), content_bucket, args.apply)
     identities: dict[str, str] = {}
     playlist_owners: dict[str, str] = {}
     legacy_song_ids: dict[str, str] = {}
