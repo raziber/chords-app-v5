@@ -15,8 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
@@ -60,6 +61,7 @@ class HomeViewModel @Inject constructor(
 
     private var currentPage = 1
     private var paginationJob: Job? = null
+    private var activeSearchJob: Job? = null
 
     // Retry channel: bypasses `distinctUntilChanged` so the user can re-run
     // the same query after a failure (network flake, server error). Without
@@ -74,18 +76,24 @@ class HomeViewModel @Inject constructor(
                 .distinctUntilChanged()
             val retries = _retryTrigger.map { _query.value.trim() }
             merge(queryChanges, retries)
-                .collectLatest { q ->
-                    // Drop any in-flight pagination from the previous query — its UG WebView
-                    // fetch is wasted work now, and we don't want its result to land mid-search.
-                    paginationJob?.cancel()
-                    paginationJob = null
-                    currentPage = 1
-                    if (q.isBlank()) {
-                        _uiState.update { it.copy(results = emptyList(), isLoading = false, error = null, canLoadMore = false) }
-                        return@collectLatest
-                    }
-                    _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null, results = emptyList(), canLoadMore = false) }
-                    try {
+                .collect { q -> startSearch(q) }
+        }
+    }
+
+    private fun startSearch(q: String) {
+        // A new query replaces all UG work for the previous one. In particular, this releases
+        // the hidden WebView so a freshly selected song is never stuck behind stale search work.
+        activeSearchJob?.cancel()
+        paginationJob?.cancel()
+        paginationJob = null
+        currentPage = 1
+        if (q.isBlank()) {
+            _uiState.update { it.copy(results = emptyList(), isLoading = false, isLoadingMore = false, error = null, canLoadMore = false) }
+            return
+        }
+        _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null, results = emptyList(), canLoadMore = false) }
+        activeSearchJob = viewModelScope.launch {
+            try {
                         // Repo emits up to twice: first the DB-only rows (or empty), then the
                         // merged DB+UG rows. The first emission decides where the spinner sits
                         // (top-level while empty, inline once rows are showing); the second clears
@@ -116,10 +124,11 @@ class HomeViewModel @Inject constructor(
                             sawFirstEmission = true
                         }
                         _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
-                    } catch (e: Exception) {
-                        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, error = "Search failed. Try again.") }
-                    }
-                }
+            } catch (_: CancellationException) {
+                // Navigation or a newer query stopped this background work deliberately.
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, isLoadingMore = false, error = "Search failed. Try again.") }
+            }
         }
     }
 
@@ -131,6 +140,17 @@ class HomeViewModel @Inject constructor(
 
     fun onRetry() {
         _retryTrigger.tryEmit(Unit)
+    }
+
+    /**
+     * Called before navigating to a selected result. Keep the displayed results for Back, but
+     * cancel their background UG request so the selected tab owns the one shared WebView.
+     */
+    fun cancelPendingSearch() {
+        activeSearchJob?.cancel()
+        paginationJob?.cancel()
+        paginationJob = null
+        _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
     }
 
     fun loadNextPage() {

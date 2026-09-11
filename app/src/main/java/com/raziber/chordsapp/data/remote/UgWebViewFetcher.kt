@@ -143,23 +143,29 @@ class UgWebViewFetcher @Inject constructor(
         suspendCancellableCoroutine { cont ->
             val deadline = System.currentTimeMillis() + timeoutMs
             var resumed = false
+            var probing = false
             // Only one probe is ever scheduled at a time — each probe() either resumes or
             // re-posts itself once its JS callback fires.
             var pendingProbe: Runnable? = null
+            var deadlineTimeout: Runnable? = null
 
             fun resume(success: Boolean) {
                 if (resumed) return
                 resumed = true
                 pendingProbe?.let(mainHandler::removeCallbacks)
                 pendingProbe = null
+                deadlineTimeout?.let(mainHandler::removeCallbacks)
+                deadlineTimeout = null
                 if (cont.isActive) cont.resume(success)
             }
 
             fun probe() {
-                if (resumed) return
+                if (resumed || probing) return
+                probing = true
                 wv.evaluateJavascript(
                     "(function(){return document.documentElement.outerHTML;})();"
                 ) { json ->
+                    probing = false
                     if (resumed) return@evaluateJavascript
                     val html = decodeJsString(json)
                     val tooSmall = html != null && html.length < 1000
@@ -187,12 +193,23 @@ class UgWebViewFetcher @Inject constructor(
                     resumed = true
                     pendingProbe?.let(mainHandler::removeCallbacks)
                     pendingProbe = null
+                    deadlineTimeout?.let(mainHandler::removeCallbacks)
+                    deadlineTimeout = null
+                    wv.stopLoading()
                 }
             }
 
             wv.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, finishedUrl: String) {
                     if (!finishedUrl.contains("ultimate-guitar.com")) return
+                    probe()
+                }
+
+                // UG search pages keep ads and media active, so onPageFinished can be delayed
+                // indefinitely. The committed page is enough: probe() waits for the actual
+                // result DOM before returning success.
+                override fun onPageCommitVisible(view: WebView, committedUrl: String) {
+                    if (!committedUrl.contains("ultimate-guitar.com")) return
                     probe()
                 }
 
@@ -208,6 +225,17 @@ class UgWebViewFetcher @Inject constructor(
                 }
             }
 
+            // This timeout must not depend on a WebView lifecycle callback. Some UG pages never
+            // finish while their media continues loading; without this the shared mutex is held
+            // forever and a user-selected song cannot start.
+            deadlineTimeout = Runnable {
+                if (!resumed) {
+                    Log.w(TAG, "page didn't render before $timeoutMs ms for $url")
+                    wv.stopLoading()
+                    resume(false)
+                }
+            }
+            mainHandler.postDelayed(deadlineTimeout!!, timeoutMs)
             wv.loadUrl(url)
         }
 

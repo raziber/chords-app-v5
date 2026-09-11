@@ -272,6 +272,7 @@ fun ChordsNavGraph(restorePreviousSession: Boolean = false) {
                     onSearchChanged = viewModel::onSearchChanged,
                     onRetry = viewModel::onRetry,
                     onSongClick = { tabUrlOrId, votes ->
+                        viewModel.cancelPendingSearch()
                         val arg = if (tabUrlOrId.startsWith("http")) Uri.encode(tabUrlOrId) else tabUrlOrId
                         navController.navigate("${Routes.SONG}/$arg?${Routes.SONG_VOTES_ARG}=$votes")
                     },
