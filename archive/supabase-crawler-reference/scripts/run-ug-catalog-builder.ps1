@@ -1,22 +1,28 @@
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$ListUrlTemplate,
+    [string]$ListUrlTemplate = "",
 
-    [string]$RunName = "",
-    [string]$OutRoot = "docs\fetches\catalog-runs",
+    [string]$ListName = "",
+    [string]$ListsFile = "",
+    [string]$OutRoot = "docs\fetches\catalog-lists",
     [string]$SongsDb = "docs\fetches\db\songs.sqlite",
     [string]$ListsDb = "docs\fetches\db\lists.sqlite",
     [int]$StartPage = 1,
     [int]$MaxPages = 0,
-    [double]$PageGapSeconds = 3.0,
-    [double]$SongGapSeconds = 3.0,
-    [int]$ListRetryRounds = 5,
-    [int]$SongRetryRounds = 5,
+    [double]$PageGapSeconds = 1.5,
+    [double]$SongGapSeconds = 1.5,
+    [int]$ListRetryRounds = 24,
+    [int]$SongRetryRounds = 8,
+    [int]$QueueEntryRounds = 5,
+    [double]$QueueRetrySleepSeconds = 60.0,
+    [double]$BlockedRetryBackoffSeconds = 2.0,
+    [double]$BlockedRetryBackoffMultiplier = 2.0,
+    [double]$BlockedRetryMaxSeconds = 45.0,
     [int]$TimeoutSeconds = 60,
     [int]$LimitSongs = 0,
     [switch]$SkipSongFetch,
     [switch]$NoSeedJsonl,
-    [switch]$SeedOnly
+    [switch]$SeedOnly,
+    [switch]$StopOnListError
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,7 +33,6 @@ $env:PYTHONUTF8 = "1"
 
 $argsList = @(
     ".\tools\ug_catalog_builder.py",
-    $ListUrlTemplate,
     "--out-root", $OutRoot,
     "--songs-db", $SongsDb,
     "--lists-db", $ListsDb,
@@ -37,11 +42,22 @@ $argsList = @(
     "--song-gap-seconds", "$SongGapSeconds",
     "--list-retry-rounds", "$ListRetryRounds",
     "--song-retry-rounds", "$SongRetryRounds",
+    "--queue-entry-rounds", "$QueueEntryRounds",
+    "--queue-retry-sleep-seconds", "$QueueRetrySleepSeconds",
+    "--blocked-retry-backoff-seconds", "$BlockedRetryBackoffSeconds",
+    "--blocked-retry-backoff-multiplier", "$BlockedRetryBackoffMultiplier",
+    "--blocked-retry-max-seconds", "$BlockedRetryMaxSeconds",
     "--timeout-seconds", "$TimeoutSeconds"
 )
 
-if ($RunName) {
-    $argsList += @("--run-name", $RunName)
+if ($ListUrlTemplate) {
+    $argsList += $ListUrlTemplate
+}
+if ($ListName) {
+    $argsList += @("--list-name", $ListName)
+}
+if ($ListsFile) {
+    $argsList += @("--lists-file", $ListsFile)
 }
 if ($LimitSongs -gt 0) {
     $argsList += @("--limit-songs", "$LimitSongs")
@@ -54,6 +70,9 @@ if ($NoSeedJsonl) {
 }
 if ($SeedOnly) {
     $argsList += "--seed-only"
+}
+if ($StopOnListError) {
+    $argsList += "--stop-on-list-error"
 }
 
 python @argsList
