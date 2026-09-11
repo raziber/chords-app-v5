@@ -23,7 +23,10 @@ export async function searchSongs(repository, { query, page = 1, next_token, lim
   if (Number(page) > 1 && !cursor) return { results: [], hasMore: false, has_more: false, next_token: null };
   const result = await repository.documentClient.send(new QueryCommand({
     TableName: repository.tables.search,
-    KeyConditionExpression: "bucket = :bucket AND begins_with(searchKey, :prefix)",
+    // `bucket` is a DynamoDB reserved word, so it must be aliased in the
+    // key condition even though it is the table partition-key attribute.
+    KeyConditionExpression: "#bucket = :bucket AND begins_with(searchKey, :prefix)",
+    ExpressionAttributeNames: { "#bucket": "bucket" },
     ExpressionAttributeValues: { ":bucket": bucket, ":prefix": normalized },
     ExclusiveStartKey: cursor,
     Limit: pageSize,

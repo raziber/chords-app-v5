@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler } from "../src/handler.js";
+import { searchSongs } from "../src/services/search.js";
 
 function request(body) {
   return {
@@ -29,4 +30,17 @@ test("HTTP cache miss is a machine-readable 409", async () => {
   const result = await createHandler(repository)(request({ tab_url: "https://tabs.ultimate-guitar.com/tab/a/missing-8" }));
   assert.equal(result.statusCode, 409);
   assert.equal(JSON.parse(result.body).code, "CACHE_MISS");
+});
+
+test("catalog search aliases DynamoDB's reserved bucket key", async () => {
+  let command;
+  const repository = {
+    tables: { search: "SongSearch" },
+    documentClient: { async send(value) { command = value; return { Items: [] }; } },
+  };
+
+  await searchSongs(repository, { query: "Elton John" });
+
+  assert.equal(command.input.KeyConditionExpression, "#bucket = :bucket AND begins_with(searchKey, :prefix)");
+  assert.deepEqual(command.input.ExpressionAttributeNames, { "#bucket": "bucket" });
 });
