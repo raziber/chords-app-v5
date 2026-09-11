@@ -84,6 +84,7 @@ export function buildSearchRecords(song, songId) {
         source_url: song.source_url,
         content_version: CONTENT_VERSION,
         album_cover_url: song.album_cover_url ?? null,
+        artist_cover_url: song.artist_cover_url ?? null,
       });
     }
   }

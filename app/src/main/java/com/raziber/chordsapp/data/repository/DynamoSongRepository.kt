@@ -121,8 +121,12 @@ class DynamoSongRepository @Inject constructor(
     private fun merge(saved: List<SearchResult>, ug: SearchPage): SearchPage {
         val byKey = ug.results.associateBy { it.dedupKey() }
         val enriched = saved.map { local -> byKey[local.dedupKey()]?.let { remote ->
-            local.copy(rating = if (local.rating == 0f) remote.rating else local.rating,
-                votes = maxOf(local.votes, remote.votes), albumCoverUrl = local.albumCoverUrl ?: remote.albumCoverUrl)
+            local.copy(
+                rating = if (local.rating == 0f) remote.rating else local.rating,
+                votes = maxOf(local.votes, remote.votes),
+                albumCoverUrl = local.albumCoverUrl ?: remote.albumCoverUrl,
+                artistCoverUrl = local.artistCoverUrl ?: remote.artistCoverUrl,
+            )
         } ?: local }
         val savedKeys = saved.map { it.dedupKey() }.toSet()
         return SearchPage(enriched + ug.results.filterNot { it.dedupKey() in savedKeys }, ug.hasMore, ug.pagesConsumed)

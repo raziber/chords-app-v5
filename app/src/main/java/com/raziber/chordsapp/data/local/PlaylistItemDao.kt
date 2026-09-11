@@ -51,7 +51,7 @@ interface PlaylistItemDao {
     // are the earliest-added ones and stay stable as more songs are added.
     @Query(
         """
-        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, pi.addedAt AS addedAt
+        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, s.artistCoverUrl AS artistCoverUrl, pi.addedAt AS addedAt
         FROM playlist_items pi
         INNER JOIN songs s ON s.id = pi.songId
         WHERE pi.playlistId IN (SELECT id FROM playlists WHERE userId = :userId)
@@ -62,7 +62,7 @@ interface PlaylistItemDao {
 
     @Query(
         """
-        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, pi.addedAt AS addedAt
+        SELECT pi.playlistId AS playlistId, s.albumCoverUrl AS albumCoverUrl, s.artistCoverUrl AS artistCoverUrl, pi.addedAt AS addedAt
         FROM playlist_items pi
         INNER JOIN songs s ON s.id = pi.songId
         WHERE pi.playlistId = :playlistId

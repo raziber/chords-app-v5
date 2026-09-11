@@ -33,14 +33,14 @@ test("HTTP cache miss is a machine-readable 409", async () => {
 });
 
 test("catalog search aliases DynamoDB's reserved bucket key", async () => {
-  let command;
+  const commands = [];
   const repository = {
-    tables: { search: "SongSearch" },
-    documentClient: { async send(value) { command = value; return { Items: [] }; } },
+    tables: { search: "SongSearch", songs: "Songs" },
+    documentClient: { async send(value) { commands.push(value); return { Items: [], Responses: {} }; } },
   };
 
   await searchSongs(repository, { query: "Elton John" });
 
-  assert.equal(command.input.KeyConditionExpression, "#bucket = :bucket AND begins_with(searchKey, :prefix)");
-  assert.deepEqual(command.input.ExpressionAttributeNames, { "#bucket": "bucket" });
+  assert.equal(commands[0].input.KeyConditionExpression, "#bucket = :bucket AND begins_with(searchKey, :prefix)");
+  assert.deepEqual(commands[0].input.ExpressionAttributeNames, { "#bucket": "bucket" });
 });

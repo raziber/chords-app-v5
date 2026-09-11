@@ -1,5 +1,7 @@
 package com.raziber.chordsapp.ui.components
 
+import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
@@ -23,6 +24,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +35,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import java.util.Locale
+
+private const val ARTWORK_LOG_TAG = "Artwork"
 
 /**
  * Single song row used wherever the app lists songs (search results,
@@ -43,6 +51,8 @@ fun SongListItem(
     title: String,
     subtitle: String,
     coverUrl: String?,
+    artistCoverUrl: String? = null,
+    artistName: String = subtitle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
@@ -63,7 +73,7 @@ fun SongListItem(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SongCover(url = coverUrl)
+        SongCover(albumCoverUrl = coverUrl, artistCoverUrl = artistCoverUrl, artistName = artistName)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -88,9 +98,12 @@ fun SongListItem(
 }
 
 @Composable
-private fun SongCover(url: String?) {
+private fun SongCover(albumCoverUrl: String?, artistCoverUrl: String?, artistName: String) {
     val shape = RoundedCornerShape(6.dp)
-    if (url.isNullOrBlank()) {
+    val album = albumCoverUrl?.takeIf { it.isNotBlank() }
+    val artist = artistCoverUrl?.takeIf { it.isNotBlank() }
+    var activeUrl by remember(album, artist) { mutableStateOf(album ?: artist) }
+    if (activeUrl == null) {
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -98,24 +111,39 @@ private fun SongCover(url: String?) {
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.List,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(24.dp),
+            Text(
+                text = artworkInitials(artistName),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     } else {
         AsyncImage(
-            model = url,
+            model = activeUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onError = {
+                val failedUrl = activeUrl
+                val source = if (failedUrl == album) "album" else "artist"
+                val host = failedUrl?.let { value -> runCatching { Uri.parse(value).host }.getOrNull() }.orEmpty()
+                Log.w(ARTWORK_LOG_TAG, "Failed to load $source artwork${if (host.isBlank()) "" else " from $host"}")
+                activeUrl = if (failedUrl == album && artist != null) artist else null
+            },
             modifier = Modifier
                 .size(48.dp)
                 .clip(shape),
         )
     }
 }
+
+internal fun artworkInitials(artistName: String): String = artistName
+    .trim()
+    .split(Regex("\\s+"))
+    .filter { it.isNotEmpty() }
+    .take(2)
+    .joinToString("") { it.first().uppercaseChar().toString() }
+    .ifBlank { "?" }
+    .uppercase(Locale.ROOT)
 
 /** Heart button shared across song rows. Disabled when there's no source url to like. */
 @Composable

@@ -158,7 +158,7 @@ class DynamoPlaylistRepository @Inject constructor(
     }
 
     private fun syntheticLiked(userId: String) = Playlist(SYNTHETIC_LIKED_ID, userId, "Liked Songs", PLAYLIST_KIND_LIKED, Long.MAX_VALUE, Long.MAX_VALUE)
-    private fun Playlist.withCovers(covers: List<LibraryCoverRow>) = if (kind == PLAYLIST_KIND_LIKED) copy(coverUrls = emptyList()) else copy(coverUrls = covers.mapNotNull { it.albumCoverUrl }.distinct().take(4))
+    private fun Playlist.withCovers(covers: List<LibraryCoverRow>) = if (kind == PLAYLIST_KIND_LIKED) copy(coverUrls = emptyList()) else copy(coverUrls = covers.mapNotNull { it.albumCoverUrl ?: it.artistCoverUrl }.distinct().take(4))
 }
 
 @Serializable data class CreatePlaylistRequest(val id: String, val name: String, val kind: String)

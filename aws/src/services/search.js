@@ -1,4 +1,5 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { batchGetSongs } from "../adapters/aws-repository.js";
 import { normalizeText, searchBucket } from "../domain/normalize.js";
 
 function decodeCursor(value) {
@@ -33,6 +34,10 @@ export async function searchSongs(repository, { query, page = 1, next_token, lim
   }));
   const songs = new Map();
   for (const item of result.Items ?? []) if (!songs.has(item.songId)) songs.set(item.songId, item);
+  // Historical search records predate artist artwork. Enrich only this small
+  // result page from canonical Song metadata instead of bulk-rewriting the index.
+  const metadataBySongId = new Map((await batchGetSongs(repository, [...songs.keys()]))
+    .map((item) => [item.songId, item]));
   const results = [...songs.values()].map((item) => ({
     id: item.songId,
     title: item.title,
@@ -43,6 +48,7 @@ export async function searchSongs(repository, { query, page = 1, next_token, lim
     tab_url: item.source_url,
     content_version: item.content_version ?? null,
     album_cover_url: item.album_cover_url ?? null,
+    artist_cover_url: metadataBySongId.get(item.songId)?.artist_cover_url ?? item.artist_cover_url ?? null,
   }));
   const token = encodeCursor(result.LastEvaluatedKey);
   return { results, hasMore: Boolean(token), has_more: Boolean(token), next_token: token };

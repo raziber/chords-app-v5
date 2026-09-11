@@ -15,6 +15,7 @@ data class SearchResultDto(
     @SerialName("tab_url") val tabUrl: String,
     @SerialName("content_version") val contentVersion: Int? = null,
     @SerialName("album_cover_url") val albumCoverUrl: String? = null,
+    @SerialName("artist_cover_url") val artistCoverUrl: String? = null,
 )
 
 @Serializable
@@ -33,4 +34,5 @@ fun SearchResultDto.toDomain() = SearchResult(
     tabUrl = tabUrl,
     contentVersion = contentVersion,
     albumCoverUrl = albumCoverUrl,
+    artistCoverUrl = artistCoverUrl,
 )

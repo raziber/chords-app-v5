@@ -252,6 +252,8 @@ private fun ResultsList(
                 title = primary.title,
                 subtitle = "${primary.artist}  ·  ${primary.type}",
                 coverUrl = primary.albumCoverUrl,
+                artistCoverUrl = primary.artistCoverUrl,
+                artistName = primary.artist,
                 onClick = { onSongClick(primary.tabUrl.ifBlank { primary.id }, primary.votes) },
                 onLongClick = { onLongPress(primary) },
                 modifier = Modifier.animateItemPlacement(),

@@ -10,6 +10,7 @@ data class SearchResult(
     val tabUrl: String,
     val contentVersion: Int?,
     val albumCoverUrl: String? = null,
+    val artistCoverUrl: String? = null,
 )
 
 data class SearchPage(

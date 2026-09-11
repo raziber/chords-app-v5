@@ -332,6 +332,8 @@ private fun SwipeableSongRow(
             title = song.title,
             subtitle = song.artist,
             coverUrl = song.albumCoverUrl,
+            artistCoverUrl = song.artistCoverUrl,
+            artistName = song.artist,
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier.background(MaterialTheme.colorScheme.background),
