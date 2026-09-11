@@ -96,7 +96,7 @@ class UgWebViewFetcher @Inject constructor(
         withContext(Dispatchers.Main) {
             try {
                 val wv = ensureWebView()
-                if (!loadPage(wv, url, timeoutMs)) return@withContext null
+                if (!loadPage(wv, url, timeoutMs, probeBeforePageCommit = true)) return@withContext null
                 val extractor = "(function(){try{var d=window.UGAPP&&window.UGAPP.store&&" +
                     "window.UGAPP.store.page&&window.UGAPP.store.page.data;" +
                     "return d?JSON.stringify(d):null;}catch(e){return null;}})();"
@@ -139,7 +139,12 @@ class UgWebViewFetcher @Inject constructor(
      * Loads [url] in [wv], waits until the page is past Cloudflare and rendered.
      * Returns true on success, false on hard failure or timeout-without-content.
      */
-    private suspend fun loadPage(wv: WebView, url: String, timeoutMs: Long): Boolean =
+    private suspend fun loadPage(
+        wv: WebView,
+        url: String,
+        timeoutMs: Long,
+        probeBeforePageCommit: Boolean = false,
+    ): Boolean =
         suspendCancellableCoroutine { cont ->
             val deadline = System.currentTimeMillis() + timeoutMs
             var resumed = false
@@ -162,23 +167,35 @@ class UgWebViewFetcher @Inject constructor(
             fun probe() {
                 if (resumed || probing) return
                 probing = true
-                wv.evaluateJavascript(
-                    "(function(){return document.documentElement.outerHTML;})();"
-                ) { json ->
-                    probing = false
-                    if (resumed) return@evaluateJavascript
-                    val html = decodeJsString(json)
-                    val tooSmall = html != null && html.length < 1000
-                    when {
-                        html != null && !tooSmall && !looksLikeCfChallenge(html) -> resume(true)
-                        System.currentTimeMillis() > deadline -> {
-                            Log.w(TAG, "page didn't render before $timeoutMs ms for $url (len=${html?.length})")
-                            resume(false)
-                        }
-                        else -> {
-                            val r = Runnable { probe() }
-                            pendingProbe = r
-                            mainHandler.postDelayed(r, 300)
+                wv.evaluateJavascript("(function(){return location.href;})();") { locationJson ->
+                    val location = decodeJsString(locationJson)
+                    // An eager tab probe must not accept the previous page while navigation is
+                    // still in flight. Search pages continue to wait for a page callback.
+                    if (probeBeforePageCommit && location != url) {
+                        probing = false
+                        val r = Runnable { probe() }
+                        pendingProbe = r
+                        mainHandler.postDelayed(r, 300)
+                        return@evaluateJavascript
+                    }
+                    wv.evaluateJavascript(
+                        "(function(){return document.documentElement.outerHTML;})();"
+                    ) inner@ { json ->
+                        probing = false
+                        if (resumed) return@inner
+                        val html = decodeJsString(json)
+                        val tooSmall = html != null && html.length < 1000
+                        when {
+                            html != null && !tooSmall && !looksLikeCfChallenge(html) -> resume(true)
+                            System.currentTimeMillis() > deadline -> {
+                                Log.w(TAG, "page didn't render before $timeoutMs ms for $url (len=${html?.length})")
+                                resume(false)
+                            }
+                            else -> {
+                                val r = Runnable { probe() }
+                                pendingProbe = r
+                                mainHandler.postDelayed(r, 300)
+                            }
                         }
                     }
                 }
@@ -237,6 +254,9 @@ class UgWebViewFetcher @Inject constructor(
             }
             mainHandler.postDelayed(deadlineTimeout!!, timeoutMs)
             wv.loadUrl(url)
+            if (probeBeforePageCommit) {
+                mainHandler.postDelayed(Runnable { probe() }, 300)
+            }
         }
 
     private suspend fun evaluateJavaScript(wv: WebView, js: String): String? =

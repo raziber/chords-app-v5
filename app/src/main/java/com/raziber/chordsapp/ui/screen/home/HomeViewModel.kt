@@ -114,16 +114,17 @@ class HomeViewModel @Inject constructor(
                             // re-fetch already-seen pages.
                             if (page.pagesConsumed > 0) currentPage = page.pagesConsumed
                             _uiState.update {
+                                val keepExistingOrder = preserveVisibleResults && it.results.isNotEmpty()
                                 if (!sawFirstEmission) {
                                     it.copy(
-                                        results = page.results,
-                                        isLoading = page.results.isEmpty(),
-                                        isLoadingMore = page.results.isNotEmpty(),
-                                        canLoadMore = page.hasMore
+                                        results = if (keepExistingOrder) mergePagedResults(it.results, page.results) else page.results,
+                                        isLoading = !keepExistingOrder && page.results.isEmpty(),
+                                        isLoadingMore = keepExistingOrder || page.results.isNotEmpty(),
+                                        canLoadMore = it.canLoadMore || page.hasMore
                                     )
                                 } else {
                                     it.copy(
-                                        results = page.results,
+                                        results = if (keepExistingOrder) mergePagedResults(it.results, page.results) else page.results,
                                         isLoading = false,
                                         isLoadingMore = false,
                                         canLoadMore = page.hasMore
