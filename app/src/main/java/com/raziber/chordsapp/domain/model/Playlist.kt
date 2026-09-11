@@ -3,7 +3,7 @@ package com.raziber.chordsapp.domain.model
 const val PLAYLIST_KIND_USER = "user"
 const val PLAYLIST_KIND_LIKED = "liked"
 
-// Synthetic id used to render a Liked card before the Supabase row exists, so
+// Synthetic id used to render a Liked card before the remote row exists, so
 // the UI doesn't have to wait on a network round-trip to render the library.
 const val SYNTHETIC_LIKED_ID = "__synthetic_liked__"
 

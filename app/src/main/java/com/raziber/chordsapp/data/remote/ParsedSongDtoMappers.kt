@@ -33,6 +33,7 @@ fun SongEntity.toParsedDto(): ParsedSongDto? {
     }
     return ParsedSongDto(
         id = id,
+        ugTabId = ugTabId,
         title = title,
         artist = artist,
         tonality = tonality,
@@ -59,7 +60,7 @@ fun ParsedSongDto.toSongEntity(sourceUrl: String, id: String): SongEntity = Song
     artist = artist,
     rawContent = rawContent,
     parsedContent = json.encodeToString(ListSerializer(SectionDto.serializer()), sections),
-    ugTabId = null,
+    ugTabId = ugTabId,
     tonality = tonality,
     capo = capo,
     difficulty = difficulty,

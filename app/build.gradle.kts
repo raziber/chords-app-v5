@@ -66,19 +66,13 @@ android {
     }
 
     defaultConfig {
-        buildConfigField("String", "SUPABASE_URL", "\"${propertyOrEmpty("SUPABASE_URL")}\"")
-        buildConfigField(
-            "String",
-            "SUPABASE_PUBLISHABLE_KEY",
-            "\"${propertyOrEmpty("SUPABASE_PUBLISHABLE_KEY")}\""
-        )
+        buildConfigField("String", "AWS_API_BASE_URL", "\"${propertyOrEmpty("AWS_API_BASE_URL")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propertyOrEmpty("GOOGLE_WEB_CLIENT_ID")}\"")
     }
 }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
-    val supabaseBom = platform("io.github.jan-tennert.supabase:bom:2.5.3")
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
@@ -110,16 +104,16 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.0")
 
-implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
-    implementation(supabaseBom)
-    implementation("io.github.jan-tennert.supabase:gotrue-kt")
-    implementation("io.github.jan-tennert.supabase:postgrest-kt")
-    implementation("io.github.jan-tennert.supabase:functions-kt")
+    implementation("io.ktor:ktor-client-core:2.3.12")
     implementation("io.ktor:ktor-client-android:2.3.12")
+    implementation("io.ktor:ktor-client-content-negotiation:2.3.12")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:2.3.12")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

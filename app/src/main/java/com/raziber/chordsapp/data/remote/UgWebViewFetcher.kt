@@ -57,7 +57,7 @@ data class UgSearchPage(
 @Singleton
 class UgWebViewFetcher @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : UgSource {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mutex = Mutex()
     @Volatile private var webView: WebView? = null
@@ -66,7 +66,7 @@ class UgWebViewFetcher @Inject constructor(
      * Loads a search page in the WebView and extracts results from the rendered DOM.
      * Returns null if the page failed to load or no results are present.
      */
-    suspend fun fetchSearchResults(url: String, timeoutMs: Long = 12_000): UgSearchPage? = mutex.withLock {
+    override suspend fun fetchSearchResults(url: String, timeoutMs: Long): UgSearchPage? = mutex.withLock {
         withContext(Dispatchers.Main) {
             try {
                 val wv = ensureWebView()
@@ -92,7 +92,7 @@ class UgWebViewFetcher @Inject constructor(
      * populated at runtime by hydration JS — so we evaluate inside the WebView. We poll
      * because `window.UGAPP` exists before its `.store.page.data` subtree is filled.
      */
-    suspend fun fetchTabPageData(url: String, timeoutMs: Long = 12_000): String? = mutex.withLock {
+    override suspend fun fetchTabPageData(url: String, timeoutMs: Long): String? = mutex.withLock {
         withContext(Dispatchers.Main) {
             try {
                 val wv = ensureWebView()

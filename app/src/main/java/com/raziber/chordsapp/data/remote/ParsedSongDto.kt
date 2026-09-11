@@ -12,6 +12,7 @@ data class GetSongResponse(
 @Serializable
 data class ParsedSongDto(
     val id: String? = null,
+    @SerialName("ug_tab_id") val ugTabId: String? = null,
     val title: String,
     val artist: String,
     val tonality: String? = null,
