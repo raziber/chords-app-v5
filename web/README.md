@@ -1,9 +1,22 @@
 # Chords web
 
-A static React PWA for the Chords AWS API. It has no application server: the browser calls API Gateway directly with a Google ID token. Install dependencies with `npm install`, copy `.env.example` to `.env.local`, then run `npm run dev` or `npm run build`.
+A static React PWA for the Chords AWS API. It has no application server: the browser calls API Gateway directly with a Google ID token. Install dependencies with `npm install`, then run `npm run dev` for the demo experience.
 
 The preview starts in clearly labelled **Demo mode** unless both public `VITE_` values are present. Demo search uses an original fictional song and library changes are stored only in that browser's localStorage; they never pretend to sync.
 
-For live AWS use, set both values in `.env.local` and register the deployed web origin (for example `https://chords.example.com`) as an **Authorized JavaScript origin** on the Google OAuth web client. The API Gateway must also allow that origin through CORS. This static browser app can read songs already cached by the AWS catalog, but cannot acquire uncached Ultimate Guitar content because that collection requires the native hydrated-WebView collector.
+## Live AWS build
+
+The repository's ignored `local.properties` already holds the Android application's public AWS API URL and Google OAuth web client ID. Build the web app with the same values:
+
+```powershell
+cd web
+.\scripts\build-live.ps1
+```
+
+The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as the required `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These two values are browser configuration, so they are included in the built JavaScript; do not add an AWS secret, Google client secret, or any other credential to `local.properties` for this build.
+
+Deploy the resulting `dist/` directory with the Sites workflow. Before opening the deployed app, add its exact HTTPS origin to the Google OAuth web client's **Authorized JavaScript origins**. For the current Sites preview, that is `https://chords-web-preview-razib.raziber.chatgpt.site` (no path or trailing slash). Add each future preview or production origin separately. API Gateway must also allow the deployed origin through CORS.
+
+This static browser app can read songs already cached by the AWS catalog, but cannot acquire uncached Ultimate Guitar content because that collection requires the native hydrated-WebView collector.
 
 `npm test` checks chord transposition and collision-safe chord positioning. Browser microphone permission is required for the chromatic tuner. The service worker caches the app shell; authenticated API responses are not cached.
