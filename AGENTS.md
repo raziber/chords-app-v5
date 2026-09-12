@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`chords-app-v5` — native Android app for browsing, searching, saving, and managing song chords. It should feel like a polished consumer music app, not a technical utility.
+`chords-app-v5` — Android app and experimental web app for browsing, searching, saving, and managing song chords. Both should feel like polished consumer music apps, not technical utilities.
 
 When this file is silent, follow the existing code, then framework defaults. This file only covers what's specific to this project or easy to get wrong. **Where this file and the README / docs disagree, this file wins** — see "Stale docs" below.
 
@@ -8,7 +8,7 @@ When this file is silent, follow the existing code, then framework defaults. Thi
 
 Kotlin · Jetpack Compose · MVVM · Navigation Compose · Hilt · Room · DataStore · Coroutines/Flow.
 
-Networking is **Supabase** (Auth / PostgREST / Edge Functions) over the **Ktor** Android engine — _not_ Retrofit, despite README references. Don't add Retrofit or a competing UI/DI/database/networking/state-management approach without a strong, stated reason.
+The active backend is **AWS API Gateway + Lambda + DynamoDB/S3** in `aws/`, reached through the **Ktor** Android engine. Google issues ID tokens and API Gateway validates them. Supabase source remains for historical reference but is not the Android runtime backend. Don't add Retrofit or a competing Android UI/DI/database/networking/state-management approach without a strong, stated reason.
 
 ## Codebase orientation
 
@@ -21,11 +21,11 @@ Networking is **Supabase** (Auth / PostgREST / Edge Functions) over the **Ktor**
 
 ### Chord & lyric pipeline (core product concern)
 
-The pipeline spans the Android app **and** the Supabase edge functions in `supabase/functions/` (backend source lives in this repo but is not in the APK).
+The active pipeline spans the Android app **and** the AWS Lambda in `aws/` (backend source lives in this repo but is not in the APK).
 
 - **Raw acquisition:** `data/remote/UgWebViewFetcher.kt` — loads UG in a hidden WebView, extracts runtime `window.UGAPP.store.page.data`.
-- **Parsing:** `supabase/functions/_shared/ug.ts` — `parseContent` splits raw markup into sections, chord/lyric/tab lines; `parseChordLine` records each chord's visual character index.
-- **Caching boundary:** `supabase/functions/get-song/index.ts` — turns the page snapshot into a `ParsedSong`, caches it, returns cached rows when `CONTENT_VERSION` matches.
+- **Parsing:** `aws/src/domain/ug.js` — splits raw markup into sections, chord/lyric/tab lines and records each chord's visual character index.
+- **Caching boundary:** `aws/src/domain/ingestion.js` — turns the page snapshot into a parsed song, caches it, returns cached content when `CONTENT_VERSION` matches.
 - **Serialization:** `data/remote/ParsedSongDto.kt` (+ `ParsedSongDtoMappers.kt`) — DTO contract and Room (de)serialization.
 - **Transposition:** `domain/music/ChordTransposer.kt` — roots, suffix-preserving chords, slash bass, keys, raw `[ch]` tags.
 - **Layout + rendering:** `ui/screen/song/SongScreen.kt` — pairs adjacent chord/lyric rows, resolves post-transpose collisions, maps char positions to canvas coords, draws chords/tabs/hit-targets and chord-shape diagrams.
@@ -34,27 +34,28 @@ The pipeline spans the Android app **and** the Supabase edge functions in `supab
 ### Data layer
 
 - Room DB: `data/local/AppDatabase.kt` (songs, playlists, playlist-items) with DAOs `SongDao` / `PlaylistDao` / `PlaylistItemDao`.
-- Repo coordinator: `data/repository/SupabaseSongRepository.kt` — orchestrates Room, Supabase, edge functions, UG WebView, hydration, search merging, chord-shape lookup.
-- DI: `di/RepositoryModule.kt` binds interfaces to the three production Supabase impls; `di/DatabaseModule.kt` builds Room. **No mock/fake repo, build flavor, or runtime data-source swap exists.**
-- Supabase creds read from `local.properties` in `app/build.gradle.kts`.
-- Schema: `supabase/migrations/` (global song catalog, playlists + RLS, chord-shape catalog, and the `treble_to_bass` shape-order invariant).
+- Repo coordinator: `data/repository/DynamoSongRepository.kt` — orchestrates Room, the AWS API, UG WebView, hydration, search merging, and chord-shape lookup.
+- DI: `di/RepositoryModule.kt` binds interfaces to the production Dynamo and Google auth implementations; `di/DatabaseModule.kt` builds Room. **No mock/fake repo, build flavor, or runtime data-source swap exists.**
+- AWS API URL and Google web client ID are read from `local.properties` in `app/build.gradle.kts`.
+- Backend infrastructure and HTTP contract: `aws/template.yaml` and `aws/README.md`.
 
 ### Fragile areas — read before touching
 
 - **Chord layout assumes monospace.** `SongScreen.kt` uses one fixed character width for layout, drawing, _and_ tap targets, and assumes adjacent `ChordLineDto`/`LyricsLineDto` pairs. This is intentional; don't "fix" it without reworking all three together.
 - **UG string order is treble-to-bass.** Chord-shape arrays and `listCapos` (`SongScreen.kt`) deliberately reverse frets and barre indices for display. Covered by `ChordShapeDisplayTest.kt`.
-- **`CONTENT_VERSION` gating** (`get-song/index.ts`): bump it whenever parser behavior changes, or stale `parsed_content` keeps bypassing the new parser.
-- **Parser quirks** (`_shared/ug.ts`): discards content before the first exact `[Intro]`; treats chord-bearing `[tab]` blocks as normal lines; stores markup-free visual positions.
+- **`CONTENT_VERSION` gating** (`aws/src/domain/ug.js`): bump it whenever parser behavior changes, or stale cached content keeps bypassing the new parser.
+- **Parser quirks** (`aws/src/domain/ug.js`): discards content before the first exact `[Intro]`; treats chord-bearing `[tab]` blocks as normal lines; stores markup-free visual positions.
 - **Hidden WebView fetch** (`UgWebViewFetcher.kt`): mutex-serialized, main-thread, by necessity — plain HTTP can't pass UG's Cloudflare challenge or reach hydrated state.
 - **Upserts are deliberate**: `SongDao`/`PlaylistDao` use true `@Upsert`; REPLACE-style writes would cascade-delete playlist membership. `SongUpsertDto` omits the song ID so conflict updates can't rewrite the PK.
 - **Dedup identity** (`domain/model/SearchResultDedup.kt`): normalized UG slug + transcription type — not tab ID or URL.
-- **Search pagination** (`SupabaseSongRepository.kt`): page 1 emits fast DB results, then a merged DB/UG result; later pages are UG-only. This is the documented historical bug cluster — see `docs/bugs/SEARCH_BUGS.md`.
+- **Search pagination** (`DynamoSongRepository.kt`): Android page 1 emits fast catalog results, then a merged catalog/UG result; later pages are UG-only. The historical bug cluster is documented in `docs/bugs/SEARCH_BUGS.md`.
 - **Variant switching** (`SongVersions.kt`, `ChordsNavGraph.kt`): cross-instrument choices are JSON-encoded into navigation because UG's next page may drop the type list; the switch replaces the current destination. Careless changes silently grow the back stack or collapse the switcher.
 - **Destructive migration is ON.** `DatabaseModule.kt` uses `fallbackToDestructiveMigration` — a DB version bump without a migration deletes all local user data. Add a real migration when changing schema.
 
 ### Stale docs — do not trust
 
 - `README.md` — Retrofit placeholder and "not implemented" list don't match the codebase.
+- `supabase/` — legacy backend source, not the current runtime path.
 - `docs/ug-integration.md` — describes old static `data-content` extraction; current path is hydrated WebView state.
 - `tuner_references/claude/` — uncompiled prototype outside `app/src`; its activities/tuner classes are not app entry points.
 
@@ -65,10 +66,10 @@ Dependencies point inward: `UI → Domain ← Data`. Domain stays free of Compos
 | Belongs in | What                                                         |
 | ---------- | ------------------------------------------------------------ |
 | domain     | repository **interfaces**, use cases, domain models          |
-| data       | repository **implementations**, Room entities, Supabase DTOs |
+| data       | repository **implementations**, Room entities, API DTOs      |
 | ui         | Composables, ViewModels, navigation                          |
 
-- Convert entities/DTOs to domain models at the data boundary; never let a Room entity or a Supabase DTO escape the data layer.
+- Convert entities/DTOs to domain models at the data boundary; never let a Room entity or API DTO escape the data layer.
 - No DB/network from Composables; no business logic in Composables.
 - Add an interface or use case only when it draws a real boundary or holds domain behavior.
 
