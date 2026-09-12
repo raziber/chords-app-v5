@@ -20,12 +20,17 @@ export function noteFromFrequency(hz: number) {
 export function autoCorrelate(buffer: Float32Array, sampleRate: number) {
   let rms = 0; for (const x of buffer) rms += x * x;
   if (Math.sqrt(rms / buffer.length) < .01) return null;
-  let bestOffset = -1, best = 0;
-  for (let offset = 20; offset < Math.min(1600, buffer.length / 2); offset++) {
-    let correlation = 0;
-    for (let i = 0; i < buffer.length - offset; i++) correlation += buffer[i] * buffer[i + offset];
-    correlation /= buffer.length - offset;
-    if (correlation > best) { best = correlation; bestOffset = offset; }
+  const limit = Math.min(1600, Math.floor(buffer.length / 2));
+  const difference = (offset: number) => { let total = 0; for (let i = 0; i < buffer.length - offset; i++) { const delta = buffer[i] - buffer[i + offset]; total += delta * delta; } return total / (buffer.length - offset); };
+  let prior = difference(20);
+  for (let offset = 21; offset < limit; offset++) {
+    const current = difference(offset), next = difference(offset + 1);
+    if (current < prior && current <= next && current < .2) {
+      const denominator = prior - 2 * current + next;
+      const shift = denominator === 0 ? 0 : .5 * (prior - next) / denominator;
+      return sampleRate / (offset + shift);
+    }
+    prior = current;
   }
-  return best > .08 ? sampleRate / bestOffset : null;
+  return null;
 }

@@ -1,0 +1,96 @@
+import { useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { api } from './api';
+import type { Playlist, Song } from './types';
+import './search-library.css';
+
+type LibraryData = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; songs: Song[] };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song) => void };
+const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', kind: 'liked' };
+
+export function LibraryScreen({ data, refresh, openSong }: LibraryScreenProps) {
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>();
+  const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'rename'; playlist: Playlist }>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [undo, setUndo] = useState<{ playlistId: string; songId: string; songTitle: string }>();
+
+  const playlists = data.playlists.some((playlist) => playlist.id === likedPlaylist.id)
+    ? data.playlists
+    : [likedPlaylist, ...data.playlists];
+  const selected = playlists.find((playlist) => playlist.id === selectedPlaylistId);
+  const songsFor = (playlistId: string) => {
+    const ids = new Set(data.items.filter((item) => item.playlist_id === playlistId).map((item) => item.song_id));
+    return data.songs.filter((song) => ids.has(song.id));
+  };
+  const selectedSongs = useMemo(() => selected ? songsFor(selected.id) : [], [data, selected]);
+
+  const run = async (action: () => Promise<void>) => {
+    setPending(true);
+    setError(undefined);
+    try {
+      await action();
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'That change could not be saved.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const removeSong = (playlistId: string, song: Song) => void run(async () => {
+    await api.removeSong(playlistId, song.id);
+    setUndo({ playlistId, songId: song.id, songTitle: song.title });
+  });
+
+  const restoreSong = () => {
+    if (!undo) return;
+    const item = undo;
+    void run(async () => {
+      await api.addSong(item.playlistId, item.songId);
+      setUndo(undefined);
+    });
+  };
+
+  const deletePlaylist = (playlist: Playlist) => {
+    if (!window.confirm(`Delete “${playlist.name}”? Songs themselves will stay in your library.`)) return;
+    void run(async () => {
+      await api.deletePlaylist(playlist.id);
+      setSelectedPlaylistId(undefined);
+    });
+  };
+
+  const content = selected ? (
+    <PlaylistDetail playlist={selected} songs={selectedSongs} close={() => setSelectedPlaylistId(undefined)} openSong={openSong} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} />
+  ) : <div className="library-screen">
+    <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
+    {error && <div className="screen-error" role="alert">{error}</div>}
+    <div className="playlist-grid">
+      {playlists.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} count={songsFor(playlist.id).length} open={() => setSelectedPlaylistId(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />)}
+    </div>
+  </div>;
+
+  return <>
+    {content}
+    {undo && <div className="undo-bar" role="status"><span>Removed “{undo.songTitle}”</span><button type="button" disabled={pending} onClick={restoreSong}>Undo</button></div>}
+    {dialog && <PlaylistDialog dialog={dialog} close={() => setDialog(undefined)} submit={(name) => void run(async () => {
+      if (dialog.mode === 'create') await api.createPlaylist(name);
+      else await api.renamePlaylist(dialog.playlist.id, name);
+      setDialog(undefined);
+    })} pending={pending} />}
+  </>;
+}
+
+function PlaylistCard({ playlist, count, open, edit }: { playlist: Playlist; count: number; open: () => void; edit: () => void }) {
+  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><span className="playlist-icon" aria-hidden="true">{playlist.kind === 'liked' ? '♥' : '♫'}</span><span><strong>{playlist.name}</strong><small>{count} {count === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <button type="button" className="playlist-menu" aria-label={`Rename ${playlist.name}`} onClick={edit}>•••</button>}</article>;
+}
+
+function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
+  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{songs.map((song) => <div className="library-song" key={song.id}><button type="button" className="song-card" onClick={() => openSong(song)}><div className="cover">{song.title.slice(0, 1)}</div><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button><button type="button" className="remove-song" disabled={pending} aria-label={`Remove ${song.title} from ${playlist.name}`} onClick={() => removeSong(playlist.id, song)}>×</button></div>)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+}
+
+function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {
+  const [name, setName] = useState(dialog.mode === 'rename' ? dialog.playlist.name : '');
+  const onSubmit = (event: FormEvent) => { event.preventDefault(); if (name.trim()) submit(name.trim()); };
+  return <div className="dialog-backdrop" role="presentation" onMouseDown={close}><form className="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="playlist-dialog-title" onMouseDown={(event) => event.stopPropagation()} onSubmit={onSubmit}><h2 id="playlist-dialog-title">{dialog.mode === 'create' ? 'New playlist' : 'Rename playlist'}</h2><label htmlFor="playlist-name">Name</label><input id="playlist-name" autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /><div><button type="button" onClick={close}>Cancel</button><button className="pill" disabled={pending || !name.trim()}>{pending ? 'Saving…' : 'Save'}</button></div></form></div>;
+}
