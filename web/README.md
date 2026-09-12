@@ -13,9 +13,18 @@ cd web
 .\scripts\build-live.ps1
 ```
 
+For GitHub Pages, which serves this repository at `/chords-app-v5/`, build with that base path:
+
+```powershell
+cd web
+.\scripts\build-live.ps1 -BasePath /chords-app-v5/
+```
+
 The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as the required `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These two values are browser configuration, so they are included in the built JavaScript; do not add an AWS secret, Google client secret, or any other credential to `local.properties` for this build.
 
-Deploy the resulting `dist/` directory with the Sites workflow. Before opening the deployed app, add its exact HTTPS origin to the Google OAuth web client's **Authorized JavaScript origins**. For the current Sites preview, that is `https://chords-web-preview-razib.raziber.chatgpt.site` (no path or trailing slash). Add each future preview or production origin separately. API Gateway must also allow the deployed origin through CORS.
+Deploy the resulting `dist/` directory with the Sites workflow, or publish it as the GitHub Pages artifact. Before opening the deployed app, add its exact HTTPS origin to the Google OAuth web client's **Authorized JavaScript origins**. For the current Sites preview, that is `https://chords-web-preview-razib.raziber.chatgpt.site`; for GitHub Pages it is `https://raziber.github.io` (origins never include a path or trailing slash). Add each future preview or production origin separately. API Gateway must also allow the deployed origin through CORS.
+
+For this prototype, publish the contents of `web/dist/` at the root of a `gh-pages` branch, then select **Deploy from a branch → gh-pages → /(root)** in the repository's Pages settings. No repository secret is needed: the build script reads the two public browser values from the ignored root `local.properties` on the build machine. A GitHub-hosted workflow would need those public values supplied through repository configuration, so this repository does not add one automatically.
 
 This static browser app can read songs already cached by the AWS catalog, but cannot acquire uncached Ultimate Guitar content because that collection requires the native hydrated-WebView collector.
 

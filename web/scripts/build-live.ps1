@@ -1,7 +1,13 @@
 [CmdletBinding()]
-param()
+param(
+    [string]$BasePath = '/'
+)
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($BasePath) -or -not $BasePath.StartsWith('/') -or -not $BasePath.EndsWith('/')) {
+    throw 'BasePath must start and end with a slash, for example /chords-app-v5/.'
+}
 
 $webRoot = Split-Path -Parent $PSScriptRoot
 $repositoryRoot = Split-Path -Parent $webRoot
@@ -47,6 +53,7 @@ try {
     # Vite reads these only for this build process. The script never writes a .env file.
     $env:VITE_AWS_API_BASE_URL = $apiBaseUrl
     $env:VITE_GOOGLE_WEB_CLIENT_ID = $googleClientId
+    $env:VITE_BASE_PATH = $BasePath
 
     npm run build
     if ($LASTEXITCODE -ne 0) {
@@ -56,5 +63,6 @@ try {
 finally {
     Remove-Item Env:\VITE_AWS_API_BASE_URL -ErrorAction SilentlyContinue
     Remove-Item Env:\VITE_GOOGLE_WEB_CLIENT_ID -ErrorAction SilentlyContinue
+    Remove-Item Env:\VITE_BASE_PATH -ErrorAction SilentlyContinue
     Pop-Location
 }
