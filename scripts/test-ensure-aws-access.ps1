@@ -8,6 +8,22 @@ $tempDirectoryName = "chords-app-aws-test-" + [Guid]::NewGuid().ToString('N')
 $tempDirectory = Join-Path $tempRoot $tempDirectoryName
 $fakeAwsPath = Join-Path $tempDirectory 'aws.cmd'
 
+function Invoke-TargetPreflight {
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        # The child is expected to return one; capture its error stream as test data.
+        $ErrorActionPreference = 'Continue'
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $targetScript 2>&1
+        return [pscustomobject]@{
+            ExitCode = $LASTEXITCODE
+            Output = $output
+        }
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+}
+
 try {
     New-Item -ItemType Directory -Path $tempDirectory | Out-Null
     Set-Content -LiteralPath $fakeAwsPath -Encoding Ascii -Value @'
@@ -15,6 +31,10 @@ try {
 if "%~1"=="--version" (
   echo aws-cli/2.15.0 Windows 1>&2
   exit /b 0
+)
+if "%FAKE_AWS_ACCESS_DENIED%"=="1" (
+  echo Access is denied 1>&2
+  exit /b 1
 )
 echo fake AWS stderr 1>&2
 exit /b 1
@@ -26,26 +46,17 @@ exit /b 1
         $env:PATH = $tempDirectory + [System.IO.Path]::PathSeparator + $originalPath
         # Keep an installed per-user CLI from taking precedence over the fake.
         $env:LOCALAPPDATA = $tempDirectory
-        $previousErrorActionPreference = $ErrorActionPreference
-        try {
-            # The child is expected to return one; capture its error stream as test data.
-            $ErrorActionPreference = 'Continue'
-            $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $targetScript 2>&1
-            $exitCode = $LASTEXITCODE
-        }
-        finally {
-            $ErrorActionPreference = $previousErrorActionPreference
-        }
+        $result = Invoke-TargetPreflight
     }
     finally {
         $env:PATH = $originalPath
         $env:LOCALAPPDATA = $originalLocalAppData
     }
 
-    if ($exitCode -ne 1) {
-        throw "Expected the unavailable-credentials exit code 1, got $exitCode."
+    if ($result.ExitCode -ne 1) {
+        throw "Expected the unavailable-credentials exit code 1, got $($result.ExitCode)."
     }
-    $outputText = $output -join [Environment]::NewLine
+    $outputText = $result.Output -join [Environment]::NewLine
     if ($outputText -notmatch 'AWS credentials for profile') {
         throw 'The preflight did not reach its actionable credentials failure.'
     }
@@ -53,7 +64,32 @@ exit /b 1
         throw 'Native AWS stderr escaped the silent status check.'
     }
 
-    Write-Host 'AWS native-stderr regression check: passed'
+    $originalFakeAccessDenied = $env:FAKE_AWS_ACCESS_DENIED
+    try {
+        $env:PATH = $tempDirectory + [System.IO.Path]::PathSeparator + $originalPath
+        $env:LOCALAPPDATA = $tempDirectory
+        $env:FAKE_AWS_ACCESS_DENIED = '1'
+        $result = Invoke-TargetPreflight
+    }
+    finally {
+        $env:PATH = $originalPath
+        $env:LOCALAPPDATA = $originalLocalAppData
+        if ($null -eq $originalFakeAccessDenied) {
+            Remove-Item Env:FAKE_AWS_ACCESS_DENIED -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:FAKE_AWS_ACCESS_DENIED = $originalFakeAccessDenied
+        }
+    }
+    $outputText = $result.Output -join [Environment]::NewLine
+    if ($result.ExitCode -ne 1 -or $outputText -notmatch 'could not read the') {
+        throw 'The preflight did not report sandbox/profile access denial safely.'
+    }
+    if ($outputText -match 'Access is denied') {
+        throw 'Restricted-profile stderr escaped the silent status check.'
+    }
+
+    Write-Host 'AWS native-stderr and restricted-profile regression checks: passed'
 }
 finally {
     if (Test-Path -LiteralPath $tempDirectory) {

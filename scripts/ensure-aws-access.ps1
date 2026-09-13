@@ -8,7 +8,8 @@ $ProfileName = 'chords-app'
 $AwsCliUserPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
 $AwsCliSystemPath = Join-Path ${env:ProgramFiles} 'Amazon\AWSCLIV2\aws.exe'
 
-function Get-AwsCliPath {
+function Get-AwsCliDiscovery {
+    $inaccessibleCandidatePaths = @()
     $candidates = @(
         $AwsCliUserPath,
         $AwsCliSystemPath
@@ -17,22 +18,34 @@ function Get-AwsCliPath {
     foreach ($candidate in $candidates) {
         try {
             if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction Stop)) {
-                return (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path
+                return [pscustomobject]@{
+                    Path = (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path
+                    InaccessibleCandidatePaths = @()
+                }
             }
         }
-        catch {
-            # A locked or inaccessible install directory must not prevent PATH discovery.
+        catch [System.UnauthorizedAccessException] {
+            $inaccessibleCandidatePaths += $candidate
             continue
+        }
+        catch {
+            throw
         }
     }
 
     $command = Get-Command aws -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if ($command) {
-        return $command.Source
+        return [pscustomobject]@{
+            Path = $command.Source
+            InaccessibleCandidatePaths = $inaccessibleCandidatePaths
+        }
     }
 
-    return $null
+    return [pscustomobject]@{
+        Path = $null
+        InaccessibleCandidatePaths = $inaccessibleCandidatePaths
+    }
 }
 
 function Test-AwsCliV2 {
@@ -48,7 +61,11 @@ function Test-AwsAccess {
     $result = Invoke-AwsCliSilently -Path $Path -Arguments @(
         'sts', 'get-caller-identity', '--profile', $ProfileName, '--output', 'json', '--no-cli-pager'
     )
-    return $result.ExitCode -eq 0
+    $outputText = $result.Output -join [Environment]::NewLine
+    return [pscustomobject]@{
+        Available = $result.ExitCode -eq 0
+        AccessDenied = $outputText -match 'UnauthorizedAccessException|Access is denied'
+    }
 }
 
 function Invoke-AwsCliSilently {
@@ -124,13 +141,19 @@ function Install-AwsCliV2ForCurrentUser {
     }
 }
 
-$awsPath = Get-AwsCliPath
+$awsDiscovery = Get-AwsCliDiscovery
+$awsPath = $awsDiscovery.Path
 if ($awsPath -and -not (Test-AwsCliV2 -Path $awsPath)) {
     $awsPath = $null
     $cliProblem = 'AWS CLI v2 is required; the discovered aws command is not v2.'
 }
 elseif (-not $awsPath) {
     $cliProblem = 'AWS CLI v2 was not found. Checked the current-user install path and PATH.'
+}
+
+if (-not $awsPath -and $awsDiscovery.InaccessibleCandidatePaths.Count -gt 0) {
+    Write-Error 'AWS CLI was found at a candidate location but access was denied. Rerun the preflight with the workspace/sandbox permission escalation needed to read the current-user AWS installation; do not run -Ensure until that succeeds.'
+    exit 1
 }
 
 if (-not $awsPath) {
@@ -140,16 +163,23 @@ if (-not $awsPath) {
     }
 
     Install-AwsCliV2ForCurrentUser
-    $awsPath = Get-AwsCliPath
+    $awsDiscovery = Get-AwsCliDiscovery
+    $awsPath = $awsDiscovery.Path
     if (-not $awsPath -or -not (Test-AwsCliV2 -Path $awsPath)) {
         Write-Error 'AWS CLI v2 was installed but is not available yet. Open a new PowerShell session and run this command again.'
         exit 1
     }
 }
 
-if (Test-AwsAccess -Path $awsPath) {
+$access = Test-AwsAccess -Path $awsPath
+if ($access.Available) {
     Write-Host "AWS access for profile '$ProfileName' is available."
     exit 0
+}
+
+if ($access.AccessDenied) {
+    Write-Error "AWS CLI could not read the '$ProfileName' profile in this environment. Rerun the preflight with the workspace/sandbox permission escalation needed to access AWS profile files; do not run -Ensure until that succeeds."
+    exit 1
 }
 
 if (-not $Ensure) {
@@ -165,7 +195,8 @@ if ($loginResult.ExitCode -ne 0) {
     exit 1
 }
 
-if (-not (Test-AwsAccess -Path $awsPath)) {
+$access = Test-AwsAccess -Path $awsPath
+if (-not $access.Available) {
     Write-Error "AWS login completed but profile '$ProfileName' still cannot call STS. Check the profile's SSO/role permissions, then run this command again."
     exit 1
 }

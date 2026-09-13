@@ -99,7 +99,7 @@ Never commit or log secrets: API keys, tokens, passwords, signing keys, service-
 
 ## AWS session access
 
-At the first turn of each Codex session, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1` to check the `chords-app` profile without prompting or exposing identity details. If the task needs AWS and that check fails, add `-Ensure` to install AWS CLI v2 for the current user when needed and restore the profile login. Do not run the ensure/login path for work that does not need AWS.
+At the first turn of each Codex session, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1` to check the `chords-app` profile without prompting or exposing identity details. If a sandbox denies access to the AWS CLI or profile, rerun this preflight with the needed workspace/sandbox permission escalation. If the task needs AWS and the unrestricted check reports missing CLI or expired credentials, add `-Ensure` to install AWS CLI v2 for the current user when needed and restore the profile login. Do not run the ensure/login path for work that does not need AWS.
 
 ## Validation
 
