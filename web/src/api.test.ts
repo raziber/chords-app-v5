@@ -12,9 +12,26 @@ describe('AWS API contracts', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     expect(isDemo).toBe(false);
-    await expect(api.search('catalog', 2, 'previous-page')).resolves.toEqual({ results: [awsResult], next_token: 'next-page' });
+    await expect(api.search('catalog', 2, 'previous-page')).resolves.toEqual({ results: [{ ...awsResult, search_source: 'catalog' }], next_token: 'next-page' });
     expect(fetchMock).toHaveBeenCalledWith('https://api.example/songs/search', expect.objectContaining({ method: 'POST' }));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'catalog', page: 2, next_token: 'previous-page', limit: 20 });
+  });
+  it('uses the collector search mode only when the backend confirms its UG source', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response({ source: 'ug', results: [{ id: 12, title: 'Live tab', artist: 'UG artist' }], hasMore: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.searchUg('live', 3)).resolves.toEqual({ results: [{ id: '12', title: 'Live tab', artist: 'UG artist', search_source: 'ultimate-guitar' }], hasMore: true });
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example/songs/search', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'live', page: 3, ug_only: true });
+  });
+  it('does not treat an old catalog response as a collector response', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ results: [] })));
+    await expect(api.searchUg('live')).rejects.toThrow('Ultimate Guitar results are temporarily unavailable.');
+  });
+  it('collects a selected Ultimate Guitar tab through the existing ingest route', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response({ song: { id: 'cached', title: 'Song', artist: 'Artist' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.songFromSource('https://tabs.ultimate-guitar.com/tab/a', 7)).resolves.toMatchObject({ id: 'cached' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ tab_url: 'https://tabs.ultimate-guitar.com/tab/a', votes: 7, collect: true });
   });
   it('unwraps GET song envelope', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ song: { id: 'abc', title: 'Song', artist: 'Artist' } }))); expect(await api.song('abc')).toMatchObject({ id: 'abc', title: 'Song' }); });
   it('accepts successful empty playlist item responses', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(undefined, 204))); await expect(api.addSong('liked', 'abc')).resolves.toBeUndefined(); await expect(api.removeSong('liked', 'abc')).resolves.toBeUndefined(); });

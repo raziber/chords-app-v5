@@ -24,10 +24,21 @@ const demoSong: Song = { id:'demo-midnight', title:'Midnight Windows', artist:'T
 ] };
 const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","kind":"liked"}],"items":[],"songs":[]}');
 const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));
+const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
 export const api = {
-  async search(query: string, page=1, next_token?: string) { if (isDemo) return { results: query.trim() ? [demoSong].filter(x => `${x.title} ${x.artist}`.toLowerCase().includes(query.toLowerCase())) : [demoSong], next_token: undefined }; return request<{results: Song[]; next_token?:string}>('/songs/search',{method:'POST',body:JSON.stringify({query,page,next_token,limit:20})}); },
+  async search(query: string, page=1, next_token?: string, signal?: AbortSignal) {
+    if (isDemo) return { results: (query.trim() ? [demoSong].filter(x => `${x.title} ${x.artist}`.toLowerCase().includes(query.toLowerCase())) : [demoSong]).map(song => searchResult(song, 'catalog')), next_token: undefined };
+    const response = await request<{results: Song[]; next_token?:string}>('/songs/search',{method:'POST',body:JSON.stringify({query,page,next_token,limit:20}), signal});
+    return { ...response, results: response.results.map(song => searchResult(song, 'catalog')) };
+  },
+  async searchUg(query: string, page = 1, signal?: AbortSignal) {
+    if (isDemo) return { results: [] as Song[], hasMore: false };
+    const response = await request<{results: Song[]; hasMore?: boolean; source?: string}>('/songs/search', { method:'POST', body:JSON.stringify({query, page, ug_only:true}), signal });
+    if (response.source !== 'ug') throw new Error('Ultimate Guitar results are temporarily unavailable.');
+    return { results: response.results.map(song => searchResult(song, 'ultimate-guitar')), hasMore: Boolean(response.hasMore) };
+  },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
-  async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes}) })).song; },
+  async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes,collect:true}) })).song; },
   async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:{playlist_id:string;song_id:string}[];songs:Song[]}>('/library'); },
   async createPlaylist(name:string, kind:'user'|'liked'='user') { if(isDemo){const d=getDemoLibrary();const p={id:kind==='liked'?'liked':crypto.randomUUID(),name,kind};if(!d.playlists.some((x:Playlist)=>x.id===p.id))d.playlists.push(p);saveDemoLibrary(d);return p;} return request<Playlist>('/playlists',{method:'POST',body:JSON.stringify({id:kind==='liked'?'liked':undefined,name,kind})}); },
   async renamePlaylist(id:string,name:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist)=>x.id===id);p.name=name;saveDemoLibrary(d);return p;} return request<Playlist>(`/playlists/${id}`,{method:'PATCH',body:JSON.stringify({name})}); },

@@ -26,6 +26,8 @@ Deploy the resulting `dist/` directory with the Sites workflow, or publish it as
 
 For this prototype, publish the contents of `web/dist/` at the root of a `gh-pages` branch, then select **Deploy from a branch → gh-pages → /(root)** in the repository's Pages settings. No repository secret is needed: the build script reads the two public browser values from the ignored root `local.properties` on the build machine. A GitHub-hosted workflow would need those public values supplied through repository configuration, so this repository does not add one automatically.
 
-This static browser app can read songs already cached by the AWS catalog, but cannot acquire uncached Ultimate Guitar content because that collection requires the native hydrated-WebView collector.
+This static browser app searches the AWS catalog first, then asks the AWS Lambda collector for Ultimate Guitar results. The browser never fetches Ultimate Guitar directly: Lambda retrieves the provider's static server-rendered page, parses and caches permitted song content in AWS, and returns the cached or collected song through API Gateway. Search results and the reader clearly attribute Ultimate Guitar content, and the reader keeps a safe outbound source link.
+
+There is no always-on web server. API Gateway invokes Lambda only for browser requests, and the Lambda cache avoids repeated provider retrieval when matching content is already stored.
 
 `npm test` checks chord transposition and collision-safe chord positioning. Browser microphone permission is required for the chromatic tuner. The service worker caches the app shell; authenticated API responses are not cached.
