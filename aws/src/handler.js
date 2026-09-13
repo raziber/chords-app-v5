@@ -3,6 +3,7 @@ import { createAwsRepository, songDto } from "./adapters/aws-repository.js";
 import { inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
 import { createIngestionService } from "./domain/ingestion.js";
 import { searchSongs } from "./services/search.js";
+import { createUgCollector } from "./services/ug-collector.js";
 import {
   createPlaylist,
   deletePlaylist,
@@ -106,8 +107,9 @@ async function getArtistSongs(repository, rawArtistKey, query) {
   };
 }
 
-export function createHandler(repository = createAwsRepository()) {
+export function createHandler(repository = createAwsRepository(), options = {}) {
   const ingestion = createIngestionService(repository);
+  const ugCollector = createUgCollector(options);
   return async (event) => {
     // Direct invocation is used by offline migration/replay jobs and never
     // requires the API authorizer envelope. IAM controls who may invoke it.
@@ -119,8 +121,8 @@ export function createHandler(repository = createAwsRepository()) {
       const userId = userIdOf(event);
       const path = event.pathParameters ?? {};
 
-      if (route === "POST /songs/search") return response(200, await searchSongs(repository, body));
-      if (route === "POST /songs/ingest") return response(200, await ingestion.ingest(body));
+      if (route === "POST /songs/search") return response(200, body.ug_only === true ? await ugCollector.search(body) : await searchSongs(repository, body));
+      if (route === "POST /songs/ingest") return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
       if (route === "POST /songs/stubs") {
         if (!body.source_url || !body.title || !body.artist) throw Object.assign(new Error("source_url, title, and artist are required"), { statusCode: 400 });
         return response(200, await repository.upsertStub(body));

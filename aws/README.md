@@ -9,10 +9,12 @@ invoke the Lambda directly and therefore does not need a running Android app.
 
 The ingestion path is deliberately split into small pieces:
 
-1. A collector obtains a hydrated `window.UGAPP.store.page.data` snapshot. The
-   Android hidden WebView is one collector; a future rate-limited crawler can be
-   another. Lambda does not attempt to bypass Ultimate Guitar's Cloudflare
-   challenge.
+1. Android's hidden WebView obtains hydrated `window.UGAPP.store.page.data`
+   snapshots when its runtime flow needs them. For the licensed, opt-in HTTP
+   collector (`ug_only:true` search and `collect:true` ingestion), Lambda fetches
+   Ultimate Guitar's static SSR page and extracts `store.page.data`. It does not
+   bypass Cloudflare challenges: challenge, non-success, or incomplete responses
+   return `502 UG_UNAVAILABLE`.
 2. `src/domain/ug.js` parses that snapshot with the same section, chord-position,
    chord-shape, strumming, versions, and stats behavior as the existing edge
    function.
@@ -25,7 +27,9 @@ The ingestion path is deliberately split into small pieces:
 `createIngestionService(repository)` is the programmatic entry point. Interactive
 and bulk callers use the same service. A cache probe requires only `tab_url`; a
 miss/stale result is HTTP 409 with `CACHE_MISS`/`STALE_CONTENT`, after which the
-caller retries with `page_data`.
+caller retries with `page_data`. The opt-in HTTP collector performs that retry
+itself from the static SSR snapshot; Android can continue to supply its hydrated
+snapshot through the normal ingestion request.
 
 For an IAM-authorized offline job, invoke the Lambda directly with:
 
@@ -68,8 +72,8 @@ IAM-authorized bulk Lambda invocation bypasses that interactive limit.
 Every route requires a Google ID token in `Authorization: Bearer ...`. API Gateway
 validates issuer and audience; Lambda uses only the validated `sub` for user data.
 
-- `POST /songs/search` — `{query,page,next_token?,limit?}`
-- `POST /songs/ingest` — `{tab_url,votes?,page_data?}`
+- `POST /songs/search` — `{query,page,next_token?,limit?}`. With `ug_only:true`, Lambda performs a licensed Ultimate Guitar title search and returns `{results,hasMore,source:"ug"}`; it accepts Chords, Tabs, Bass Tabs, and Ukulele Chords only.
+- `POST /songs/ingest` — `{tab_url,votes?,page_data?}`. With `collect:true`, it probes the existing cache first, then on a miss or stale entry fetches only a strict `https://tabs.ultimate-guitar.com/tab/...` URL and ingests its SSR snapshot. It does not bypass Cloudflare challenges; unavailable or incomplete UG responses return `502` with `UG_UNAVAILABLE`.
 - `POST /songs/stubs` — `{source_url,title,artist}`
 - `GET /songs/{songId}` and `GET /songs/by-source?source_url=...`
 - `GET /artists/{normalizedArtist}/songs?next_token=...`

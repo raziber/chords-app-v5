@@ -44,3 +44,26 @@ test("catalog search aliases DynamoDB's reserved bucket key", async () => {
   assert.equal(commands[0].input.KeyConditionExpression, "#bucket = :bucket AND begins_with(searchKey, :prefix)");
   assert.deepEqual(commands[0].input.ExpressionAttributeNames, { "#bucket": "bucket" });
 });
+
+test("UG flags route through the collector", async () => {
+  const data = { results: [{ id: 9, song_name: "Collected", artist_name: "Artist", type: "Chords", tab_url: "https://tabs.ultimate-guitar.com/tab/a/collected-9" }], pagination: { current: 1, total: 1 } };
+  const store = JSON.stringify({ config: {}, store: { page: { data } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  const repository = { async getBySourceUrl() { return null; }, async persist() {}, tables: { search: "SongSearch", songs: "Songs" }, documentClient: { async send() { return { Items: [], Responses: {} }; } } };
+  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, headers: { get() { return null; } }, async text() { return `<div class="js-store" data-content="${store}"></div>`; } }) });
+  const result = await handler({ ...request({ query: "Collected", ug_only: true }), rawPath: "/songs/search" });
+  assert.equal(JSON.parse(result.body).source, "ug");
+});
+
+test("collect flag fetches a snapshot after the ingestion cache miss", async () => {
+  const pageData = { tab: { id: 10, song_name: "Collected", artist_name: "Artist", type: "Chords" }, tab_view: { wiki_tab: { content: "[Intro]" } } };
+  const store = JSON.stringify({ config: {}, store: { page: { data: pageData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  let persisted = false;
+  const repository = {
+    async getBySourceUrl() { return null; }, async persist() { persisted = true; },
+  };
+  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, headers: { get() { return null; } }, async text() { return `<div class="js-store" data-content="${store}"></div>`; } }) });
+  const result = await handler(request({ tab_url: "https://tabs.ultimate-guitar.com/tab/a/collected-10", collect: true }));
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).source, "ug");
+  assert.equal(persisted, true);
+});
