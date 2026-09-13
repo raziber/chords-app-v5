@@ -37,6 +37,12 @@ export function mergeUniqueSongs(current: Song[], incoming: Song[]): Song[] {
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const wasAborted = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError';
 
+export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
+  return catalogSucceeded
+    ? 'Ultimate Guitar search is unavailable right now. Try the direct UG link below.'
+    : 'Search is unavailable right now. Try the direct UG link below.';
+}
+
 export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Song[]>([]);
@@ -87,7 +93,7 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
       if (!catalogSucceeded && (ug.results?.length ?? 0) === 0) setError('Could not search songs.');
     } catch (cause) {
       if (id !== requestId.current || wasAborted(cause)) return;
-      if (!catalogSucceeded) setError(errorMessage(cause, 'Could not search songs.'));
+      setError(liveSearchFailureMessage(catalogSucceeded));
     } finally {
       if (id === requestId.current) setIsLoading(false);
     }

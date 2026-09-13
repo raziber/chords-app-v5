@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
 
-import { mergeUniqueSongs, normalizedUgSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
+import { liveSearchFailureMessage, mergeUniqueSongs, normalizedUgSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -24,6 +24,17 @@ describe('ultimateGuitarSearchUrl', () => {
   it('builds an outbound title search URL with an encoded, trimmed query', () => {
     expect(ultimateGuitarSearchUrl('  Hello & Goodbye /  ')).toBe(
       'https://www.ultimate-guitar.com/search.php?search_type=title&value=Hello%20%26%20Goodbye%20%2F',
+    );
+  });
+});
+
+describe('liveSearchFailureMessage', () => {
+  it('does not claim a query has no matches when only the catalog completed', () => {
+    expect(liveSearchFailureMessage(true)).toBe(
+      'Ultimate Guitar search is unavailable right now. Try the direct UG link below.',
+    );
+    expect(liveSearchFailureMessage(false)).toBe(
+      'Search is unavailable right now. Try the direct UG link below.',
     );
   });
 });
