@@ -97,6 +97,10 @@ Optimize for readability and one-handed use; preserve vertical space for lyrics/
 
 Never commit or log secrets: API keys, tokens, passwords, signing keys, service-account files, Supabase creds, private backend config, or user data. Use `local.properties` for sensitive values. Treat licensing, attribution, and provider ToS for song/chord data as hard constraints.
 
+## AWS session access
+
+At the first turn of each Codex session, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1` to check the `chords-app` profile without prompting or exposing identity details. If the task needs AWS and that check fails, add `-Ensure` to install AWS CLI v2 for the current user when needed and restore the profile login. Do not run the ensure/login path for work that does not need AWS.
+
 ## Validation
 
 Use the Gradle wrapper, not a global Gradle. Run the narrowest relevant check first.

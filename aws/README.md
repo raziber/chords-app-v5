@@ -105,6 +105,28 @@ local defaults. Never put AWS credentials or OAuth client secrets in this tree.
 After deployment, configure the Android API base URL from the `ApiUrl` stack
 output.
 
+## AWS access preflight
+
+From the repository root, check the required `chords-app` profile before an AWS
+task:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1
+```
+
+The default check is noninteractive and uses STS without printing account or
+identity details. If AWS work is needed and the check reports unavailable access,
+restore it with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1 -Ensure
+```
+
+`-Ensure` installs AWS CLI v2 for the current user only when it is missing, then
+opens `aws login --profile chords-app` only when the credentials are invalid, and
+rechecks STS. It downloads the official AWS user installer and requires a valid
+Amazon Authenticode signature before installation.
+
 The future crawler should own discovery, queueing, rate limiting, and retry policy;
 each fetched snapshot should end by calling the direct Lambda operation above.
 That keeps crawling policy out of parsing and persistence and makes interactive
