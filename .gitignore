@@ -1,50 +1,39 @@
-# Gradle files
+# Local configuration and credentials
+local.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+google-services.json
+
+# Local build, Gradle, Android, and recovery artifacts retained from the archive
 .gradle/
 .gradle-home*/
 build/
-
-# Local dependency/build scratch folders
 .tmp-*-aar/
-
-# Local configuration file (sdk path, etc)
-local.properties
 .claude/
-
-# Log/OS Files
-*.log
-docs/fetches/
-
-# Python tooling caches
-__pycache__/
-
-# Local recovery data and uncompiled reference prototypes
-*.backup.gz
-tuner_references/
-
-# Android Studio generated files and folders
 captures/
 .externalNativeBuild/
 .cxx/
 *.aab
 *.apk
 output-metadata.json
+*.hprof
+*.backup.gz
+tuner_references/
 
-# IntelliJ
+# Editor, logs, and language caches
+*.log
 *.iml
 .idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
+__pycache__/
+*.py[cod]
 
-# Keystore files
-*.jks
-*.keystore
+# AWS SAM local state
+aws/.aws-sam/
+aws/samconfig.toml
 
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
-
-# Supabase CLI temp files
+# Historical local collector state (never tracked)
+docs/fetches/
 supabase/.temp/
