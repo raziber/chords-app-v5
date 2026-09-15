@@ -57,6 +57,9 @@ export async function getLibrary(repository, userId) {
 export async function createPlaylist(repository, userId, input) {
   const kind = input.kind === "liked" ? "liked" : "user";
   const playlistId = kind === "liked" ? "liked" : (input.id || randomUUID());
+  if (kind === "user" && playlistId === "liked") {
+    throw Object.assign(new Error("liked is a reserved playlist id"), { statusCode: 400 });
+  }
   const now = new Date().toISOString();
   const item = { userId, libraryKey: playlistKey(playlistId), entityType: "PLAYLIST", playlistId, name: input.name?.trim() || (kind === "liked" ? "Liked Songs" : "Untitled"), kind, created_at: now, updated_at: now };
   if (kind === "liked") {
