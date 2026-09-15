@@ -1,9 +1,21 @@
 import type { Playlist, Song } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
-const storage = typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
-let token = storage?.getItem('chords.id-token') || '';
-export function setToken(value: string) { token = value; if (value) storage?.setItem('chords.id-token', value); else storage?.removeItem('chords.id-token'); }
+const key = 'chords.id-token';
+const storage = typeof localStorage === 'undefined' ? undefined : localStorage;
+function usableToken(value: string): boolean {
+  try {
+    const payload = JSON.parse(atob(value.split('.')[1]));
+    return typeof payload.exp === 'number' && payload.exp * 1000 > Date.now() + 30_000;
+  } catch { return false; }
+}
+const previousToken = typeof sessionStorage === 'undefined' ? '' : sessionStorage.getItem(key) || '';
+let token = storage?.getItem(key) || previousToken;
+if (!usableToken(token)) token = '';
+if (token) storage?.setItem(key, token); else storage?.removeItem(key);
+if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key);
+export function getToken() { return token; }
+export function setToken(value: string) { token = value; if (value) storage?.setItem(key, value); else storage?.removeItem(key); }
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!base) throw new Error('Demo mode');
   const response = await fetch(`${base}${path}`, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...init.headers } });

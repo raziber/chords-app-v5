@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api } from './api';
+import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { transposeChord } from './music';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import './reader.css';
@@ -19,10 +20,10 @@ export function safeUltimateGuitarUrl(value?: string): string | undefined {
 
 export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError }: Props) {
   const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data?:ChordShape} | null>(null);
-  const liked = library.items.some(item => item.playlist_id === 'liked' && item.song_id === song.id);
+  const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
   const sourceUrl = safeUltimateGuitarUrl(song.source_url);
-  const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); liked ? await api.removeSong('liked', song.id) : await api.addSong('liked', song.id); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
+  const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const add = async (id: string) => { try { await api.addSong(id, song.id); setPicker(false); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not add this song.'); } };
   const chooseShape = async (name: string, embedded?: ChordShape) => { if (embedded) { setShape({name, data:embedded}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data: catalog[0] as ChordShape | undefined}); } catch { setShape({name}); } };
   return <>

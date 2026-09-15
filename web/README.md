@@ -1,33 +1,57 @@
-# Chords web
+# Chords
 
-A static React PWA for the Chords AWS API. It has no application server: the browser calls API Gateway directly with a Google ID token. Install dependencies with `npm install`, then run `npm run dev` for the demo experience.
+Chords is the supported app for phones, tablets, and desktop browsers. It is a static React PWA backed by the Chords AWS API: the browser calls API Gateway directly with a Google ID token, and no application server is required.
 
-The preview starts in clearly labelled **Demo mode** unless both public `VITE_` values are present. Demo search uses an original fictional song and library changes are stored only in that browser's localStorage; they never pretend to sync.
+## Release workflow
 
-## Live AWS build
+Edit `web/`, run the tests, then publish a signed-in build to the private Sites preview. Check the candidate at `https://chords-web-preview-razib.raziber.chatgpt.site`. When that candidate is approved, publish the same source to the public GitHub Pages site. A request to "deploy" means preview; production is updated only when explicitly requested.
 
-The repository's ignored `local.properties` already holds the Android application's public AWS API URL and Google OAuth web client ID. Build the web app with the same values:
+The preview and production frontends use the same live AWS API and library. Playlist changes made on the preview are real account changes.
+
+The header shows the version from `web/package.json` on every screen. Keep `package-lock.json` in sync when changing it. Use the first number for releases worth celebrating, the second for ordinary improvements, and the third for bug fixes or small corrections. Preview and production each show the version of the build deployed there.
+
+Install dependencies and validate changes:
+
+```powershell
+cd web
+npm ci
+npm test
+```
+
+Without both public `VITE_` values, the app deliberately runs in **Demo mode**. Demo search uses an original fictional song, and library changes stay in that browser's localStorage.
+
+## Build for the live service
+
+The ignored root `local.properties` holds the public AWS API URL and Google OAuth web client ID. Build for the Sites preview at the root path:
 
 ```powershell
 cd web
 .\scripts\build-live.ps1
 ```
 
-For GitHub Pages, which serves this repository at `/chords-app-v5/`, build with that base path:
+For production on GitHub Pages, build the approved source at `/chords-app-v5/`:
 
 ```powershell
 cd web
 .\scripts\build-live.ps1 -BasePath /chords-app-v5/
 ```
 
-The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as the required `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These two values are browser configuration, so they are included in the built JavaScript; do not add an AWS secret, Google client secret, or any other credential to `local.properties` for this build.
+The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These are public browser configuration values; never add an AWS secret, Google client secret, or other credential to this build.
 
-Deploy the resulting `dist/` directory with the Sites workflow, or publish it as the GitHub Pages artifact. Before opening the deployed app, add its exact HTTPS origin to the Google OAuth web client's **Authorized JavaScript origins**. For the current Sites preview, that is `https://chords-web-preview-razib.raziber.chatgpt.site`; for GitHub Pages it is `https://raziber.github.io` (origins never include a path or trailing slash). Add each future preview or production origin separately. API Gateway must also allow the deployed origin through CORS.
+Deploy the preview build's `dist/` to the existing owner-only Sites project. Publish production only after approval, using the GitHub Pages build of the same source. Google OAuth must allow the exact origins `https://chords-web-preview-razib.raziber.chatgpt.site` and `https://raziber.github.io` (origins never include a path). API Gateway must allow them through CORS.
 
-For this prototype, publish the contents of `web/dist/` at the root of a `gh-pages` branch, then select **Deploy from a branch → gh-pages → /(root)** in the repository's Pages settings. No repository secret is needed: the build script reads the two public browser values from the ignored root `local.properties` on the build machine. A GitHub-hosted workflow would need those public values supplied through repository configuration, so this repository does not add one automatically.
+Publish the contents of `web/dist/` at the root of a `gh-pages` branch, then select **Deploy from a branch, gh-pages, /(root)** in the repository's Pages settings. No repository secret is needed: the build script reads the two public browser values from the ignored root `local.properties` on the build machine. A GitHub-hosted workflow would need those public values supplied through repository configuration, so this repository does not add one automatically.
 
-This static browser app searches the AWS catalog first, then asks the AWS Lambda collector for Ultimate Guitar results. The browser never fetches Ultimate Guitar directly: Lambda retrieves the provider's static server-rendered page, parses and caches permitted song content in AWS, and returns the cached or collected song through API Gateway. Search results and the reader clearly attribute Ultimate Guitar content, and the reader keeps a safe outbound source link.
+## Install and platform support
+
+The live app can be installed from Chrome or Edge on Android and desktop through the browser install control. On iPhone and iPad, open the live HTTPS site in Safari and choose **Share, Add to Home Screen**. The installed app opens in standalone mode, keeps navigation clear of device safe areas, and its service worker retains the app shell for offline reopening. Signed-in API requests are never cached.
+
+The chromatic tuner requires microphone permission and a secure context (HTTPS, or `localhost` while developing). Offline mode only covers the app shell; searching, your live library, and chord data still need a connection.
+
+## Content and service
+
+The app searches the AWS catalog first, then asks the AWS Lambda collector for Ultimate Guitar results. The browser never fetches Ultimate Guitar directly: Lambda retrieves the provider's static server-rendered page, parses and caches permitted song content in AWS, and returns the cached or collected song through API Gateway. Search results and the reader clearly attribute Ultimate Guitar content, and the reader keeps a safe outbound source link.
 
 There is no always-on web server. API Gateway invokes Lambda only for browser requests, and the Lambda cache avoids repeated provider retrieval when matching content is already stored.
 
-`npm test` checks chord transposition and collision-safe chord positioning. Browser microphone permission is required for the chromatic tuner. The service worker caches the app shell; authenticated API responses are not cached.
+Run `npm test` for the deterministic web checks.

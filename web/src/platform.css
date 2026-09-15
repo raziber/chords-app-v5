@@ -1,0 +1,5 @@
+body,main{min-height:100vh;min-height:100dvh}button{touch-action:manipulation}main{padding-top:env(safe-area-inset-top)}.brand{padding:10px}.header-settings{font-size:20px;padding:12px}@media(max-width:390px){.brand{font-size:22px}.demo{font-size:10px;margin-right:4px;padding:4px 6px}}
+
+header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17,18,15,.92);backdrop-filter:blur(12px)}
+.brand-lockup{display:flex;align-items:baseline;min-width:0}.brand-lockup .brand{padding:10px 4px 10px 0}.app-version{color:#afb6a3;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+@media(max-width:390px){.brand-lockup .brand{font-size:20px}.app-version{font-size:10px}.demo{max-width:95px;line-height:1.1;text-align:center}}

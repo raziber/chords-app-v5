@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
+import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import type { Playlist, Song } from './types';
 import './search-library.css';
 
@@ -15,12 +16,12 @@ export function LibraryScreen({ data, refresh, openSong }: LibraryScreenProps) {
   const [error, setError] = useState<string>();
   const [undo, setUndo] = useState<{ playlistId: string; songId: string; songTitle: string }>();
 
-  const playlists = data.playlists.some((playlist) => playlist.id === likedPlaylist.id)
-    ? data.playlists
-    : [likedPlaylist, ...data.playlists];
+  const playlists = [data.playlists.find(playlist => playlist.id === likedPlaylist.id) ?? likedPlaylist,
+    ...data.playlists.filter(playlist => playlist.id !== likedPlaylist.id && playlist.kind !== 'liked')];
   const selected = playlists.find((playlist) => playlist.id === selectedPlaylistId);
   const songsFor = (playlistId: string) => {
-    const ids = new Set(data.items.filter((item) => item.playlist_id === playlistId).map((item) => item.song_id));
+    const ids = playlistId === 'liked' ? likedSongIds(data.playlists, data.items)
+      : new Set(data.items.filter((item) => item.playlist_id === playlistId).map((item) => item.song_id));
     return data.songs.filter((song) => ids.has(song.id));
   };
   const selectedSongs = useMemo(() => selected ? songsFor(selected.id) : [], [data, selected]);
@@ -39,7 +40,9 @@ export function LibraryScreen({ data, refresh, openSong }: LibraryScreenProps) {
   };
 
   const removeSong = (playlistId: string, song: Song) => void run(async () => {
-    await api.removeSong(playlistId, song.id);
+    if (playlistId === 'liked') {
+      for (const sourceId of likedSourcesForSong(data.playlists, data.items, song.id)) await api.removeSong(sourceId, song.id);
+    } else await api.removeSong(playlistId, song.id);
     setUndo({ playlistId, songId: song.id, songTitle: song.title });
   });
 

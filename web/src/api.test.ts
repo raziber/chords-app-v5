@@ -6,6 +6,29 @@ let isDemo: typeof import('./api').isDemo;
 beforeEach(async () => { vi.stubEnv('VITE_AWS_API_BASE_URL', 'https://api.example'); vi.stubEnv('VITE_GOOGLE_WEB_CLIENT_ID', 'test-client'); vi.resetModules(); ({ api, isDemo } = await import('./api')); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('AWS API contracts', () => {
+  it('restores a valid token across browser sessions and clears it on sign-out', async () => {
+    const saved = new Map<string, string>();
+    const local = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) };
+    vi.stubGlobal('localStorage', local);
+    const credential = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`;
+    vi.resetModules();
+    const { setToken } = await import('./api');
+    setToken(credential);
+    expect(saved.get('chords.id-token')).toBe(credential);
+    vi.resetModules();
+    const reopened = await import('./api');
+    expect(reopened.getToken()).toBe(credential);
+    reopened.setToken('');
+    expect(saved.has('chords.id-token')).toBe(false);
+  });
+  it('discards an expired saved token before making API requests', async () => {
+    const saved = new Map([['chords.id-token', `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1 }))}.signature`]]);
+    vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) });
+    vi.resetModules();
+    const reopened = await import('./api');
+    expect(reopened.getToken()).toBe('');
+    expect(saved.has('chords.id-token')).toBe(false);
+  });
   it('searches AWS when both public build values are configured', async () => {
     const awsResult = { id: 'aws-song', title: 'AWS result', artist: 'Catalog artist' };
     const fetchMock = vi.fn().mockResolvedValue(response({ results: [awsResult], next_token: 'next-page' }));
