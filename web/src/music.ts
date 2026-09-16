@@ -1,8 +1,13 @@
 const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FLAT_NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const FLATS: Record<string, string> = { Db:'C#', Eb:'D#', Gb:'F#', Ab:'G#', Bb:'A#', Cb:'B', Fb:'E' };
 export function transposePart(part: string, steps: number) {
   return part.replace(/^([A-G](?:#|b)?)/, (_, root: string) => {
-    const i = SHARPS.indexOf(FLATS[root] || root); return i < 0 ? root : SHARPS[(i + steps + 120) % 12];
+    if (steps % 12 === 0) return root;
+    const i = SHARPS.indexOf(FLATS[root] || root);
+    if (i < 0) return root;
+    const names = root.includes('b') ? FLAT_NAMES : SHARPS;
+    return names[(i + steps + 120) % 12];
   });
 }
 export function transposeChord(chord: string, steps: number) {
