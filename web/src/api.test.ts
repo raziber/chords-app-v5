@@ -50,6 +50,13 @@ describe('AWS API contracts', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ results: [] })));
     await expect(api.searchUg('live')).rejects.toThrow('Ultimate Guitar results are temporarily unavailable.');
   });
+  it('uses the experimental Tab4U server-side search mode', async () => {
+    const result = { id: '241', title: 'אקדח', artist: 'אביתר בנאי', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html' };
+    const fetchMock = vi.fn().mockResolvedValue(response({ source: 'tab4u', results: [result] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.searchTab4u('אקדח')).resolves.toEqual({ results: [result] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'אקדח', tab4u_only: true });
+  });
   it('collects a selected Ultimate Guitar tab through the existing ingest route', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({ song: { id: 'cached', title: 'Song', artist: 'Artist' } }));
     vi.stubGlobal('fetch', fetchMock);

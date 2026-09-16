@@ -1,4 +1,4 @@
-import type { Playlist, Song } from './types';
+import type { Playlist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
 const key = 'chords.id-token';
@@ -48,6 +48,12 @@ export const api = {
     const response = await request<{results: Song[]; hasMore?: boolean; source?: string}>('/songs/search', { method:'POST', body:JSON.stringify({query, page, ug_only:true}), signal });
     if (response.source !== 'ug') throw new Error('Ultimate Guitar results are temporarily unavailable.');
     return { results: response.results.map(song => searchResult(song, 'ultimate-guitar')), hasMore: Boolean(response.hasMore) };
+  },
+  async searchTab4u(query: string, signal?: AbortSignal) {
+    if (isDemo) return { results: [] as Tab4uResult[] };
+    const response = await request<{results: Tab4uResult[]; source?: string}>('/songs/search', { method:'POST', body:JSON.stringify({query, tab4u_only:true}), signal });
+    if (response.source !== 'tab4u') throw new Error('Tab4U search is temporarily unavailable.');
+    return { results: response.results };
   },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
   async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes,collect:true}) })).song; },

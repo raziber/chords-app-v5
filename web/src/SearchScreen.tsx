@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { SongCover } from './SongCover';
-import type { Song } from './types';
+import type { Song, Tab4uResult } from './types';
 import './search-library.css';
 
 type CatalogResponse = { results?: Song[]; next_token?: string };
@@ -52,11 +52,15 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string>();
+  const [tab4uResults, setTab4uResults] = useState<Tab4uResult[]>();
+  const [tab4uLoading, setTab4uLoading] = useState(false);
+  const [tab4uError, setTab4uError] = useState<string>();
   const requestId = useRef(0);
   const catalogPage = useRef(1);
   const ugPage = useRef(1);
   const requestAbort = useRef<AbortController>();
   const paginationAbort = useRef<AbortController>();
+  const tab4uAbort = useRef<AbortController>();
 
   const search = async (term: string, id = ++requestId.current) => {
     requestAbort.current?.abort();
@@ -106,16 +110,38 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
+  useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); tab4uAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
     ++requestId.current;
     requestAbort.current?.abort();
     paginationAbort.current?.abort();
+    tab4uAbort.current?.abort();
     setIsLoadingMore(false);
     setNextToken(undefined);
     setUgHasMore(false);
+    setTab4uResults(undefined);
+    setTab4uError(undefined);
+    setTab4uLoading(false);
     setQuery(value);
+  };
+
+  const searchTab4u = async () => {
+    const term = query.trim();
+    if (!term || tab4uLoading) return;
+    tab4uAbort.current?.abort();
+    const controller = new AbortController();
+    tab4uAbort.current = controller;
+    setTab4uLoading(true);
+    setTab4uError(undefined);
+    try {
+      const response = await api.searchTab4u(term, controller.signal);
+      setTab4uResults(response.results);
+    } catch (cause) {
+      if (!wasAborted(cause)) setTab4uError(errorMessage(cause, 'Could not search Tab4U.'));
+    } finally {
+      if (!controller.signal.aborted) setTab4uLoading(false);
+    }
   };
 
   const loadMore = async () => {
@@ -161,6 +187,14 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     <div className="song-list" aria-busy={isLoading}>{results.map((song) => <SearchSongCard key={song.id} song={song} openSong={openSong} />)}</div>
     {!isLoading && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search or search Ultimate Guitar directly.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
+    {query.trim() && <section className="tab4u-experiment" aria-labelledby="tab4u-title">
+      <div><span>EXPERIMENT</span><h2 id="tab4u-title">Try Tab4U</h2><p>Fetch matching songs from Tab4U through the AWS backend.</p></div>
+      <button type="button" disabled={tab4uLoading} onClick={() => void searchTab4u()}>{tab4uLoading ? 'Searching…' : tab4uResults ? 'Search again' : 'Search Tab4U'}</button>
+      {tab4uError && <p className="tab4u-error" role="alert">{tab4uError}</p>}
+      {tab4uResults && <div className="tab4u-results" aria-live="polite">
+        {tab4uResults.length === 0 ? <p>No Tab4U matches found.</p> : tab4uResults.map((song) => <a key={song.id} href={song.source_url} target="_blank" rel="noopener noreferrer"><strong>{song.title}</strong><small>{song.artist}</small><em aria-hidden="true">↗</em></a>)}
+      </div>}
+    </section>}
     {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}
   </div>;
 }

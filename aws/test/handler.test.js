@@ -54,6 +54,16 @@ test("UG flags route through the collector", async () => {
   assert.equal(JSON.parse(result.body).source, "ug");
 });
 
+test("Tab4U experiment flags route through its server-side client", async () => {
+  const html = `<a class="ruSongLink" href="tabs/songs/241_song.html"><div class="sNameI19">Song /</div><div class="aNameI19">Artist</div></a>`;
+  const repository = { tables: {}, documentClient: { async send() { return {}; } } };
+  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  const result = await handler({ ...request({ query: "Song", tab4u_only: true }), rawPath: "/songs/search" });
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).source, "tab4u");
+  assert.equal(JSON.parse(result.body).results[0].title, "Song");
+});
+
 test("collect flag fetches a snapshot after the ingestion cache miss", async () => {
   const pageData = { tab: { id: 10, song_name: "Collected", artist_name: "Artist", type: "Chords" }, tab_view: { wiki_tab: { content: "[Intro]" } } };
   const store = JSON.stringify({ config: {}, store: { page: { data: pageData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');

@@ -13,6 +13,42 @@ function unavailable() {
   });
 }
 
+function decodeHtml(value) {
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number.parseInt(code, 10)))
+    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ").trim();
+}
+
+function fieldFrom(content, className) {
+  const pattern = new RegExp(`<div\\b[^>]*class=["'][^"']*\\b${className}\\b[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>`, "i");
+  return decodeHtml(content.match(pattern)?.[1]);
+}
+
+export function parseTab4uSearchResults(html) {
+  const results = [];
+  const anchors = String(html ?? "").matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi);
+  for (const [, attributes, content] of anchors) {
+    const classes = attributes.match(/\bclass\s*=\s*(["'])(.*?)\1/i)?.[2]?.split(/\s+/) ?? [];
+    if (!classes.includes("ruSongLink")) continue;
+    const href = decodeHtml(attributes.match(/\bhref\s*=\s*(["'])(.*?)\1/i)?.[2]);
+    let sourceUrl;
+    try {
+      sourceUrl = new URL(href, TAB4U_ORIGIN);
+      if (sourceUrl.protocol !== "https:" || sourceUrl.hostname !== "www.tab4u.com" || sourceUrl.port || sourceUrl.username || sourceUrl.password) continue;
+    } catch { continue; }
+    const id = sourceUrl.pathname.match(/^\/tabs\/songs\/(\d+)_.*\.html$/i)?.[1];
+    const title = fieldFrom(content, "sNameI19").replace(/\s*\/\s*$/, "");
+    const artist = fieldFrom(content, "aNameI19");
+    if (!id || !title || !artist) continue;
+    results.push({ id, title, artist, source_url: sourceUrl.toString() });
+  }
+  return results;
+}
+
 export function buildTab4uSearchUrl(query) {
   const term = String(query ?? "").trim();
   if (!term) throw badRequest("query is required");
@@ -80,6 +116,10 @@ export function createTab4uClient({ fetchImpl = fetch } = {}) {
       } finally {
         clearTimeout(timer);
       }
+    },
+    async searchSongs(query) {
+      const response = await this.search(query);
+      return { results: parseTab4uSearchResults(response.html), source: "tab4u" };
     },
   };
 }
