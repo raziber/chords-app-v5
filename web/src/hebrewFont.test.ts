@@ -1,21 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getHebrewFont, HEBREW_FONT_STORAGE_KEY, isHebrewFont, saveHebrewFont } from './hebrewFont';
+import { fontScriptForSong, FONT_STORAGE_KEYS, getFontPreferences, isCompatibleFont, saveFontPreference } from './hebrewFont';
 
-describe('Hebrew font preference', () => {
-  it('defaults to Cousine when no valid preference is stored', () => {
-    expect(getHebrewFont({ getItem: () => null })).toBe('cousine');
-    expect(getHebrewFont({ getItem: () => 'comic-sans' })).toBe('cousine');
+describe('song font preferences', () => {
+  it('keeps separate defaults and stored choices for Hebrew and English', () => {
+    expect(getFontPreferences({ getItem: () => null })).toEqual({ hebrew: 'cousine', latin: 'roboto-mono' });
+    expect(getFontPreferences({ getItem: key => key === FONT_STORAGE_KEYS.hebrew ? 'open-sans' : 'inter' })).toEqual({ hebrew: 'open-sans', latin: 'inter' });
   });
 
-  it('recognizes and restores supported fonts', () => {
-    expect(isHebrewFont('cousine')).toBe(true);
-    expect(isHebrewFont('open-sans')).toBe(true);
-    expect(getHebrewFont({ getItem: () => 'open-sans' })).toBe('open-sans');
+  it('rejects fonts that are not offered for a script', () => {
+    expect(isCompatibleFont('cousine', 'hebrew')).toBe(true);
+    expect(isCompatibleFont('cousine', 'latin')).toBe(false);
+    expect(getFontPreferences({ getItem: () => 'comic-sans' })).toEqual({ hebrew: 'cousine', latin: 'roboto-mono' });
   });
 
-  it('stores the selected font locally', () => {
+  it('stores each selected font under its script-specific key', () => {
     const setItem = vi.fn();
-    saveHebrewFont('open-sans', { setItem });
-    expect(setItem).toHaveBeenCalledWith(HEBREW_FONT_STORAGE_KEY, 'open-sans');
+    saveFontPreference('latin', 'inter', { setItem });
+    expect(setItem).toHaveBeenCalledWith(FONT_STORAGE_KEYS.latin, 'inter');
+  });
+
+  it('uses the provider first and text direction for catalog songs', () => {
+    expect(fontScriptForSong({ title: 'English title', artist: 'Artist', search_source: 'tab4u' })).toBe('hebrew');
+    expect(fontScriptForSong({ title: 'שיר עברי', artist: 'אמן', source_url: 'https://tabs.ultimate-guitar.com/tab/song' })).toBe('latin');
+    expect(fontScriptForSong({ title: 'שיר עברי', artist: 'אמן' })).toBe('hebrew');
+    expect(fontScriptForSong({ title: 'English title', artist: 'Artist' })).toBe('latin');
   });
 });

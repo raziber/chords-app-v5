@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&family=Open+Sans:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&family=Inter:wght@400;600;700&family=Open+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap');
 
 .sheet[dir='rtl'].hebrew-font-cousine pre {
   font-family: 'Cousine', monospace;
@@ -6,6 +6,14 @@
 
 .sheet[dir='rtl'].hebrew-font-open-sans pre {
   font-family: 'Open Sans', Arial, sans-serif;
+}
+
+.sheet.song-font-roboto-mono pre {
+  font-family: 'Roboto Mono', monospace;
+}
+
+.sheet.song-font-inter pre {
+  font-family: 'Inter', Arial, sans-serif;
 }
 
 .sheet[dir='rtl'] h3,
