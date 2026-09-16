@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { SongCover } from './SongCover';
 import type { Song } from './types';
 import './search-library.css';
 
@@ -166,5 +167,5 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
 
 function SearchSongCard({ song, openSong }: { song: Song; openSong: (song: Song) => void }) {
   const source = song.search_source === 'ultimate-guitar' ? 'Ultimate Guitar' : undefined;
-  return <button type="button" className="song-card" onClick={() => openSong(song)}><div className="cover">{song.title.slice(0, 1)}</div><span><strong>{song.title}</strong><small>{[song.artist, song.tonality, song.type].filter(Boolean).join(' · ')}</small>{source && <small className="song-source">Source: {source}</small>}</span><em aria-hidden="true">›</em></button>;
+  return <button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{[song.artist, song.tonality, song.type].filter(Boolean).join(' · ')}</small>{source && <small className="song-source">Source: {source}</small>}</span><em aria-hidden="true">›</em></button>;
 }

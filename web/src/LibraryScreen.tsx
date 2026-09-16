@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
+import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
 import './search-library.css';
 
@@ -89,7 +90,7 @@ function PlaylistCard({ playlist, count, open, edit }: { playlist: Playlist; cou
 }
 
 function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
-  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{songs.map((song) => <div className="library-song" key={song.id}><button type="button" className="song-card" onClick={() => openSong(song)}><div className="cover">{song.title.slice(0, 1)}</div><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button><button type="button" className="remove-song" disabled={pending} aria-label={`Remove ${song.title} from ${playlist.name}`} onClick={() => removeSong(playlist.id, song)}>×</button></div>)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{songs.map((song) => <div className="library-song" key={song.id}><button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button><button type="button" className="remove-song" disabled={pending} aria-label={`Remove ${song.title} from ${playlist.name}`} onClick={() => removeSong(playlist.id, song)}>×</button></div>)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
 }
 
 function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {
