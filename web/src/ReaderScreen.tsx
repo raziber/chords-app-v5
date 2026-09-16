@@ -4,6 +4,7 @@ import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { transposeChord } from './music';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import './reader.css';
+import './hebrew-font.css';
 
 type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[] };
 type Props = { song: Song; library: Library; onBack: () => void; onSong: (song: Song) => void; onRefresh: () => void; onError: (message: string) => void };
@@ -20,6 +21,13 @@ export function safeUltimateGuitarUrl(value?: string): string | undefined {
 
 export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape[] {
   return shapes?.[transposeChord(chord, steps)] ?? [];
+}
+
+export function songDirection(song: Song): 'rtl' | 'ltr' {
+  const text = [song.title, song.artist, ...(song.sections ?? []).flatMap(section => section.lines.filter(line => line.type === 'lyrics').map(line => line.text ?? ''))].join(' ');
+  const hebrew = text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
+  const latin = text.match(/[a-z]/gi)?.length ?? 0;
+  return hebrew > latin ? 'rtl' : 'ltr';
 }
 
 type DisplayBarre = { fret: number; startString: number; endString: number };
@@ -51,6 +59,7 @@ export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
   const sourceUrl = safeUltimateGuitarUrl(song.source_url);
+  const direction = songDirection(song);
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const add = async (id: string) => { try { await api.addSong(id, song.id); setPicker(false); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not add this song.'); } };
   const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
@@ -60,17 +69,17 @@ export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError
     <div className="song-meta">{song.tonality && <span>Key {transposeChord(song.tonality, steps)}</span>}{song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <span>{song.tuning}</span>}<span>♬ {song.votes ?? 0}</span>{sourceUrl && <a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Ultimate Guitar ↗</a>}</div>
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
-    <div className="sheet">{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
+    <div className="sheet" dir={direction}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
   </>;
 }
 
-function SongLine({ line, steps, shapes, choose }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void }) {
+function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void; rtl:boolean }) {
   if (line.type === 'empty') return <div className="empty-line"/>;
   if (line.type === 'tab') return <pre className="tab">{(line.lines ?? [line.text ?? '']).join('\n')}</pre>;
   if (line.type === 'lyrics') return <pre>{line.text}</pre>;
   let end = -1;
-  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), left = Math.max(chord.position, end + 1); end = left + name.length; return <button key={index} style={{left:`${left}ch`}} onClick={() => choose(name, embeddedShapesForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
+  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), offset = Math.max(chord.position, end + 1); end = offset + name.length; return <button key={index} style={rtl ? {right:`${offset}ch`} : {left:`${offset}ch`}} onClick={() => choose(name, embeddedShapesForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
 }
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }

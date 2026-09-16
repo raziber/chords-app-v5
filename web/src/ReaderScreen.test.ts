@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl } from './ReaderScreen';
+import { chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -7,6 +7,13 @@ describe('safeUltimateGuitarUrl', () => {
     expect(safeUltimateGuitarUrl('https://tabs.ultimate-guitar.com/tab/example-123')).toBe('https://tabs.ultimate-guitar.com/tab/example-123');
     expect(safeUltimateGuitarUrl('http://ultimate-guitar.com/tab/example')).toBeUndefined();
     expect(safeUltimateGuitarUrl('https://evil.example/?ultimate-guitar.com')).toBeUndefined();
+  });
+});
+
+describe('songDirection', () => {
+  it('detects Hebrew songs as RTL and English songs as LTR', () => {
+    expect(songDirection({ id: '1', title: 'אקדח', artist: 'אביתר בנאי', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'מילים לשיר' }] }] })).toBe('rtl');
+    expect(songDirection({ id: '2', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'English lyrics' }] }] })).toBe('ltr');
   });
 });
 
