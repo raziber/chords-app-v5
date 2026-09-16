@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTab4uSearchUrl, createTab4uClient, parseTab4uSearchResults } from "../src/services/tab4u-client.js";
+import { buildTab4uSearchUrl, createTab4uClient, parseTab4uSearchResults, parseTab4uSongPage, validateTab4uSongUrl } from "../src/services/tab4u-client.js";
 
 function response(html, { status = 200, contentType = "text/html; charset=UTF-8", length } = {}) {
   return {
@@ -63,6 +63,35 @@ test("searchSongs fetches, parses, and labels the response source", async () => 
     source: "tab4u",
     results: [{ id: "241", title: "Song", artist: "Artist", source_url: "https://www.tab4u.com/tabs/songs/241_song.html" }],
   });
+});
+
+test("strictly accepts only canonical HTTPS Tab4U song URLs", () => {
+  const url = "https://www.tab4u.com/tabs/songs/241_song.html";
+  assert.equal(validateTab4uSongUrl(`${url}?type=piano#song`), url);
+  for (const value of ["http://www.tab4u.com/tabs/songs/241_song.html", "https://tab4u.com/tabs/songs/241_song.html", "https://www.tab4u.com/resultsSimple", "https://www.tab4u.com@evil.test/tabs/songs/241_song.html"]) {
+    assert.throws(() => validateTab4uSongUrl(value), { statusCode: 400 });
+  }
+});
+
+test("parses metadata, sections, lyrics, and chord positions from a song page", () => {
+  const html = `<h1><font>אקורדים לשיר אקדח של <a class='artistTitle rightKotInSong'>אביתר בנאי</a></font></h1>
+    <div id="songContentTPL"><table><tr><td class="song">פתיחה:</td></tr><tr><td class="chords"><span class="c_C">Gm</span>&nbsp;&nbsp;<span class="c_C">F</span></td></tr></table><br>
+    <table><tr><td class="song"><span class="titLine">בית:</span></td></tr><tr><td class="chords">&nbsp;<span class="c_C">D</span>&nbsp;&nbsp;<span class="c_C">Cm</span></td></tr><tr><td class="song">מילים&nbsp;לשיר</td></tr></table></div>`;
+  assert.deepEqual(parseTab4uSongPage(html, "https://www.tab4u.com/tabs/songs/241_song.html"), {
+    id: "241", title: "אקדח", artist: "אביתר בנאי", source_url: "https://www.tab4u.com/tabs/songs/241_song.html",
+    sections: [
+      { name: "פתיחה", lines: [{ type: "chords", chords: [{ chord: "Gm", position: 0 }, { chord: "F", position: 4 }] }] },
+      { name: "בית", lines: [{ type: "chords", chords: [{ chord: "D", position: 1 }, { chord: "Cm", position: 4 }] }, { type: "lyrics", text: "מילים לשיר" }] },
+    ],
+  });
+});
+
+test("song fetches and parses only the validated Tab4U page", async () => {
+  const html = `<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
+  const client = createTab4uClient({ fetchImpl: async () => response(html) });
+  const result = await client.song("https://www.tab4u.com/tabs/songs/9_song.html");
+  assert.equal(result.source, "tab4u");
+  assert.equal(result.song.sections[0].lines[0].chords[0].chord, "Am");
 });
 
 test("maps HTTP, non-HTML, and oversized responses to a clean unavailable error", async () => {

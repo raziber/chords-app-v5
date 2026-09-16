@@ -60,6 +60,89 @@ export function buildTab4uSearchUrl(query) {
   return url.toString();
 }
 
+export function validateTab4uSongUrl(value) {
+  let url;
+  try { url = new URL(String(value)); } catch { throw badRequest("song_url must be an HTTPS Tab4U song URL"); }
+  if (url.protocol !== "https:" || url.hostname !== "www.tab4u.com" || url.port || url.username || url.password || !/^\/tabs\/songs\/\d+_.*\.html$/i.test(url.pathname)) {
+    throw badRequest("song_url must be an HTTPS Tab4U song URL");
+  }
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+function classNames(attributes) {
+  return attributes.match(/\bclass\s*=\s*(["'])(.*?)\1/i)?.[2]?.split(/\s+/) ?? [];
+}
+
+function musicalText(value, trim = true) {
+  const decoded = String(value ?? "").replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number.parseInt(code, 10)))
+    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&")
+    .replace(/[\r\n\t]/g, "");
+  return trim ? decoded.trim() : decoded.trimEnd();
+}
+
+function chordLine(content) {
+  const chords = [];
+  const marked = String(content).replace(/<span\b([^>]*)>([\s\S]*?)<\/span>/gi, (whole, attributes, inner) => {
+    if (!classNames(attributes).includes("c_C")) return inner;
+    const chord = musicalText(inner);
+    const marker = `\u0000${chords.length}\u0000`;
+    chords.push({ chord, position: 0 });
+    return marker;
+  });
+  const visible = musicalText(marked, false);
+  let renderedLength = 0;
+  let cursor = 0;
+  for (const match of visible.matchAll(/\u0000(\d+)\u0000/g)) {
+    renderedLength += match.index - cursor;
+    const chord = chords[Number(match[1])];
+    chord.position = renderedLength;
+    renderedLength += chord.chord.length;
+    cursor = match.index + match[0].length;
+  }
+  return chords.length ? { type: "chords", chords } : null;
+}
+
+export function parseTab4uSongPage(html, sourceUrl) {
+  const safeSourceUrl = validateTab4uSongUrl(sourceUrl);
+  const songId = new URL(safeSourceUrl).pathname.match(/^\/tabs\/songs\/(\d+)_/)?.[1];
+  const heading = String(html ?? "").match(/<h1\b[^>]*>[\s\S]*?אקורדים\s+לשיר\s+([\s\S]*?)\s+של\s+<a\b[^>]*class=(["'])[^"']*\bartistTitle\b[^"']*\2[^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h1>/i);
+  const title = decodeHtml(heading?.[1]);
+  const artist = decodeHtml(heading?.[3]);
+  const content = String(html ?? "").match(/<div\b[^>]*id=(["'])songContentTPL\1[^>]*>([\s\S]*?)<\/div>/i)?.[2];
+  if (!songId || !title || !artist || !content) throw unavailable();
+
+  const sections = [];
+  let current = { name: "Song", lines: [] };
+  const pushSection = () => { if (current.lines.length) sections.push(current); };
+  for (const [, attributes, inner] of content.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)) {
+    const classes = classNames(attributes);
+    if (classes.includes("chords") || classes.includes("chords_en")) {
+      const line = chordLine(inner);
+      if (line) current.lines.push(line);
+      continue;
+    }
+    if (!classes.includes("song")) continue;
+    const sectionLabel = inner.match(/<span\b[^>]*class=(["'])[^"']*\btitLine\b[^"']*\1[^>]*>([\s\S]*?)<\/span>/i);
+    const text = musicalText(inner);
+    const shortLabel = !sectionLabel && text.length <= 30 && /[:：]$/.test(text);
+    if (sectionLabel || shortLabel) {
+      pushSection();
+      current = { name: musicalText(sectionLabel?.[2] ?? text).replace(/[:：]\s*$/, "") || "Section", lines: [] };
+    } else if (text) {
+      current.lines.push({ type: "lyrics", text });
+    }
+  }
+  pushSection();
+  if (!sections.length) throw unavailable();
+  return { id: songId, title, artist, source_url: safeSourceUrl, sections };
+}
+
 async function readLimited(response) {
   const length = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) throw unavailable();
@@ -87,39 +170,43 @@ async function readLimited(response) {
   return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
 }
 
+async function fetchHtml(url, fetchImpl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(url, {
+      signal: controller.signal,
+      redirect: "manual",
+      headers: {
+        accept: "text/html",
+        "user-agent": "chords-app-v5 Tab4U parser experiment",
+      },
+    });
+    const contentType = response?.headers?.get?.("content-type") ?? "";
+    if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
+    return { url, status: response.status, contentType, html: await readLimited(response) };
+  } catch (error) {
+    if (error?.statusCode) throw error;
+    throw unavailable();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createTab4uClient({ fetchImpl = fetch } = {}) {
   return {
     async search(query) {
       const url = buildTab4uSearchUrl(query);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      try {
-        const response = await fetchImpl(url, {
-          signal: controller.signal,
-          redirect: "manual",
-          headers: {
-            accept: "text/html",
-            "user-agent": "chords-app-v5 Tab4U search experiment",
-          },
-        });
-        const contentType = response?.headers?.get?.("content-type") ?? "";
-        if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
-        return {
-          url,
-          status: response.status,
-          contentType,
-          html: await readLimited(response),
-        };
-      } catch (error) {
-        if (error?.statusCode) throw error;
-        throw unavailable();
-      } finally {
-        clearTimeout(timer);
-      }
+      return fetchHtml(url, fetchImpl);
     },
     async searchSongs(query) {
       const response = await this.search(query);
       return { results: parseTab4uSearchResults(response.html), source: "tab4u" };
+    },
+    async song(songUrl) {
+      const url = validateTab4uSongUrl(songUrl);
+      const response = await fetchHtml(url, fetchImpl);
+      return { song: parseTab4uSongPage(response.html, url), source: "tab4u" };
     },
   };
 }
