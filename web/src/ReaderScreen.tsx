@@ -18,6 +18,10 @@ export function safeUltimateGuitarUrl(value?: string): string | undefined {
   }
 }
 
+export function embeddedShapeForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape | undefined {
+  return shapes?.[transposeChord(chord, steps)]?.[0];
+}
+
 export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError }: Props) {
   const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data?:ChordShape} | null>(null);
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
@@ -42,7 +46,7 @@ function SongLine({ line, steps, shapes, choose }: { line:Line; steps:number; sh
   if (line.type === 'tab') return <pre className="tab">{(line.lines ?? [line.text ?? '']).join('\n')}</pre>;
   if (line.type === 'lyrics') return <pre>{line.text}</pre>;
   let end = -1;
-  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), left = Math.max(chord.position, end + 1); end = left + name.length; return <button key={index} style={{left:`${left}ch`}} onClick={() => choose(name, shapes?.[chord.chord]?.[0])}>{name}</button>; })}</div>;
+  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), left = Math.max(chord.position, end + 1); end = left + name.length; return <button key={index} style={{left:`${left}ch`}} onClick={() => choose(name, embeddedShapeForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
 }
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }
