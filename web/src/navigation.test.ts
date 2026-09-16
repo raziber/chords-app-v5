@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepsLibraryMounted, playlistHistoryState } from './navigation';
+import { keepsLibraryMounted, playlistHistoryState, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the library state mounted while reading a song opened from it', () => {
@@ -14,5 +14,10 @@ describe('reader back navigation', () => {
 
   it('represents a playlist as its own browser history entry', () => {
     expect(playlistHistoryState('empty-playlist')).toEqual({ view: 'library', playlistId: 'empty-playlist' });
+  });
+
+  it('does not send an already parsed numeric Tab4U song through UG ingestion', () => {
+    expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html', search_source: 'tab4u' }, false)).toBe(true);
+    expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/a/song-241', search_source: 'ultimate-guitar' }, false)).toBe(false);
   });
 });

@@ -7,3 +7,7 @@ export const keepsLibraryMounted = (view: View, returnView: View) =>
 
 export const playlistHistoryState = (playlistId: string): NavigationState =>
   ({ view: 'library', playlistId });
+
+export const usesLoadedSong = (song: Song, demo: boolean) =>
+  demo || song.search_source === 'tab4u';
+import type { Song } from './types';

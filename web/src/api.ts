@@ -59,7 +59,7 @@ export const api = {
     if (isDemo) return demoSong;
     const response = await request<{song: Song; source?: string}>('/songs/ingest', { method:'POST', body:JSON.stringify({song_url:songUrl,tab4u_collect:true}), signal });
     if (response.source !== 'tab4u') throw new Error('Tab4U song parsing is temporarily unavailable.');
-    return response.song;
+    return searchResult(response.song, 'tab4u');
   },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
   async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes,collect:true}) })).song; },
