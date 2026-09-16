@@ -20,6 +20,16 @@ export function safeUltimateGuitarUrl(value?: string): string | undefined {
   }
 }
 
+export function safeSourceLink(value?: string): { url: string; label: string } | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return undefined;
+    if (url.hostname === 'www.tab4u.com') return { url: url.href, label: 'Tab4U' };
+    if (url.hostname === 'ultimate-guitar.com' || url.hostname.endsWith('.ultimate-guitar.com')) return { url: url.href, label: 'Ultimate Guitar' };
+  } catch { return undefined; }
+}
+
 export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape[] {
   return shapes?.[transposeChord(chord, steps)] ?? [];
 }
@@ -71,7 +81,7 @@ export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefres
   const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
-  const sourceUrl = safeUltimateGuitarUrl(song.source_url);
+  const sourceLink = safeSourceLink(song.source_url);
   const direction = songDirection(song);
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const add = async (id: string) => { try { await api.addSong(id, song.id); setPicker(false); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not add this song.'); } };
@@ -79,7 +89,7 @@ export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefres
   return <>
     <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{song.title}</strong><small>{song.artist}</small></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><button onClick={() => setPicker(!picker)} aria-label="Add to playlist">+</button></div>
     {picker && <div className="add-menu">{library.playlists.filter(p => p.id !== 'liked').map(p => <button key={p.id} onClick={() => add(p.id)}>Add to {p.name}</button>)}{library.playlists.length <= 1 && <span>Create a playlist in Library first.</span>}</div>}
-    <div className="song-meta">{song.tonality && <span>Key {transposeChord(song.tonality, steps)}</span>}{song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <span>{song.tuning}</span>}<span>♬ {song.votes ?? 0}</span>{sourceUrl && <a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Ultimate Guitar ↗</a>}</div>
+    <div className="song-meta">{song.tonality && <span>Key {transposeChord(song.tonality, steps)}</span>}{song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <span>{song.tuning}</span>}<span>♬ {song.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>

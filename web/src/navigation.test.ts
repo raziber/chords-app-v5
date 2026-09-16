@@ -17,7 +17,8 @@ describe('reader back navigation', () => {
   });
 
   it('does not send an already parsed numeric Tab4U song through UG ingestion', () => {
-    expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html', search_source: 'tab4u' }, false)).toBe(true);
+    expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html', search_source: 'tab4u', sections: [{ name: 'Verse', lines: [] }] }, false)).toBe(true);
+    expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html', search_source: 'tab4u' }, false)).toBe(false);
     expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/a/song-241', search_source: 'ultimate-guitar' }, false)).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
 
-import { liveSearchFailureMessage, mergeUniqueSongs, normalizedUgSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
+import { liveSearchFailureMessage, mergeUniqueSongs, normalizedSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -16,7 +16,13 @@ describe('mergeUniqueSongs', () => {
     const cached = { ...song('aws-hash'), source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-chords-12/' };
     const live = { ...song('12'), source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-chords-12#comments' };
     expect(mergeUniqueSongs([cached], [live])).toEqual([cached]);
-    expect(normalizedUgSourceUrl(cached.source_url)).toBe(normalizedUgSourceUrl(live.source_url));
+    expect(normalizedSourceUrl(cached.source_url)).toBe(normalizedSourceUrl(live.source_url));
+  });
+
+  it('deduplicates Tab4U URLs using the same source-neutral identity', () => {
+    const cached = { ...song('cached'), source_url: 'https://www.tab4u.com/tabs/songs/241_song.html#x' };
+    const live = { ...song('241'), source_url: 'https://www.tab4u.com/tabs/songs/241_song.html' };
+    expect(mergeUniqueSongs([cached], [live])).toEqual([cached]);
   });
 });
 

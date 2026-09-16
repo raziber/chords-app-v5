@@ -50,10 +50,10 @@ export const api = {
     return { results: response.results.map(song => searchResult(song, 'ultimate-guitar')), hasMore: Boolean(response.hasMore) };
   },
   async searchTab4u(query: string, signal?: AbortSignal) {
-    if (isDemo) return { results: [] as Tab4uResult[] };
+    if (isDemo) return { results: [] as Song[] };
     const response = await request<{results: Tab4uResult[]; source?: string}>('/songs/search', { method:'POST', body:JSON.stringify({query, tab4u_only:true}), signal });
     if (response.source !== 'tab4u') throw new Error('Tab4U search is temporarily unavailable.');
-    return { results: response.results };
+    return { results: response.results.map(song => searchResult(song, 'tab4u')) };
   },
   async songFromTab4u(songUrl: string, signal?: AbortSignal) {
     if (isDemo) return demoSong;
@@ -62,7 +62,11 @@ export const api = {
     return searchResult(response.song, 'tab4u');
   },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
-  async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes,collect:true}) })).song; },
+  async songFromSource(sourceUrl: string, votes = 0) {
+    if (isDemo) return demoSong;
+    if (new URL(sourceUrl).hostname === 'www.tab4u.com') return this.songFromTab4u(sourceUrl);
+    return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:sourceUrl,votes,collect:true}) })).song;
+  },
   async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:{playlist_id:string;song_id:string}[];songs:Song[]}>('/library'); },
   async createPlaylist(name:string, kind:'user'|'liked'='user') { if(isDemo){const d=getDemoLibrary();const p={id:kind==='liked'?'liked':crypto.randomUUID(),name,kind};if(!d.playlists.some((x:Playlist)=>x.id===p.id))d.playlists.push(p);saveDemoLibrary(d);return p;} return request<Playlist>('/playlists',{method:'POST',body:JSON.stringify({id:kind==='liked'?'liked':undefined,name,kind})}); },
   async renamePlaylist(id:string,name:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist)=>x.id===id);p.name=name;saveDemoLibrary(d);return p;} return request<Playlist>(`/playlists/${id}`,{method:'PATCH',body:JSON.stringify({name})}); },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -7,6 +7,13 @@ describe('safeUltimateGuitarUrl', () => {
     expect(safeUltimateGuitarUrl('https://tabs.ultimate-guitar.com/tab/example-123')).toBe('https://tabs.ultimate-guitar.com/tab/example-123');
     expect(safeUltimateGuitarUrl('http://ultimate-guitar.com/tab/example')).toBeUndefined();
     expect(safeUltimateGuitarUrl('https://evil.example/?ultimate-guitar.com')).toBeUndefined();
+  });
+});
+
+describe('safeSourceLink', () => {
+  it('labels safe provider links without changing the reader experience', () => {
+    expect(safeSourceLink('https://www.tab4u.com/tabs/songs/241_song.html')).toEqual({ url: 'https://www.tab4u.com/tabs/songs/241_song.html', label: 'Tab4U' });
+    expect(safeSourceLink('https://evil.example/tabs/songs/241_song.html')).toBeUndefined();
   });
 });
 

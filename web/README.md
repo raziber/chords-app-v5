@@ -50,7 +50,7 @@ The chromatic tuner requires microphone permission and a secure context (HTTPS, 
 
 ## Content and service
 
-The app searches the AWS catalog first, then asks the AWS Lambda collector for Ultimate Guitar results. The browser never fetches Ultimate Guitar directly: Lambda retrieves the provider's static server-rendered page, parses and caches permitted song content in AWS, and returns the cached or collected song through API Gateway. Search results and the reader clearly attribute Ultimate Guitar content, and the reader keeps a safe outbound source link.
+The app searches the AWS catalog first, then asks the AWS Lambda integrations for Ultimate Guitar and Tab4U results. All matches appear in one deduplicated result list and open in the same reader. The browser never fetches either provider directly: Lambda validates and retrieves the provider page, then returns parsed content through API Gateway. Search results and the reader retain clear provider attribution and safe outbound source links.
 
 There is no always-on web server. API Gateway invokes Lambda only for browser requests, and the Lambda cache avoids repeated provider retrieval when matching content is already stored.
 

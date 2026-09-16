@@ -9,5 +9,5 @@ export const playlistHistoryState = (playlistId: string): NavigationState =>
   ({ view: 'library', playlistId });
 
 export const usesLoadedSong = (song: Song, demo: boolean) =>
-  demo || song.search_source === 'tab4u';
+  demo || Boolean(song.sections?.length || song.raw_content);
 import type { Song } from './types';
