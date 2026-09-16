@@ -16,6 +16,7 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [undo, setUndo] = useState<{ playlistId: string; songId: string; songTitle: string }>();
+  const [menuPlaylistId, setMenuPlaylistId] = useState<string>();
 
   const playlists = [data.playlists.find(playlist => playlist.id === likedPlaylist.id) ?? likedPlaylist,
     ...data.playlists.filter(playlist => playlist.id !== likedPlaylist.id && playlist.kind !== 'liked')];
@@ -58,9 +59,10 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
 
   const deletePlaylist = (playlist: Playlist) => {
     if (!window.confirm(`Delete “${playlist.name}”? Songs themselves will stay in your library.`)) return;
+    setMenuPlaylistId(undefined);
     void run(async () => {
       await api.deletePlaylist(playlist.id);
-      closePlaylist();
+      if (selectedPlaylistId === playlist.id) closePlaylist();
     });
   };
 
@@ -70,7 +72,7 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
     <div className="playlist-grid">
-      {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={playlist.id} playlist={playlist} songs={songs} open={() => openPlaylist(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />; })}
+      {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={playlist.id} playlist={playlist} songs={songs} open={() => openPlaylist(playlist.id)} menuOpen={menuPlaylistId === playlist.id} toggleMenu={() => setMenuPlaylistId(menuPlaylistId === playlist.id ? undefined : playlist.id)} rename={() => { setMenuPlaylistId(undefined); setDialog({ mode: 'rename', playlist }); }} deletePlaylist={() => deletePlaylist(playlist)} pending={pending} />; })}
     </div>
   </div>;
 
@@ -85,8 +87,8 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
   </>;
 }
 
-function PlaylistCard({ playlist, songs, open, edit }: { playlist: Playlist; songs: Song[]; open: () => void; edit: () => void }) {
-  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong><small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <button type="button" className="playlist-menu" aria-label={`Rename ${playlist.name}`} onClick={edit}>•••</button>}</article>;
+function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, rename, deletePlaylist, pending }: { playlist: Playlist; songs: Song[]; open: () => void; menuOpen: boolean; toggleMenu: () => void; rename: () => void; deletePlaylist: () => void; pending: boolean }) {
+  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong><small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <div className="playlist-actions"><button type="button" className="playlist-menu" aria-label={`Actions for ${playlist.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}>•••</button>{menuOpen && <div className="playlist-action-menu" role="menu"><button type="button" role="menuitem" onClick={rename}>Rename</button><button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Delete playlist</button></div>}</div>}</article>;
 }
 
 function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
