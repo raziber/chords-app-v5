@@ -55,6 +55,7 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
   const [tab4uResults, setTab4uResults] = useState<Tab4uResult[]>();
   const [tab4uLoading, setTab4uLoading] = useState(false);
   const [tab4uError, setTab4uError] = useState<string>();
+  const [tab4uOpeningId, setTab4uOpeningId] = useState<string>();
   const requestId = useRef(0);
   const catalogPage = useRef(1);
   const ugPage = useRef(1);
@@ -123,6 +124,7 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     setTab4uResults(undefined);
     setTab4uError(undefined);
     setTab4uLoading(false);
+    setTab4uOpeningId(undefined);
     setQuery(value);
   };
 
@@ -141,6 +143,19 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
       if (!wasAborted(cause)) setTab4uError(errorMessage(cause, 'Could not search Tab4U.'));
     } finally {
       if (!controller.signal.aborted) setTab4uLoading(false);
+    }
+  };
+
+  const openTab4uSong = async (result: Tab4uResult) => {
+    if (tab4uOpeningId) return;
+    setTab4uOpeningId(result.id);
+    setTab4uError(undefined);
+    try {
+      openSong(await api.songFromTab4u(result.source_url));
+    } catch (cause) {
+      setTab4uError(errorMessage(cause, 'Could not parse this Tab4U song.'));
+    } finally {
+      setTab4uOpeningId(undefined);
     }
   };
 
@@ -192,7 +207,7 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
       <button type="button" disabled={tab4uLoading} onClick={() => void searchTab4u()}>{tab4uLoading ? 'Searching…' : tab4uResults ? 'Search again' : 'Search Tab4U'}</button>
       {tab4uError && <p className="tab4u-error" role="alert">{tab4uError}</p>}
       {tab4uResults && <div className="tab4u-results" aria-live="polite">
-        {tab4uResults.length === 0 ? <p>No Tab4U matches found.</p> : tab4uResults.map((song) => <a key={song.id} href={song.source_url} target="_blank" rel="noopener noreferrer"><strong>{song.title}</strong><small>{song.artist}</small><em aria-hidden="true">↗</em></a>)}
+        {tab4uResults.length === 0 ? <p>No Tab4U matches found.</p> : tab4uResults.map((song) => <button type="button" key={song.id} disabled={Boolean(tab4uOpeningId)} onClick={() => void openTab4uSong(song)}><strong>{song.title}</strong><small>{song.artist}</small><em aria-hidden="true">{tab4uOpeningId === song.id ? '…' : '›'}</em></button>)}
       </div>}
     </section>}
     {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}

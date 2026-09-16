@@ -55,6 +55,12 @@ export const api = {
     if (response.source !== 'tab4u') throw new Error('Tab4U search is temporarily unavailable.');
     return { results: response.results };
   },
+  async songFromTab4u(songUrl: string, signal?: AbortSignal) {
+    if (isDemo) return demoSong;
+    const response = await request<{song: Song; source?: string}>('/songs/ingest', { method:'POST', body:JSON.stringify({song_url:songUrl,tab4u_collect:true}), signal });
+    if (response.source !== 'tab4u') throw new Error('Tab4U song parsing is temporarily unavailable.');
+    return response.song;
+  },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
   async songFromSource(tabUrl: string, votes = 0) { if (isDemo) return demoSong; return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:tabUrl,votes,collect:true}) })).song; },
   async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:{playlist_id:string;song_id:string}[];songs:Song[]}>('/library'); },

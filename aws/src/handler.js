@@ -127,7 +127,10 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         if (body.tab4u_only === true) return response(200, await tab4uClient.searchSongs(body.query));
         return response(200, body.ug_only === true ? await ugCollector.search(body) : await searchSongs(repository, body));
       }
-      if (route === "POST /songs/ingest") return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
+      if (route === "POST /songs/ingest") {
+        if (body.tab4u_collect === true) return response(200, await tab4uClient.song(body.song_url));
+        return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
+      }
       if (route === "POST /songs/stubs") {
         if (!body.source_url || !body.title || !body.artist) throw Object.assign(new Error("source_url, title, and artist are required"), { statusCode: 400 });
         return response(200, await repository.upsertStub(body));

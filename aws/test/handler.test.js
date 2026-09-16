@@ -64,6 +64,15 @@ test("Tab4U experiment flags route through its server-side client", async () => 
   assert.equal(JSON.parse(result.body).results[0].title, "Song");
 });
 
+test("Tab4U collect mode returns a parsed reader song", async () => {
+  const html = `<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
+  const handler = createHandler({}, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  const result = await handler(request({ song_url: "https://www.tab4u.com/tabs/songs/9_song.html", tab4u_collect: true }));
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).source, "tab4u");
+  assert.equal(JSON.parse(result.body).song.sections[0].lines[0].chords[0].chord, "Am");
+});
+
 test("collect flag fetches a snapshot after the ingestion cache miss", async () => {
   const pageData = { tab: { id: 10, song_name: "Collected", artist_name: "Artist", type: "Chords" }, tab_view: { wiki_tab: { content: "[Intro]" } } };
   const store = JSON.stringify({ config: {}, store: { page: { data: pageData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');

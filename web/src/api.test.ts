@@ -57,6 +57,13 @@ describe('AWS API contracts', () => {
     await expect(api.searchTab4u('אקדח')).resolves.toEqual({ results: [result] });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'אקדח', tab4u_only: true });
   });
+  it('fetches a selected Tab4U result as a parsed reader song', async () => {
+    const song = { id: '241', title: 'אקדח', artist: 'אביתר בנאי', sections: [] };
+    const fetchMock = vi.fn().mockResolvedValue(response({ source: 'tab4u', song }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.songFromTab4u('https://www.tab4u.com/tabs/songs/241_song.html')).resolves.toEqual(song);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ song_url: 'https://www.tab4u.com/tabs/songs/241_song.html', tab4u_collect: true });
+  });
   it('collects a selected Ultimate Guitar tab through the existing ingest route', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({ song: { id: 'cached', title: 'Song', artist: 'Artist' } }));
     vi.stubGlobal('fetch', fetchMock);
