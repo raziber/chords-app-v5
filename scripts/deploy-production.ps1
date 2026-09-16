@@ -81,7 +81,7 @@ try {
     Invoke-Git worktree add --detach $publishWorktree origin/gh-pages
     try {
         Get-ChildItem -LiteralPath $publishWorktree -Force |
-            Where-Object Name -ne '.git' |
+            Where-Object Name -notin @('.git', 'dev') |
             Remove-Item -Recurse -Force
 
         Get-ChildItem -LiteralPath $distRoot -Force |

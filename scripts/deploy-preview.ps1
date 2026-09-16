@@ -1,0 +1,98 @@
+[CmdletBinding()]
+param(
+    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot)
+)
+
+$ErrorActionPreference = 'Stop'
+
+$repositoryRoot = [System.IO.Path]::GetFullPath($RepositoryRoot)
+$webRoot = Join-Path $repositoryRoot 'web'
+$distRoot = Join-Path $webRoot 'dist'
+$publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-dev-pages-{0}" -f [guid]::NewGuid().ToString('N'))
+
+function Invoke-Git {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+
+    & git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+    }
+}
+
+Push-Location $repositoryRoot
+try {
+    $branch = (& git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" branch --show-current).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($branch)) {
+        throw 'Could not determine the current Git branch.'
+    }
+
+    $status = & git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" status --porcelain
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not inspect the Git working tree.'
+    }
+    if ($status) {
+        throw 'The working tree is not clean. Commit or stash all changes before deploying.'
+    }
+
+    Write-Host 'Running PWA tests...'
+    Push-Location $webRoot
+    try {
+        & npm test
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm test failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    Write-Host 'Building the GitHub Pages development preview...'
+    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/dev/'
+    if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
+        throw 'The preview build did not create web/dist/index.html.'
+    }
+
+    Write-Host 'Publishing the development build to gh-pages/dev...'
+    Invoke-Git fetch origin gh-pages
+    Invoke-Git worktree add --detach $publishWorktree origin/gh-pages
+    try {
+        $devRoot = Join-Path $publishWorktree 'dev'
+        if (Test-Path -LiteralPath $devRoot) {
+            Remove-Item -LiteralPath $devRoot -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $devRoot | Out-Null
+        Get-ChildItem -LiteralPath $distRoot -Force |
+            Copy-Item -Destination $devRoot -Recurse -Force
+        New-Item -ItemType File -Path (Join-Path $publishWorktree '.nojekyll') -Force | Out-Null
+
+        Push-Location $publishWorktree
+        try {
+            Invoke-Git add --all
+            $publishedChanges = & git status --porcelain
+            if ($publishedChanges) {
+                Invoke-Git commit -m "Deploy $branch to development preview"
+                Invoke-Git push origin HEAD:gh-pages
+            }
+            else {
+                Write-Host 'The development preview already contains this build.'
+            }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+    finally {
+        Push-Location $repositoryRoot
+        try {
+            & git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" worktree remove --force $publishWorktree | Out-Null
+        }
+        finally {
+            Pop-Location
+        }
+    }
+
+    Write-Host 'Development deployment complete: https://raziber.github.io/chords-app-v5/dev/'
+}
+finally {
+    Pop-Location
+}

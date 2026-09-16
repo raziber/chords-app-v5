@@ -30,14 +30,14 @@
 - For PWA changes: `cd web; npm test; npm run build`.
 - For backend changes: `cd aws; npm ci; npm test; npm run check; sam validate --lint`.
 - At the first turn of each Codex session, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ensure-aws-access.ps1`. If the sandbox denies access to the installed CLI or profile, rerun the check with the needed permission escalation. When AWS work is needed and access has expired, rerun with `-Ensure` and complete the browser sign-in if prompted. Do not prompt for sign-in during unrelated work.
-- For PWA releases, deploy to the owner-only Sites preview by default. Publish the approved source to GitHub Pages only when production is explicitly requested. Both frontends use the live AWS backend. Follow `web/README.md` for their builds and hosting steps.
+- For PWA releases, deploy to the public GitHub Pages `/dev/` path by default. Publish the approved source to the production root path only when production is explicitly requested. Both frontends use the live AWS backend. Follow `web/README.md` for their builds and hosting steps.
 - Deploy the backend with `sam build` and `sam deploy` from `aws/` when the task requires it. Review AWS change sets before applying them.
 
 ## Git and preview workflow
 
 - Work on a feature branch. If a task does not already have a branch, update `main`, branch from it, and do the work there. Preserve unrelated local changes and never overwrite user work while updating or branching.
 - Make coherent checkpoint commits throughout the work; do not leave completed work only in the working tree.
-- After completing and validating PWA work, always redeploy it to the owner-only preview at `https://chords-web-preview-razib.raziber.chatgpt.site` so the owner can review it.
+- After completing and validating PWA work, always redeploy it to the preview at `https://raziber.github.io/chords-app-v5/dev/` so the owner can review it.
 - Do not publish to the public GitHub Pages site at `https://raziber.github.io/chords-app-v5/` unless the owner explicitly approves production deployment.
 - Do not merge completed work until the owner has tested the preview and explicitly requests the merge.
 - When a merge is approved, update `main`, rebase the feature branch onto it, merge into `main` with `--ff-only`, and finish with `main` checked out.

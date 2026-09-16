@@ -6,7 +6,7 @@ The browser is served as static files from [`web/`](web/). It calls the on-deman
 
 ## PWA release workflow
 
-Edit the PWA source, validate it, and deploy to the private Sites preview for review. Publish the approved source to GitHub Pages only when production is explicitly requested. Both sites use the live AWS backend; the preview is a frontend release check, not a separate data environment. See [`web/README.md`](web/README.md) for the build and publishing details.
+Edit the PWA source, validate it, and deploy to the public GitHub Pages `/dev/` path for review. Publish the approved source to the production root path only when production is explicitly requested. Both paths use the live AWS backend; the preview is a frontend release check, not a separate data environment. See [`web/README.md`](web/README.md) for the build and publishing details.
 
 ```powershell
 cd web

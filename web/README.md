@@ -4,7 +4,7 @@ Chords is the supported app for phones, tablets, and desktop browsers. It is a s
 
 ## Release workflow
 
-Edit `web/`, run the tests, then publish a signed-in build to the private Sites preview. Check the candidate at `https://chords-web-preview-razib.raziber.chatgpt.site`. When that candidate is approved, publish the same source to the public GitHub Pages site. A request to "deploy" means preview; production is updated only when explicitly requested.
+Edit `web/`, run the tests, then publish a build to the public GitHub Pages development path. Check the candidate at `https://raziber.github.io/chords-app-v5/dev/`. When that candidate is approved, publish the same source to the production path at `https://raziber.github.io/chords-app-v5/`. A request to "deploy" means the development path; production is updated only when explicitly requested.
 
 The preview and production frontends use the same live AWS API and library. Playlist changes made on the preview are real account changes.
 
@@ -22,11 +22,11 @@ Without both public `VITE_` values, the app deliberately runs in **Demo mode**. 
 
 ## Build for the live service
 
-The ignored root `local.properties` holds the public AWS API URL and Google OAuth web client ID. Build for the Sites preview at the root path:
+The ignored root `local.properties` holds the public AWS API URL and Google OAuth web client ID. Build for the GitHub Pages development path:
 
 ```powershell
 cd web
-.\scripts\build-live.ps1
+.\scripts\build-live.ps1 -BasePath /chords-app-v5/dev/
 ```
 
 For production on GitHub Pages, build the approved source at `/chords-app-v5/`:
@@ -38,7 +38,7 @@ cd web
 
 The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These are public browser configuration values; never add an AWS secret, Google client secret, or other credential to this build.
 
-Deploy the preview build's `dist/` to the existing owner-only Sites project. Publish production only after approval, using the GitHub Pages build of the same source. Google OAuth must allow the exact origins `https://chords-web-preview-razib.raziber.chatgpt.site` and `https://raziber.github.io` (origins never include a path). API Gateway must allow them through CORS.
+Publish the preview build's `dist/` under `dev/` on the `gh-pages` branch. Publish production only after approval, using the GitHub Pages build of the same source and preserving `dev/`. Both paths share the exact Google OAuth and CORS origin `https://raziber.github.io` (origins never include a path).
 
 Publish the contents of `web/dist/` at the root of a `gh-pages` branch, then select **Deploy from a branch, gh-pages, /(root)** in the repository's Pages settings. No repository secret is needed: the build script reads the two public browser values from the ignored root `local.properties` on the build machine. A GitHub-hosted workflow would need those public values supplied through repository configuration, so this repository does not add one automatically.
 
