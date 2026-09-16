@@ -3,3 +3,5 @@ body,main{min-height:100vh;min-height:100dvh}button{touch-action:manipulation}ma
 header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17,18,15,.92);backdrop-filter:blur(12px)}
 .brand-lockup{display:flex;align-items:center;min-width:0}.brand-lockup .brand{display:inline-flex;align-items:center;gap:7px;padding:10px 4px 10px 0}.brand-icon{display:inline-block;width:27px;height:27px;flex:none;background:currentColor;mask:url('./assets/logo.svg') center/contain no-repeat;-webkit-mask:url('./assets/logo.svg') center/contain no-repeat}.brand-lockup .brand-icon{color:#d9ff68;margin:0}.app-version{color:#afb6a3;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
 @media(max-width:390px){.brand-lockup .brand{font-size:20px}.app-version{font-size:10px}.demo{max-width:95px;line-height:1.1;text-align:center}}
+
+.font-select{width:min(100%,320px);min-height:44px;padding:9px 38px 9px 12px;border:1px solid #515747;border-radius:10px;background:#292c24;color:#f4f3ec;font:inherit;cursor:pointer}.font-select:focus-visible{outline:2px solid #d9ff68;outline-offset:3px}
