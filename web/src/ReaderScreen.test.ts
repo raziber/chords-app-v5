@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { embeddedShapeForChord, safeUltimateGuitarUrl } from './ReaderScreen';
+import { chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -10,18 +10,35 @@ describe('safeUltimateGuitarUrl', () => {
   });
 });
 
-describe('embeddedShapeForChord', () => {
+describe('embeddedShapesForChord', () => {
   it('uses the shape for the transposed chord instead of the original chord', () => {
     const cShape = { frets: [-1, 3, 2, 0, 1, 0] } as ChordShape;
     const dShape = { frets: [-1, -1, 0, 2, 3, 2] } as ChordShape;
     const shapes = { C: [cShape], D: [dShape] };
 
-    expect(embeddedShapeForChord(shapes, 'C', 2)).toBe(dShape);
+    expect(embeddedShapesForChord(shapes, 'C', 2)).toEqual([dShape]);
   });
 
   it('does not reuse an original embedded shape when the transposed shape is absent', () => {
     const cShape = { frets: [-1, 3, 2, 0, 1, 0] } as ChordShape;
 
-    expect(embeddedShapeForChord({ C: [cShape] }, 'C', 2)).toBeUndefined();
+    expect(embeddedShapesForChord({ C: [cShape] }, 'C', 2)).toEqual([]);
+  });
+});
+
+describe('chordShapeDisplay', () => {
+  it('maps high-position frets, fingers, and barres like the native reference', () => {
+    const display = chordShapeDisplay({
+      frets: [-1, 6, 5, 5, 7, -1],
+      fingers: [0, 2, 1, 1, 3, 0],
+      fret: 5,
+      list_capos: [{ fret: 5, startString: 2, lastString: 3 }],
+    });
+
+    expect(display.frets).toEqual([-1, 3, 1, 1, 2, -1]);
+    expect(display.fingers).toEqual([0, 3, 1, 1, 2, 0]);
+    expect(display.baseFret).toBe(5);
+    expect(display.fretCount).toBe(5);
+    expect(display.barres).toEqual([{ fret: 1, startString: 2, endString: 3 }]);
   });
 });

@@ -18,18 +18,42 @@ export function safeUltimateGuitarUrl(value?: string): string | undefined {
   }
 }
 
-export function embeddedShapeForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape | undefined {
-  return shapes?.[transposeChord(chord, steps)]?.[0];
+export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape[] {
+  return shapes?.[transposeChord(chord, steps)] ?? [];
+}
+
+type DisplayBarre = { fret: number; startString: number; endString: number };
+export type ChordShapeDisplay = { frets: number[]; fingers: number[]; baseFret: number; fretCount: number; barres: DisplayBarre[] };
+
+export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordShapeDisplay {
+  const sourceFrets = shape.frets ?? [];
+  const frets = sourceFrets.slice().reverse();
+  const fingers = sourceFrets.map((_, index) => shape.fingers?.[sourceFrets.length - 1 - index] ?? 0);
+  const positiveFrets = frets.filter(fret => fret > 0);
+  const requestedBaseFret = shape.fret ?? shape.base_fret ?? 0;
+  const baseFret = requestedBaseFret > 1 ? requestedBaseFret : positiveFrets.some(fret => fret > 5) ? Math.min(...positiveFrets) : 1;
+  const displayedFrets = frets.map(fret => fret > 0 && baseFret > 1 ? fret - baseFret + 1 : fret);
+  const fretCount = Math.min(10, Math.max(minFretCount, ...displayedFrets.filter(fret => fret > 0), minFretCount));
+  const stringCount = frets.length;
+  const barres = (shape.list_capos ?? shape.listCapos ?? []).flatMap(capo => {
+    const sourceFret = capo.fret, sourceStart = capo.startString ?? capo.start_string, sourceEnd = capo.lastString ?? capo.last_string;
+    if (sourceFret == null || sourceStart == null || sourceEnd == null) return [];
+    const fret = sourceFret > 0 && baseFret > 1 ? sourceFret - baseFret + 1 : sourceFret;
+    const startString = stringCount - 1 - Math.max(sourceStart, sourceEnd);
+    const endString = stringCount - 1 - Math.min(sourceStart, sourceEnd);
+    return fret >= 1 && fret <= fretCount && startString >= 0 && endString < stringCount ? [{ fret, startString, endString }] : [];
+  });
+  return { frets: displayedFrets, fingers, baseFret, fretCount, barres };
 }
 
 export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError }: Props) {
-  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data?:ChordShape} | null>(null);
+  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
   const sourceUrl = safeUltimateGuitarUrl(song.source_url);
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const add = async (id: string) => { try { await api.addSong(id, song.id); setPicker(false); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not add this song.'); } };
-  const chooseShape = async (name: string, embedded?: ChordShape) => { if (embedded) { setShape({name, data:embedded}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data: catalog[0] as ChordShape | undefined}); } catch { setShape({name}); } };
+  const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
   return <>
     <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{song.title}</strong><small>{song.artist}</small></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><button onClick={() => setPicker(!picker)} aria-label="Add to playlist">+</button></div>
     {picker && <div className="add-menu">{library.playlists.filter(p => p.id !== 'liked').map(p => <button key={p.id} onClick={() => add(p.id)}>Add to {p.name}</button>)}{library.playlists.length <= 1 && <span>Create a playlist in Library first.</span>}</div>}
@@ -37,21 +61,35 @@ export function ReaderScreen({ song, library, onBack, onSong, onRefresh, onError
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <div className="sheet">{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
-    {shape && <ShapeModal title={shape.name} shape={shape.data} close={() => setShape(null)}/>} 
+    {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
   </>;
 }
 
-function SongLine({ line, steps, shapes, choose }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data?:ChordShape)=>void }) {
+function SongLine({ line, steps, shapes, choose }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void }) {
   if (line.type === 'empty') return <div className="empty-line"/>;
   if (line.type === 'tab') return <pre className="tab">{(line.lines ?? [line.text ?? '']).join('\n')}</pre>;
   if (line.type === 'lyrics') return <pre>{line.text}</pre>;
   let end = -1;
-  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), left = Math.max(chord.position, end + 1); end = left + name.length; return <button key={index} style={{left:`${left}ch`}} onClick={() => choose(name, embeddedShapeForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
+  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), left = Math.max(chord.position, end + 1); end = left + name.length; return <button key={index} style={{left:`${left}ch`}} onClick={() => choose(name, embeddedShapesForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
 }
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }
 
-function ShapeModal({ title, shape, close }: { title:string; shape?:ChordShape; close:()=>void }) {
-  const frets = shape?.frets ?? [];
-  return <div className="modal-backdrop" onClick={close}><div className="modal" role="dialog" aria-modal="true" aria-label={`${title} chord shape`} onClick={event => event.stopPropagation()}><button className="close" onClick={close}>×</button><p>CHORD</p><h2>{title}</h2>{shape ? <div className="diagram" aria-label={`Fret diagram for ${title}`}>{[0,1,2,3,4,5].map((fret, row) => <div className="diagram-row" key={row}>{frets.slice().reverse().map((value, string) => <i key={string} className={value === fret && fret > 0 ? 'pressed' : ''}>{row === 0 ? (value === 0 ? '○' : value < 0 ? '×' : '') : ''}</i>)}</div>)}</div> : <small>No fingering was supplied for this chord.</small>}</div></div>;
+function ShapeModal({ title, shapes, index, select, close }: { title:string; shapes:ChordShape[]; index:number; select:(index:number)=>void; close:()=>void }) {
+  const shape = shapes[index], display = shape ? chordShapeDisplay(shape) : undefined;
+  return <div className="modal-backdrop" onClick={close}><div className="modal chord-sheet" role="dialog" aria-modal="true" aria-label={`${title} chord shape`} onClick={event => event.stopPropagation()}><button className="close" onClick={close} aria-label="Close">×</button><p>CHORD</p><h2>{title}</h2>{display ? <ChordDiagram title={title} display={display}/> : <small>No fingering was supplied for this chord.</small>}{shapes.length > 1 && <div className="shape-picker"><button onClick={() => select(Math.max(0, index - 1))} disabled={index === 0} aria-label="Previous shape">‹</button><span>{index + 1} / {shapes.length}</span><button onClick={() => select(Math.min(shapes.length - 1, index + 1))} disabled={index === shapes.length - 1} aria-label="Next shape">›</button></div>}</div></div>;
+}
+
+function ChordDiagram({ title, display }: { title:string; display:ChordShapeDisplay }) {
+  const width = 240, left = 45, right = 195, top = 38, gap = 36, stringGap = display.frets.length > 1 ? (right - left) / (display.frets.length - 1) : 0;
+  const height = top + display.fretCount * gap + 18;
+  const x = (string: number) => left + string * stringGap;
+  const hasBarre = (string: number, fret: number) => display.barres.some(barre => barre.fret === fret && string >= barre.startString && string <= barre.endString);
+  return <svg className="diagram" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Fret diagram for ${title}`}>
+    {Array.from({length:display.fretCount + 1}, (_, fret) => <line key={`f${fret}`} className={fret === 0 && display.baseFret === 1 ? 'nut' : 'fret'} x1={left} x2={right} y1={top + fret * gap} y2={top + fret * gap}/>) }
+    {display.frets.map((_, string) => <line key={`s${string}`} className="string" x1={x(string)} x2={x(string)} y1={top} y2={top + display.fretCount * gap}/>) }
+    {display.baseFret > 1 && <text className="base-fret" x={left - 13} y={top + gap * .65}>{display.baseFret}</text>}
+    {display.barres.map((barre, i) => <line key={`b${i}`} className="barre" x1={x(barre.startString)} x2={x(barre.endString)} y1={top + (barre.fret - .5) * gap} y2={top + (barre.fret - .5) * gap}/>) }
+    {display.frets.map((fret, string) => fret <= 0 ? <text key={`m${string}`} className="marker" x={x(string)} y={22}>{fret === 0 ? 'O' : 'X'}</text> : !hasBarre(string, fret) && <g key={`d${string}`}><circle className="finger-dot" cx={x(string)} cy={top + (fret - .5) * gap} r={10}/>{display.fingers[string] > 0 && <text className="finger-number" x={x(string)} y={top + (fret - .5) * gap + 4}>{display.fingers[string]}</text>}</g>)}
+  </svg>;
 }
