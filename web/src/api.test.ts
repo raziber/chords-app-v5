@@ -72,6 +72,12 @@ describe('AWS API contracts', () => {
   });
   it('unwraps GET song envelope', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ song: { id: 'abc', title: 'Song', artist: 'Artist' } }))); expect(await api.song('abc')).toMatchObject({ id: 'abc', title: 'Song' }); });
   it('accepts successful empty playlist item responses', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(undefined, 204))); await expect(api.addSong('liked', 'abc')).resolves.toBeUndefined(); await expect(api.removeSong('liked', 'abc')).resolves.toBeUndefined(); });
+  it('defers Tab4U catalog registration until a library action', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.addSong('liked', 'catalog-id', { id: 'catalog-id', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/9_song.html', search_source: 'tab4u' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ song: { title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/9_song.html' } });
+  });
   it('deletes a playlist through its playlist endpoint', async () => { const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204)); vi.stubGlobal('fetch', fetchMock); await expect(api.deletePlaylist('road-trip')).resolves.toBeUndefined(); expect(fetchMock).toHaveBeenCalledWith('https://api.example/playlists/road-trip', expect.objectContaining({ method: 'DELETE' })); });
   it('sends the reserved liked playlist payload', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ id: 'liked', name: 'Liked Songs', kind: 'liked' })); vi.stubGlobal('fetch', fetchMock); await api.createPlaylist('Liked Songs', 'liked'); expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ id: 'liked', name: 'Liked Songs', kind: 'liked' }); });
 });

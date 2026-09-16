@@ -1,10 +1,10 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { createAwsRepository, songDto } from "./adapters/aws-repository.js";
-import { inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
+import { deterministicSongId, inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
 import { createIngestionService } from "./domain/ingestion.js";
 import { searchSongs } from "./services/search.js";
 import { createUgCollector } from "./services/ug-collector.js";
-import { createTab4uClient } from "./services/tab4u-client.js";
+import { createTab4uClient, validateTab4uSongUrl } from "./services/tab4u-client.js";
 import {
   createPlaylist,
   deletePlaylist,
@@ -131,8 +131,7 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "POST /songs/ingest") {
         if (body.tab4u_collect === true) {
           const result = await tab4uClient.song(body.song_url);
-          const catalogSong = await repository.upsertStub(result.song);
-          return response(200, { ...result, song: { ...result.song, id: catalogSong.id } });
+          return response(200, { ...result, song: { ...result.song, id: deterministicSongId(result.song.source_url) } });
         }
         return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
       }
@@ -162,6 +161,12 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         return response(204, null);
       }
       if (route === "PUT /playlists/{playlistId}/songs/{songId}" || route === "PUT /playlists/{playlistId}/items/{songId}") {
+        if (body.song) {
+          const sourceUrl = validateTab4uSongUrl(body.song.source_url);
+          if (deterministicSongId(sourceUrl) !== path.songId) throw Object.assign(new Error("song id does not match source_url"), { statusCode: 400 });
+          if (!String(body.song.title ?? "").trim() || !String(body.song.artist ?? "").trim()) throw Object.assign(new Error("song title and artist are required"), { statusCode: 400 });
+          await repository.upsertStub({ source_url: sourceUrl, title: body.song.title, artist: body.song.artist });
+        }
         await putPlaylistItem(repository, userId, path.playlistId, path.songId);
         return response(204, null);
       }

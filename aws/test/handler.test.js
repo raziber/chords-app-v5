@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler } from "../src/handler.js";
+import { deterministicSongId } from "../src/domain/normalize.js";
 import { searchSongs } from "../src/services/search.js";
 
 function request(body) {
@@ -66,15 +67,37 @@ test("Tab4U experiment flags route through its server-side client", async () => 
 
 test("Tab4U collect mode returns a parsed reader song", async () => {
   const html = `<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
-  let registered;
-  const repository = { async upsertStub(song) { registered = song; return { id: "catalog-id" }; } };
-  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  const handler = createHandler({}, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
   const result = await handler(request({ song_url: "https://www.tab4u.com/tabs/songs/9_song.html", tab4u_collect: true }));
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).source, "tab4u");
-  assert.equal(JSON.parse(result.body).song.id, "catalog-id");
+  assert.match(JSON.parse(result.body).song.id, /^[a-f0-9-]{36}$/);
   assert.equal(JSON.parse(result.body).song.sections[0].lines[0].chords[0].chord, "Am");
-  assert.equal(registered.source_url, "https://www.tab4u.com/tabs/songs/9_song.html");
+});
+
+test("playlist add registers deferred Tab4U metadata", async () => {
+  const sourceUrl = "https://www.tab4u.com/tabs/songs/9_song.html";
+  const songId = deterministicSongId(sourceUrl);
+  let registered;
+  const repository = {
+    tables: { library: "Library", songs: "Songs" },
+    async upsertStub(song) { registered = song; return { id: songId }; },
+    documentClient: { async send(command) {
+      if (command.input.TableName === "Songs") return { Item: { songId } };
+      if (command.input.Key?.libraryKey === "PLAYLIST#liked") return { Item: { kind: "liked" } };
+      return {};
+    } },
+  };
+  const handler = createHandler(repository);
+  const result = await handler({
+    routeKey: "PUT /playlists/{playlistId}/songs/{songId}",
+    rawPath: `/playlists/liked/songs/${songId}`,
+    pathParameters: { playlistId: "liked", songId },
+    body: JSON.stringify({ song: { title: "Song", artist: "Artist", source_url: sourceUrl } }),
+    requestContext: { http: { method: "PUT" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 204);
+  assert.deepEqual(registered, { title: "Song", artist: "Artist", source_url: sourceUrl });
 });
 
 test("collect flag fetches a snapshot after the ingestion cache miss", async () => {

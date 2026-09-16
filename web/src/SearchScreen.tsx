@@ -59,6 +59,10 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     catalogPage.current = 1; ugPage.current = 1; setIsLoading(true); setIsSearchingLive(false); setIsLoadingMore(false); setError(undefined); setNextToken(undefined); setUgHasMore(false);
     let catalogSucceeded = false;
     let catalogHasResults = false;
+    const provider = term.trim() ? liveSearchProvider(term) : undefined;
+    const tab4uRequest = provider === 'tab4u' ? api.searchTab4u(term, controller.signal) : undefined;
+    const ugRequest = provider === 'ultimate-guitar' ? api.searchUg(term, 1, controller.signal) : undefined;
+    if (provider) setIsSearchingLive(true);
     try {
       const catalog: CatalogResponse = await api.search(term, 1, undefined, controller.signal);
       if (id !== requestId.current) return;
@@ -66,19 +70,17 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     } catch (cause) { if (id !== requestId.current || wasAborted(cause)) return; }
     if (!catalogSucceeded) setResults([]);
     if (!term.trim()) { if (id === requestId.current) setIsLoading(false); return; }
-    setIsSearchingLive(true);
     try {
-      if (liveSearchProvider(term) === 'tab4u') {
-        const tab4u = await api.searchTab4u(term, controller.signal);
+      if (tab4uRequest) {
+        const tab4u = await tab4uRequest;
         if (id === requestId.current) setResults(current => mergeUniqueSongs(current, tab4u.results ?? []));
-      } else {
-        const ug: UgResponse = await api.searchUg(term, 1, controller.signal);
+      } else if (ugRequest) {
+        const ug: UgResponse = await ugRequest;
         if (id === requestId.current) { setResults(current => mergeUniqueSongs(current, ug.results ?? [])); setUgHasMore(Boolean(ug.hasMore)); }
       }
     } catch (cause) {
       if (id === requestId.current && !catalogHasResults && !wasAborted(cause)) {
-        const provider = liveSearchProvider(term) === 'tab4u' ? 'Tab4U' : 'Ultimate Guitar';
-        setError(`${provider} search is unavailable right now.`);
+        setError(`${provider === 'tab4u' ? 'Tab4U' : 'Ultimate Guitar'} search is unavailable right now.`);
       }
     } finally {
       if (id === requestId.current) { setIsLoading(false); setIsSearchingLive(false); }
