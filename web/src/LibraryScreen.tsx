@@ -7,11 +7,10 @@ import type { Playlist, Song } from './types';
 import './search-library.css';
 
 type LibraryData = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; songs: Song[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song) => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song) => void; selectedPlaylistId?: string; openPlaylist: (playlistId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', kind: 'liked' };
 
-export function LibraryScreen({ data, refresh, openSong }: LibraryScreenProps) {
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>();
+export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, openPlaylist, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'rename'; playlist: Playlist }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -60,17 +59,17 @@ export function LibraryScreen({ data, refresh, openSong }: LibraryScreenProps) {
     if (!window.confirm(`Delete “${playlist.name}”? Songs themselves will stay in your library.`)) return;
     void run(async () => {
       await api.deletePlaylist(playlist.id);
-      setSelectedPlaylistId(undefined);
+      closePlaylist();
     });
   };
 
   const content = selected ? (
-    <PlaylistDetail playlist={selected} songs={selectedSongs} close={() => setSelectedPlaylistId(undefined)} openSong={openSong} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} />
+    <PlaylistDetail playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} />
   ) : <div className="library-screen">
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
     <div className="playlist-grid">
-      {playlists.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} count={songsFor(playlist.id).length} open={() => setSelectedPlaylistId(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />)}
+      {playlists.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} count={songsFor(playlist.id).length} open={() => openPlaylist(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />)}
     </div>
   </div>;
 
