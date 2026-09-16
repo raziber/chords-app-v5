@@ -5,3 +5,4 @@ header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17
 @media(max-width:390px){.brand-lockup .brand{font-size:20px}.app-version{font-size:10px}.demo{max-width:95px;line-height:1.1;text-align:center}}
 
 .font-select{width:min(100%,320px);min-height:44px;padding:9px 38px 9px 12px;border:1px solid #515747;border-radius:10px;background:#292c24;color:#f4f3ec;font:inherit;cursor:pointer}.font-select:focus-visible{outline:2px solid #d9ff68;outline-offset:3px}
+.reader-settings-backdrop{background:#0007;align-items:end}.settings-quick{width:min(520px,100%);text-align:left;border-radius:20px 20px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}.settings-quick h2{font-size:28px;margin:4px 0 18px}.settings-quick .setting{margin:0}.settings-quick .font-select{width:100%}@media(min-width:760px){.reader-settings-backdrop{align-items:center}.settings-quick{border-radius:20px}}
