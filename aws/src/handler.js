@@ -129,7 +129,11 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         return response(200, body.ug_only === true ? await ugCollector.search(body) : await searchSongs(repository, body));
       }
       if (route === "POST /songs/ingest") {
-        if (body.tab4u_collect === true) return response(200, await tab4uClient.song(body.song_url));
+        if (body.tab4u_collect === true) {
+          const result = await tab4uClient.song(body.song_url);
+          const catalogSong = await repository.upsertStub(result.song);
+          return response(200, { ...result, song: { ...result.song, id: catalogSong.id } });
+        }
         return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
       }
       if (route === "POST /songs/stubs") {
