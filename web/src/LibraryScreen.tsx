@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
+import { PlaylistCover } from './PlaylistCover';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
 import './search-library.css';
@@ -69,7 +70,7 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
     <div className="playlist-grid">
-      {playlists.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} count={songsFor(playlist.id).length} open={() => openPlaylist(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />)}
+      {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={playlist.id} playlist={playlist} songs={songs} open={() => openPlaylist(playlist.id)} edit={() => setDialog({ mode: 'rename', playlist })} />; })}
     </div>
   </div>;
 
@@ -84,8 +85,8 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
   </>;
 }
 
-function PlaylistCard({ playlist, count, open, edit }: { playlist: Playlist; count: number; open: () => void; edit: () => void }) {
-  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><span className="playlist-icon" aria-hidden="true">{playlist.kind === 'liked' ? '♥' : '♫'}</span><span><strong>{playlist.name}</strong><small>{count} {count === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <button type="button" className="playlist-menu" aria-label={`Rename ${playlist.name}`} onClick={edit}>•••</button>}</article>;
+function PlaylistCard({ playlist, songs, open, edit }: { playlist: Playlist; songs: Song[]; open: () => void; edit: () => void }) {
+  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong><small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <button type="button" className="playlist-menu" aria-label={`Rename ${playlist.name}`} onClick={edit}>•••</button>}</article>;
 }
 
 function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
