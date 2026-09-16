@@ -1,5 +1,5 @@
 const SCOPE = new URL(self.registration.scope);
-const CACHE = `chords-shell-v4-${SCOPE.pathname}`;
+const CACHE = `chords-shell-v5-${SCOPE.pathname}`;
 const CACHE_SUFFIX = `-${SCOPE.pathname}`;
 const SHELL = [new URL('./', SCOPE).href, new URL('index.html', SCOPE).href];
 
