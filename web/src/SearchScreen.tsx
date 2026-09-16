@@ -58,10 +58,11 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     const controller = new AbortController(); requestAbort.current = controller;
     catalogPage.current = 1; ugPage.current = 1; setIsLoading(true); setIsSearchingLive(false); setIsLoadingMore(false); setError(undefined); setNextToken(undefined); setUgHasMore(false);
     let catalogSucceeded = false;
+    let catalogHasResults = false;
     try {
       const catalog: CatalogResponse = await api.search(term, 1, undefined, controller.signal);
       if (id !== requestId.current) return;
-      catalogSucceeded = true; setResults(mergeUniqueSongs([], catalog.results ?? [])); setNextToken(catalog.next_token); setIsLoading(false);
+      catalogSucceeded = true; catalogHasResults = Boolean(catalog.results?.length); setResults(mergeUniqueSongs([], catalog.results ?? [])); setNextToken(catalog.next_token); setIsLoading(false);
     } catch (cause) { if (id !== requestId.current || wasAborted(cause)) return; }
     if (!catalogSucceeded) setResults([]);
     if (!term.trim()) { if (id === requestId.current) setIsLoading(false); return; }
@@ -75,7 +76,10 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
         if (id === requestId.current) { setResults(current => mergeUniqueSongs(current, ug.results ?? [])); setUgHasMore(Boolean(ug.hasMore)); }
       }
     } catch (cause) {
-      if (id === requestId.current && !catalogSucceeded && !wasAborted(cause)) setError('Search is unavailable right now.');
+      if (id === requestId.current && !catalogHasResults && !wasAborted(cause)) {
+        const provider = liveSearchProvider(term) === 'tab4u' ? 'Tab4U' : 'Ultimate Guitar';
+        setError(`${provider} search is unavailable right now.`);
+      }
     } finally {
       if (id === requestId.current) { setIsLoading(false); setIsSearchingLive(false); }
     }

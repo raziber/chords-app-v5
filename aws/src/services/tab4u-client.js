@@ -1,8 +1,14 @@
+import { setDefaultResultOrder } from "node:dns";
+
 const TAB4U_ORIGIN = "https://www.tab4u.com";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 const SEARCH_CACHE_TTL_MS = 5 * 60_000;
 const SEARCH_CACHE_LIMIT = 50;
+
+// Lambda has IPv4 internet egress, while Tab4U advertises IPv6 addresses first.
+// Prefer a reachable address instead of waiting for the request timeout.
+setDefaultResultOrder("ipv4first");
 
 function badRequest(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
