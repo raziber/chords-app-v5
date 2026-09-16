@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$ConfirmProduction
+    [switch]$ConfirmProduction,
+    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,7 +10,7 @@ if (-not $ConfirmProduction) {
     throw 'Production deployment requires -ConfirmProduction.'
 }
 
-$repositoryRoot = Split-Path -Parent $PSScriptRoot
+$repositoryRoot = [System.IO.Path]::GetFullPath($RepositoryRoot)
 $webRoot = Join-Path $repositoryRoot 'web'
 $distRoot = Join-Path $webRoot 'dist'
 $publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-gh-pages-{0}" -f [guid]::NewGuid().ToString('N'))
