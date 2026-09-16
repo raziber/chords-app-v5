@@ -65,6 +65,15 @@ test("searchSongs fetches, parses, and labels the response source", async () => 
   });
 });
 
+test("searchSongs reuses recent results for the same normalized query", async () => {
+  let requests = 0;
+  const html = `<a class="ruSongLink" href="tabs/songs/241_song.html"><div class="sNameI19">Song /</div><div class="aNameI19">Artist</div></a>`;
+  const client = createTab4uClient({ fetchImpl: async () => { requests += 1; return response(html); } });
+  await client.searchSongs(" Song ");
+  await client.searchSongs("song");
+  assert.equal(requests, 1);
+});
+
 test("strictly accepts only canonical HTTPS Tab4U song URLs", () => {
   const url = "https://www.tab4u.com/tabs/songs/241_song.html";
   assert.equal(validateTab4uSongUrl(`${url}?type=piano#song`), url);

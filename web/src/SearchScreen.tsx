@@ -6,6 +6,11 @@ import './search-library.css';
 
 type CatalogResponse = { results?: Song[]; next_token?: string };
 type UgResponse = { results?: Song[]; hasMore?: boolean };
+export type LiveSearchProvider = 'ultimate-guitar' | 'tab4u';
+
+export function liveSearchProvider(query: string): LiveSearchProvider {
+  return /[\u0590-\u05ff]/.test(query) ? 'tab4u' : 'ultimate-guitar';
+}
 
 export function ultimateGuitarSearchUrl(query: string): string {
   return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query.trim())}`;
@@ -44,35 +49,43 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
 export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
   const [query, setQuery] = useState(''), [results, setResults] = useState<Song[]>([]);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
-  const [isLoading, setIsLoading] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
+  const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
   const requestAbort = useRef<AbortController>(), paginationAbort = useRef<AbortController>();
 
   const search = async (term: string, id = ++requestId.current) => {
     requestAbort.current?.abort(); paginationAbort.current?.abort();
     const controller = new AbortController(); requestAbort.current = controller;
-    catalogPage.current = 1; ugPage.current = 1; setIsLoading(true); setIsLoadingMore(false); setError(undefined); setNextToken(undefined); setUgHasMore(false);
+    catalogPage.current = 1; ugPage.current = 1; setIsLoading(true); setIsSearchingLive(false); setIsLoadingMore(false); setError(undefined); setNextToken(undefined); setUgHasMore(false);
     let catalogSucceeded = false;
     try {
       const catalog: CatalogResponse = await api.search(term, 1, undefined, controller.signal);
       if (id !== requestId.current) return;
-      catalogSucceeded = true; setResults(mergeUniqueSongs([], catalog.results ?? [])); setNextToken(catalog.next_token);
+      catalogSucceeded = true; setResults(mergeUniqueSongs([], catalog.results ?? [])); setNextToken(catalog.next_token); setIsLoading(false);
     } catch (cause) { if (id !== requestId.current || wasAborted(cause)) return; }
     if (!catalogSucceeded) setResults([]);
     if (!term.trim()) { if (id === requestId.current) setIsLoading(false); return; }
-    const [ug, tab4u] = await Promise.allSettled([api.searchUg(term, 1, controller.signal), api.searchTab4u(term, controller.signal)]);
-    if (id !== requestId.current) return;
-    if (ug.status === 'fulfilled') { setResults(current => mergeUniqueSongs(current, ug.value.results ?? [])); setUgHasMore(Boolean(ug.value.hasMore)); }
-    if (tab4u.status === 'fulfilled') setResults(current => mergeUniqueSongs(current, tab4u.value.results ?? []));
-    if (!catalogSucceeded && ug.status === 'rejected' && tab4u.status === 'rejected' && !wasAborted(ug.reason)) setError('Search is unavailable right now.');
-    if (id === requestId.current) setIsLoading(false);
+    setIsSearchingLive(true);
+    try {
+      if (liveSearchProvider(term) === 'tab4u') {
+        const tab4u = await api.searchTab4u(term, controller.signal);
+        if (id === requestId.current) setResults(current => mergeUniqueSongs(current, tab4u.results ?? []));
+      } else {
+        const ug: UgResponse = await api.searchUg(term, 1, controller.signal);
+        if (id === requestId.current) { setResults(current => mergeUniqueSongs(current, ug.results ?? [])); setUgHasMore(Boolean(ug.hasMore)); }
+      }
+    } catch (cause) {
+      if (id === requestId.current && !catalogSucceeded && !wasAborted(cause)) setError('Search is unavailable right now.');
+    } finally {
+      if (id === requestId.current) { setIsLoading(false); setIsSearchingLive(false); }
+    }
   };
 
   useEffect(() => { const id = ++requestId.current; const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
-    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); setQuery(value);
+    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); setQuery(value);
   };
 
   const loadMore = async () => {
@@ -95,10 +108,10 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
   return <div className="search-screen">
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
     <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
-    <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{isLoading && <i role="status">Loading…</i>}</div>
+    <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={() => void search(query)}>Retry</button></div>}
     <div className="song-list" aria-busy={isLoading}>{results.map(song => <SearchSongCard key={`${song.search_source}-${song.id}`} song={song} openSong={openSong} />)}</div>
-    {!isLoading && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
+    {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}
   </div>;

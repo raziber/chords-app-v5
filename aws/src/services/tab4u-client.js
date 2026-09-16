@@ -1,6 +1,8 @@
 const TAB4U_ORIGIN = "https://www.tab4u.com";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+const SEARCH_CACHE_TTL_MS = 5 * 60_000;
+const SEARCH_CACHE_LIMIT = 50;
 
 function badRequest(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
@@ -194,14 +196,21 @@ async function fetchHtml(url, fetchImpl) {
 }
 
 export function createTab4uClient({ fetchImpl = fetch } = {}) {
+  const searchCache = new Map();
   return {
     async search(query) {
       const url = buildTab4uSearchUrl(query);
       return fetchHtml(url, fetchImpl);
     },
     async searchSongs(query) {
+      const key = String(query ?? "").trim().toLocaleLowerCase("he");
+      const cached = searchCache.get(key);
+      if (cached && cached.expiresAt > Date.now()) return cached.value;
       const response = await this.search(query);
-      return { results: parseTab4uSearchResults(response.html), source: "tab4u" };
+      const value = { results: parseTab4uSearchResults(response.html), source: "tab4u" };
+      searchCache.set(key, { expiresAt: Date.now() + SEARCH_CACHE_TTL_MS, value });
+      if (searchCache.size > SEARCH_CACHE_LIMIT) searchCache.delete(searchCache.keys().next().value);
+      return value;
     },
     async song(songUrl) {
       const url = validateTab4uSongUrl(songUrl);

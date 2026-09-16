@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
 
-import { liveSearchFailureMessage, mergeUniqueSongs, normalizedSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
+import { liveSearchFailureMessage, liveSearchProvider, mergeUniqueSongs, normalizedSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -31,6 +31,13 @@ describe('ultimateGuitarSearchUrl', () => {
     expect(ultimateGuitarSearchUrl('  Hello & Goodbye /  ')).toBe(
       'https://www.ultimate-guitar.com/search.php?search_type=title&value=Hello%20%26%20Goodbye%20%2F',
     );
+  });
+});
+
+describe('liveSearchProvider', () => {
+  it('routes Hebrew searches to Tab4U and other searches to Ultimate Guitar', () => {
+    expect(liveSearchProvider('אקדח')).toBe('tab4u');
+    expect(liveSearchProvider('Wonderwall')).toBe('ultimate-guitar');
   });
 });
 

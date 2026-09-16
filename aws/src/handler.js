@@ -15,6 +15,7 @@ import {
 } from "./services/library.js";
 
 let defaultRepository;
+let defaultHandler;
 
 function response(statusCode, body) {
   return {
@@ -175,5 +176,6 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
 
 export async function handler(event) {
   defaultRepository ??= createAwsRepository();
-  return createHandler(defaultRepository)(event);
+  defaultHandler ??= createHandler(defaultRepository);
+  return defaultHandler(event);
 }
