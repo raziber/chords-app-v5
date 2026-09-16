@@ -30,6 +30,18 @@ export function songDirection(song: Song): 'rtl' | 'ltr' {
   return hebrew > latin ? 'rtl' : 'ltr';
 }
 
+export function chordDisplayOffsets(chords: { chord: string; position: number }[], names: string[], rtl: boolean): number[] {
+  const lineWidth = Math.max(0, ...chords.map((chord, index) => chord.position + names[index].length));
+  const raw = chords.map((chord, index) => rtl ? lineWidth - chord.position - names[index].length : chord.position);
+  const offsets = raw.slice();
+  let end = -1;
+  [...raw.keys()].sort((left, right) => raw[left] - raw[right]).forEach(index => {
+    offsets[index] = Math.max(raw[index], end + 1);
+    end = offsets[index] + names[index].length;
+  });
+  return offsets;
+}
+
 type DisplayBarre = { fret: number; startString: number; endString: number };
 export type ChordShapeDisplay = { frets: number[]; fingers: number[]; baseFret: number; fretCount: number; barres: DisplayBarre[] };
 
@@ -78,8 +90,10 @@ function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:numbe
   if (line.type === 'empty') return <div className="empty-line"/>;
   if (line.type === 'tab') return <pre className="tab">{(line.lines ?? [line.text ?? '']).join('\n')}</pre>;
   if (line.type === 'lyrics') return <pre>{line.text}</pre>;
-  let end = -1;
-  return <div className="chords">{line.chords?.map((chord, index) => { const name = transposeChord(chord.chord, steps), offset = Math.max(chord.position, end + 1); end = offset + name.length; return <button key={index} style={rtl ? {right:`${offset}ch`} : {left:`${offset}ch`}} onClick={() => choose(name, embeddedShapesForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
+  const chords = line.chords ?? [];
+  const names = chords.map(chord => transposeChord(chord.chord, steps));
+  const offsets = chordDisplayOffsets(chords, names, rtl);
+  return <div className="chords">{chords.map((chord, index) => { const name = names[index], offset = offsets[index]; return <button key={index} dir="ltr" style={rtl ? {right:`${offset}ch`} : {left:`${offset}ch`}} onClick={() => choose(name, embeddedShapesForChord(shapes, chord.chord, steps))}>{name}</button>; })}</div>;
 }
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }

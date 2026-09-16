@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -14,6 +14,19 @@ describe('songDirection', () => {
   it('detects Hebrew songs as RTL and English songs as LTR', () => {
     expect(songDirection({ id: '1', title: 'אקדח', artist: 'אביתר בנאי', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'מילים לשיר' }] }] })).toBe('rtl');
     expect(songDirection({ id: '2', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'English lyrics' }] }] })).toBe('ltr');
+  });
+});
+
+describe('chordDisplayOffsets', () => {
+  it('mirrors chord order for RTL lines while preserving LTR order', () => {
+    const chords = [{ chord: 'Gm', position: 0 }, { chord: 'F', position: 3 }, { chord: 'D', position: 5 }];
+    expect(chordDisplayOffsets(chords, ['Gm', 'F', 'D'], false)).toEqual([0, 3, 5]);
+    expect(chordDisplayOffsets(chords, ['Gm', 'F', 'D'], true)).toEqual([4, 2, 0]);
+  });
+
+  it('keeps transposed chord names from overlapping after mirroring', () => {
+    const chords = [{ chord: 'C', position: 0 }, { chord: 'D', position: 2 }];
+    expect(chordDisplayOffsets(chords, ['C#m', 'D#m'], true)).toEqual([4, 0]);
   });
 });
 
