@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, usesLoadedSong } from './navigation';
+import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -24,6 +24,10 @@ describe('reader back navigation', () => {
 
   it('represents a playlist as its own browser history entry', () => {
     expect(playlistHistoryState('empty-playlist')).toEqual({ view: 'library', playlistId: 'empty-playlist' });
+  });
+
+  it('represents a curated playlist as a home history entry', () => {
+    expect(catalogPlaylistHistoryState('decades')).toEqual({ view: 'home', catalogPlaylistId: 'decades' });
   });
 
   it('does not send an already parsed numeric Tab4U song through UG ingestion', () => {

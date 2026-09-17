@@ -28,6 +28,7 @@ const tables = {
   search: process.env.SONG_SEARCH_TABLE,
   shapes: process.env.CHORD_SHAPES_TABLE,
   library: process.env.USER_LIBRARY_TABLE,
+  catalogPlaylists: process.env.CATALOG_PLAYLISTS_TABLE,
   ingestion: process.env.INGESTION_STATE_TABLE,
 };
 
@@ -246,6 +247,25 @@ export async function batchGetSongs(repository, songIds) {
     if (keys.length > 0) throw new Error(`DynamoDB left ${keys.length} reads unprocessed`);
   }
   return items;
+}
+
+export async function batchGetSongsBySourceUrl(repository, sourceUrls) {
+  const uniqueUrls = [...new Set(sourceUrls)].filter(Boolean);
+  const aliases = [];
+  for (let offset = 0; offset < uniqueUrls.length; offset += 100) {
+    let keys = uniqueUrls.slice(offset, offset + 100).map((sourceUrl) => ({ aliasKey: sourceAliasKey(sourceUrl) }));
+    for (let attempt = 0; keys.length > 0 && attempt < 8; attempt += 1) {
+      const result = await repository.documentClient.send(new BatchGetCommand({ RequestItems: { [repository.tables.aliases]: { Keys: keys } } }));
+      aliases.push(...(result.Responses?.[repository.tables.aliases] ?? []));
+      keys = result.UnprocessedKeys?.[repository.tables.aliases]?.Keys ?? [];
+      if (keys.length > 0) await new Promise((resolve) => setTimeout(resolve, 25 * (2 ** attempt)));
+    }
+    if (keys.length > 0) throw new Error(`DynamoDB left ${keys.length} alias reads unprocessed`);
+  }
+  const songs = await batchGetSongs(repository, aliases.map((alias) => alias.songId));
+  const songsById = new Map(songs.map((song) => [song.songId, song]));
+  const aliasByKey = new Map(aliases.map((alias) => [alias.aliasKey, alias]));
+  return new Map(uniqueUrls.map((sourceUrl) => [sourceUrl, songsById.get(aliasByKey.get(sourceAliasKey(sourceUrl))?.songId)]).filter(([, song]) => song));
 }
 
 export { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand };

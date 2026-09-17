@@ -5,6 +5,7 @@ import { createIngestionService } from "./domain/ingestion.js";
 import { searchSongs } from "./services/search.js";
 import { createUgCollector } from "./services/ug-collector.js";
 import { createTab4uClient, validateTab4uSongUrl } from "./services/tab4u-client.js";
+import { getCatalogPlaylist, listCatalogPlaylists } from "./services/catalog-playlists.js";
 import {
   createPlaylist,
   deletePlaylist,
@@ -153,6 +154,8 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "GET /artists/{artistKey}/songs") return response(200, await getArtistSongs(repository, path.artistKey, event.queryStringParameters ?? {}));
       if (route === "GET /chord-shapes") return response(200, await getChordShapes(repository, event.queryStringParameters ?? {}));
+      if (route === "GET /catalog/playlists") return response(200, await listCatalogPlaylists(repository));
+      if (route === "GET /catalog/playlists/{playlistId}") return response(200, await getCatalogPlaylist(repository, path.playlistId));
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
       if (route === "POST /playlists") return response(201, await createPlaylist(repository, userId, body));
       if (route === "PATCH /playlists/{playlistId}") return response(200, await renamePlaylist(repository, userId, path.playlistId, body.name));

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { CatalogPlaylists } from './CatalogPlaylists';
 import { SongCover } from './SongCover';
 import type { Song } from './types';
 import './search-library.css';
@@ -79,7 +80,7 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
   return catalogSucceeded ? 'Ultimate Guitar search is unavailable right now. Try the direct UG link below.' : 'Search is unavailable right now. Try the direct UG link below.';
 }
 
-export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
+export function SearchScreen({ openSong, selectedPlaylistId, openPlaylist, closePlaylist }: { openSong: (song: Song) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
   const [query, setQuery] = useState(''), [results, setResults] = useState<Song[]>([]);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
@@ -146,6 +147,8 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
 
   const groupedResults = groupSongResults(results);
 
+  if (selectedPlaylistId) return <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong}/>;
+
   return <div className="search-screen">
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
     <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
@@ -155,6 +158,7 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}
+    {!query.trim() && <CatalogPlaylists openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong}/>}
   </div>;
 }
 

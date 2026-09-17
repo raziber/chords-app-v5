@@ -67,6 +67,8 @@ Resources:
         GetSongBySource: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/by-source } }
         GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/artists/{artistKey}/songs' } }
         ChordShapes: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /chord-shapes } }
+        CatalogPlaylists: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /catalog/playlists } }
+        CatalogPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/catalog/playlists/{playlistId}' } }
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }
         RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/playlists/{playlistId}' } }
@@ -167,9 +169,16 @@ Resources:
       AttributeDefinitions:
         - { AttributeName: catalogPlaylistId, AttributeType: S }
         - { AttributeName: catalogKey, AttributeType: S }
+        - { AttributeName: entityType, AttributeType: S }
       KeySchema:
         - { AttributeName: catalogPlaylistId, KeyType: HASH }
         - { AttributeName: catalogKey, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: EntityTypeIndex
+          KeySchema:
+            - { AttributeName: entityType, KeyType: HASH }
+            - { AttributeName: catalogPlaylistId, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       SSESpecification: { SSEEnabled: true }
 
