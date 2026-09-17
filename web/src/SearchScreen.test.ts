@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
 
-import { liveSearchFailureMessage, liveSearchProvider, mergeUniqueSongs, normalizedSourceUrl, ultimateGuitarSearchUrl } from './SearchScreen';
+import { groupSongResults, liveSearchFailureMessage, liveSearchProvider, mergeUniqueSongs, normalizedSourceUrl, songGroupKey, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -23,6 +23,26 @@ describe('mergeUniqueSongs', () => {
     const cached = { ...song('cached'), source_url: 'https://www.tab4u.com/tabs/songs/241_song.html#x' };
     const live = { ...song('241'), source_url: 'https://www.tab4u.com/tabs/songs/241_song.html' };
     expect(mergeUniqueSongs([cached], [live])).toEqual([cached]);
+  });
+});
+
+describe('groupSongResults', () => {
+  it('collapses UG versions and chooses the most-voted one as the primary result', () => {
+    const chords = { ...song('1'), title: 'Thinking Out Loud', type: 'Chords', votes: 12, source_url: 'https://tabs.ultimate-guitar.com/tab/ed-sheeran/thinking-out-loud-chords-1' };
+    const tab = { ...song('2'), title: 'Thinking Out Loud', type: 'Tab', votes: 80, source_url: 'https://tabs.ultimate-guitar.com/tab/ed-sheeran/thinking-out-loud-ver-3-tab-2' };
+    const ukulele = { ...song('3'), title: 'Thinking Out Loud', type: 'Ukulele', votes: 5, source_url: 'https://tabs.ultimate-guitar.com/tab/ed-sheeran/thinking-out-loud-ukulele-3' };
+
+    const [group] = groupSongResults([chords, tab, ukulele]);
+
+    expect(group.primary).toBe(tab);
+    expect(group.variants).toEqual([tab, chords, ukulele]);
+    expect(songGroupKey(chords)).toBe(songGroupKey(tab));
+  });
+
+  it('keeps the first occurrence order between different songs', () => {
+    const beta = { ...song('b'), votes: 1 };
+    const alpha = { ...song('a'), votes: 999 };
+    expect(groupSongResults([beta, alpha]).map(group => group.primary.id)).toEqual(['b', 'a']);
   });
 });
 

@@ -6,7 +6,37 @@ import './search-library.css';
 
 type CatalogResponse = { results?: Song[]; next_token?: string };
 type UgResponse = { results?: Song[]; hasMore?: boolean };
+export type SongResultGroup = { primary: Song; variants: Song[] };
 export type LiveSearchProvider = 'ultimate-guitar' | 'tab4u';
+
+const UG_TRAILING_SEGMENT = /-(?:ver-\d+|\d+|chords|tab|tabs|bass|ukulele|official|tab-pro|pro|guitar-pro|power|drums|video)$/i;
+
+export function songGroupKey(song: Song): string {
+  const sourceUrl = normalizedSourceUrl(song.source_url);
+  if (sourceUrl) {
+    const tabIndex = sourceUrl.indexOf('/tab/');
+    if (tabIndex >= 0) {
+      let slug = sourceUrl.slice(tabIndex).split(/[?#]/, 1)[0];
+      while (UG_TRAILING_SEGMENT.test(slug)) slug = slug.replace(UG_TRAILING_SEGMENT, '');
+      return `ug:${slug.toLocaleLowerCase()}`;
+    }
+  }
+  const title = song.title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  const artist = song.artist.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  return title && artist ? `song:${artist}|${title}` : `id:${song.id}`;
+}
+
+export function groupSongResults(results: Song[]): SongResultGroup[] {
+  const groups = new Map<string, Song[]>();
+  results.forEach(song => {
+    const key = songGroupKey(song);
+    groups.set(key, [...(groups.get(key) ?? []), song]);
+  });
+  return [...groups.values()].map(variants => {
+    const sorted = [...variants].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || (a.type ?? '').localeCompare(b.type ?? ''));
+    return { primary: sorted[0], variants: sorted };
+  });
+}
 
 export function liveSearchProvider(query: string): LiveSearchProvider {
   return /[\u0590-\u05ff]/.test(query) ? 'tab4u' : 'ultimate-guitar';
@@ -111,19 +141,26 @@ export function SearchScreen({ openSong }: { openSong: (song: Song) => void }) {
     if (id === requestId.current) setIsLoadingMore(false);
   };
 
+  const groupedResults = groupSongResults(results);
+
   return <div className="search-screen">
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
     <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
     <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={() => void search(query)}>Retry</button></div>}
-    <div className="song-list" aria-busy={isLoading}>{results.map(song => <SearchSongCard key={`${song.search_source}-${song.id}`} song={song} openSong={openSong} />)}</div>
+    <div className="song-list" aria-busy={isLoading}>{groupedResults.map(group => <SearchSongCard key={songGroupKey(group.primary)} group={group} openSong={openSong} />)}</div>
     {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}
   </div>;
 }
 
-function SearchSongCard({ song, openSong }: { song: Song; openSong: (song: Song) => void }) {
+function SearchSongCard({ group, openSong }: { group: SongResultGroup; openSong: (song: Song) => void }) {
+  const song = group.primary;
   const source = song.search_source === 'ultimate-guitar' ? 'Ultimate Guitar' : song.search_source === 'tab4u' ? 'Tab4U' : undefined;
-  return <button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{[song.artist, song.tonality, song.type].filter(Boolean).join(' · ')}</small>{source && <small className="song-source">Source: {source}</small>}</span><em aria-hidden="true">›</em></button>;
+  const otherVersions = group.variants.slice(1);
+  return <div className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`}>
+    <button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{[song.artist, song.tonality, song.type].filter(Boolean).join(' · ')}</small>{source && <small className="song-source">Source: {source}</small>}</span>{otherVersions.length === 0 && <em aria-hidden="true">›</em>}</button>
+    {otherVersions.length > 0 && <details className="song-versions-menu"><summary aria-label={`Other versions of ${song.title}`}>⋮</summary><div><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</div></details>}
+  </div>;
 }
