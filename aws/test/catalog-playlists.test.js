@@ -22,11 +22,11 @@ test('catalog playlist detail preserves curated order and omits unavailable song
   const repository = {
     tables: { catalogPlaylists: 'Catalog', aliases: 'Aliases', songs: 'Songs' },
     documentClient: { async send(command) {
+      if (command.input.Key?.catalogKey === 'META') return { Item: { catalogPlaylistId: 'mix', catalogKey: 'META', entityType: 'PLAYLIST', name: 'Mix' } };
       if (command instanceof QueryCommand) return { Items: [
-        { catalogPlaylistId: 'mix', catalogKey: 'META', entityType: 'PLAYLIST', name: 'Mix' },
         { catalogPlaylistId: 'mix', catalogKey: 'ITEM#2', entityType: 'ITEM', source_url: 'https://tabs.ultimate-guitar.com/tab/a/two-2', ordinal: 2 },
         { catalogPlaylistId: 'mix', catalogKey: 'ITEM#1', entityType: 'ITEM', source_url: 'https://tabs.ultimate-guitar.com/tab/a/one-1', ordinal: 1 },
-      ] };
+      ], LastEvaluatedKey: { catalogPlaylistId: 'mix', catalogKey: 'ITEM#2' } };
       assert.ok(command instanceof BatchGetCommand);
       if (command.input.RequestItems.Aliases) return { Responses: { Aliases: [{ aliasKey: command.input.RequestItems.Aliases.Keys[0].aliasKey, songId: 'one' }] } };
       return { Responses: { Songs: [{ songId: 'one', title: 'One', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/a/one-1' }] } };
@@ -35,4 +35,5 @@ test('catalog playlist detail preserves curated order and omits unavailable song
   const result = await getCatalogPlaylist(repository, 'mix');
   assert.deepEqual(result.playlist, { id: 'mix', name: 'Mix' });
   assert.deepEqual(result.songs.map((song) => song.id), ['one']);
+  assert.ok(result.next_token);
 });

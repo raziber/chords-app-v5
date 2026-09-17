@@ -68,7 +68,7 @@ export const api = {
     return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:sourceUrl,votes,collect:true}) })).song;
   },
   async catalogPlaylists() { if (isDemo) return { playlists: [] as CatalogPlaylist[] }; return request<{playlists:CatalogPlaylist[]}>('/catalog/playlists'); },
-  async catalogPlaylist(id:string) { if (isDemo) throw new Error('Curated playlists are available in the connected app.'); return request<{playlist:CatalogPlaylist;songs:Song[]}>(`/catalog/playlists/${encodeURIComponent(id)}`); },
+  async catalogPlaylist(id:string, nextToken?:string) { if (isDemo) throw new Error('Curated playlists are available in the connected app.'); const query = nextToken ? `?next_token=${encodeURIComponent(nextToken)}` : ''; return request<{playlist:CatalogPlaylist;songs:Song[];next_token?:string}>(`/catalog/playlists/${encodeURIComponent(id)}${query}`); },
   async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:{playlist_id:string;song_id:string}[];songs:Song[]}>('/library'); },
   async createPlaylist(name:string, kind:'user'|'liked'='user') { if(isDemo){const d=getDemoLibrary();const p={id:kind==='liked'?'liked':crypto.randomUUID(),name,kind};if(!d.playlists.some((x:Playlist)=>x.id===p.id))d.playlists.push(p);saveDemoLibrary(d);return p;} return request<Playlist>('/playlists',{method:'POST',body:JSON.stringify({id:kind==='liked'?'liked':undefined,name,kind})}); },
   async renamePlaylist(id:string,name:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist)=>x.id===id);p.name=name;saveDemoLibrary(d);return p;} return request<Playlist>(`/playlists/${id}`,{method:'PATCH',body:JSON.stringify({name})}); },
