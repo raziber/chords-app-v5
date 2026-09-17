@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
@@ -98,7 +98,15 @@ function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePl
 }
 
 function PlaylistSong({ playlist, song, otherVersions, openSong, removeSong, pending }: { playlist: Playlist; song: Song; otherVersions: Song[]; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean }) {
-  return <div className="library-song"><button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><details className="song-versions-menu playlist-song-menu"><summary aria-label={`Actions for ${song.title}`}>⋮</summary><div>{otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}<button type="button" className="danger" disabled={pending} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSong(playlist.id, song); }}>Remove from playlist</button></div></details></div>;
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => { if (menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open = false; };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && menu.current?.open) { menu.current.open = false; menu.current.querySelector('summary')?.focus(); } };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeOnEscape); };
+  }, []);
+  return <div className="library-song"><button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><details ref={menu} className="song-versions-menu playlist-song-menu"><summary aria-label={`Actions for ${song.title}`}>⋮</summary><div>{otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}<button type="button" className="danger" disabled={pending} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSong(playlist.id, song); }}>Remove from playlist</button></div></details></div>;
 }
 
 function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {
