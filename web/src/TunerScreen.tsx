@@ -1,68 +1,80 @@
 import { useEffect, useRef, useState } from 'react';
-import { TunerProcessor, type TunerState } from './tuner';
+import { TunerProcessor, type TunerReading, type TunerState } from './tuner';
+import './tuner.css';
+
+type HistoryPoint = { time: number; cents: number | null };
+const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
+
+function pointOnDial(cents: number, radius: number) {
+  const angle = (-125 + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * 250 - 90) * Math.PI / 180;
+  return { x: 150 + radius * Math.cos(angle), y: 150 + radius * Math.sin(angle) };
+}
+
+function TunerDial({ reading }: { reading: TunerReading }) {
+  const visible = reading.note !== null && reading.cents !== null;
+  const cents = reading.cents ?? 0;
+  const tip = pointOnDial(cents, 112);
+  const ticks = Array.from({ length: 11 }, (_, index) => -50 + index * 10);
+  return <div className={`meter-card ${reading.state}`}>
+    <svg className="tuner-meter" viewBox="0 0 300 300" role="img" aria-label={visible ? `${reading.note}${reading.octave}, ${Math.round(cents)} cents` : 'Waiting for a note'}>
+      <path className="meter-arc" d="M 34 219 A 125 125 0 1 1 266 219" />
+      <path className="meter-good" d="M 137 27 A 125 125 0 0 1 163 27" />
+      {ticks.map(value => { const outer = pointOnDial(value, 125), inner = pointOnDial(value, value % 50 === 0 ? 106 : 112), label = pointOnDial(value, 92); return <g key={value}>
+        <line className={value % 50 === 0 ? 'meter-tick major' : 'meter-tick'} x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y} />
+        {(value % 50 === 0) && <text className="meter-label" x={label.x} y={label.y}>{value > 0 ? `+${value}` : value}</text>}
+      </g>; })}
+      {visible && <line className="meter-needle" x1="150" y1="150" x2={tip.x} y2={tip.y} />}
+      <circle className="needle-pin" cx="150" cy="150" r="5" />
+      <text className="meter-note" x="150" y="153">{reading.note ?? '—'}</text>
+      <text className="meter-cents" x="150" y="185">{visible ? `${cents > 0 ? '+' : ''}${cents.toFixed(1)} cents` : 'Play a note'}</text>
+    </svg>
+  </div>;
+}
+
+function ToneHistory({ points }: { points: HistoryPoint[] }) {
+  const now = points.at(-1)?.time ?? 0;
+  const plot = points.filter(point => point.time >= now - 3000);
+  const segments: string[] = []; let current = '';
+  for (const point of plot) {
+    if (point.cents === null) { if (current) segments.push(current); current = ''; continue; }
+    const x = 12 + Math.max(0, 276 - ((now - point.time) / 3000) * 276);
+    const y = 48 - (Math.max(-50, Math.min(50, point.cents)) / 50) * 34;
+    current += `${current ? ' L' : 'M'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  if (current) segments.push(current);
+  return <div className="tone-history"><div className="history-heading"><span>Pitch stability</span><small>last 3 seconds</small></div><svg viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Recent pitch accuracy">
+    <line x1="12" y1="14" x2="288" y2="14" /><line className="history-center" x1="12" y1="48" x2="288" y2="48" /><line x1="12" y1="82" x2="288" y2="82" />
+    <text x="286" y="43">0</text>{segments.map((path, index) => <path key={index} d={path} />)}
+  </svg></div>;
+}
 
 export function TunerScreen() {
-  const [note, setNote] = useState('—');
-  const [cents, setCents] = useState<number | null>(null);
-  const [state, setState] = useState<TunerState>('silence');
-  const [message, setMessage] = useState('Tap start to use your microphone.');
+  const [reading, setReading] = useState<TunerReading>(EMPTY);
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [message, setMessage] = useState('Tap start and allow microphone access.');
   const [active, setActive] = useState(false);
   const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number } | null>(null);
-
-  const stop = () => {
-    const current = resource.current;
-    if (!current) return;
-    cancelAnimationFrame(current.frame);
-    current.stream.getTracks().forEach(track => track.stop());
-    void current.context.close();
-    resource.current = null;
-    setActive(false);
-    setState('silence');
-    setMessage('Microphone stopped.');
-  };
+  const stop = () => { const current = resource.current; if (!current) return; cancelAnimationFrame(current.frame); current.stream.getTracks().forEach(track => track.stop()); void current.context.close(); resource.current = null; setActive(false); setReading(EMPTY); setHistory([]); setMessage('Microphone stopped.'); };
   useEffect(() => stop, []);
 
   const start = async () => {
     stop();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const context = new AudioContext();
-      await context.resume();
-      const highPass = context.createBiquadFilter();
-      highPass.type = 'highpass'; highPass.frequency.value = 40;
-      const lowPass = context.createBiquadFilter();
-      lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 4096;
-      analyser.smoothingTimeConstant = 0;
+      const context = new AudioContext(); await context.resume();
+      const highPass = context.createBiquadFilter(); highPass.type = 'highpass'; highPass.frequency.value = 40;
+      const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
+      const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
       context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
-      const samples = new Float32Array(analyser.fftSize);
-      const processor = new TunerProcessor(context.sampleRate);
-      let lastAnalysis = 0;
-      const tick = (now: number) => {
-        if (now - lastAnalysis >= 33) {
-          lastAnalysis = now;
-          analyser.getFloatTimeDomainData(samples);
-          const result = processor.process(samples, now);
-          setState(result.state);
-          if (result.note && result.octave !== null && result.cents !== null) {
-            setNote(`${result.note}${result.octave}`);
-            setCents(Math.round(result.cents));
-          } else if (result.state !== 'unstable') {
-            setNote('—');
-            setCents(null);
-          }
-        }
-        if (resource.current) resource.current.frame = requestAnimationFrame(tick);
-      };
-      resource.current = { stream, context, frame: requestAnimationFrame(tick) };
-      setActive(true);
-      setMessage('Listening — play one string.');
-    } catch {
-      setMessage('Microphone permission is needed for the tuner.');
-    }
+      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate); let lastAnalysis = 0;
+      const tick = (now: number) => { if (now - lastAnalysis >= 33) { lastAnalysis = now; analyser.getFloatTimeDomainData(samples); const next = processor.process(samples, now); setReading(next); setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120)); } if (resource.current) resource.current.frame = requestAnimationFrame(tick); };
+      resource.current = { stream, context, frame: requestAnimationFrame(tick) }; setActive(true); setMessage('Listening');
+    } catch { setMessage('Microphone permission is needed. Check your browser settings and try again.'); }
   };
 
-  const guidance = state === 'in-tune' ? 'In tune' : cents === null ? message : cents < -5 ? 'Tune up' : cents > 5 ? 'Tune down' : 'Hold steady';
-  return <div className="tuner"><p>CHROMATIC TUNER</p><h1>Stay in tune.</h1><div className={`tuner-dial ${state}`} aria-live="polite"><span>{note}</span></div><p>{cents === null ? guidance : `${cents > 0 ? '+' : ''}${cents} cents · ${guidance}`}</p><button className="primary" onClick={active ? stop : start}>{active ? 'Stop tuner' : 'Start tuner'}</button></div>;
+  const status: Record<TunerState, string> = { silence: active ? 'Play one string' : message, acquiring: 'Finding the note…', locked: reading.cents! < -5 ? 'Tune up' : reading.cents! > 5 ? 'Tune down' : 'Hold steady', 'in-tune': 'In tune', unstable: 'Signal fading…' };
+  return <div className="tuner tuner-page"><div className="tuner-heading"><div><p>CHROMATIC TUNER</p><h1>Stay in tune.</h1></div><span className={`listening-indicator ${active ? 'active' : ''}`}><i />{active ? 'Mic on' : 'Mic off'}</span></div>
+    <div className="tuner-layout"><section><TunerDial reading={reading} /><div className={`tuner-status ${reading.state}`} aria-live="polite"><strong>{status[reading.state]}</strong><span>{reading.frequencyHz && reading.note ? `${reading.note}${reading.octave}  ·  ${reading.frequencyHz.toFixed(1)} Hz` : active ? 'Pluck a single string and let it ring.' : 'Your audio stays on this device.'}</span></div></section><ToneHistory points={history} /></div>
+    <button className={`tuner-action ${active ? 'stop' : ''}`} onClick={active ? stop : start}><span>{active ? '■' : '◉'}</span>{active ? 'Stop tuner' : 'Start tuner'}</button>
+  </div>;
 }
