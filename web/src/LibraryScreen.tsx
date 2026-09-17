@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
+import { groupSongResults } from './SearchScreen';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
 import './search-library.css';
@@ -92,7 +93,12 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, rename, del
 }
 
 function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
-  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{songs.map((song) => <div className="library-song" key={song.id}><button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button><button type="button" className="remove-song" disabled={pending} aria-label={`Remove ${song.title} from ${playlist.name}`} onClick={() => removeSong(playlist.id, song)}>×</button></div>)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+  const groups = groupSongResults(songs);
+  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} otherVersions={variants.slice(1)} openSong={openSong} removeSong={removeSong} pending={pending} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+}
+
+function PlaylistSong({ playlist, song, otherVersions, openSong, removeSong, pending }: { playlist: Playlist; song: Song; otherVersions: Song[]; openSong: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean }) {
+  return <div className="library-song"><button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><details className="song-versions-menu playlist-song-menu"><summary aria-label={`Actions for ${song.title}`}>⋮</summary><div>{otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}<button type="button" className="danger" disabled={pending} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSong(playlist.id, song); }}>Remove from playlist</button></div></details></div>;
 }
 
 function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {
