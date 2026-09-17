@@ -6,7 +6,7 @@ import { LibraryScreen } from './LibraryScreen';
 import { ReaderScreen } from './ReaderScreen';
 import { SearchScreen } from './SearchScreen';
 import { TunerScreen } from './TunerScreen';
-import { keepsLibraryMounted, playlistHistoryState, usesLoadedSong } from './navigation';
+import { keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, usesLoadedSong } from './navigation';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import type { Playlist, Song } from './types';
 import packageInfo from '../package.json';
@@ -34,7 +34,7 @@ function App() {
     <header><div className="brand-lockup"><button className="brand" onClick={() => navigate('home')}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>{isDemo && <small className="demo">Demo · saved only on this device</small>}<button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}>⚙</button></header>
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{needsAuth ? <AuthGate configured={Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
-      {view === 'home' && <SearchScreen openSong={openSong}/>} {keepsLibraryMounted(view, returnView) && <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} selectedPlaylistId={libraryPlaylistId} openPlaylist={openPlaylist} closePlaylist={() => history.back()}/></div>}
+      {keepsSearchMounted(view, returnView) && <div hidden={view !== 'home'}><SearchScreen openSong={openSong}/></div>} {keepsLibraryMounted(view, returnView) && <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} selectedPlaylistId={libraryPlaylistId} openPlaylist={openPlaylist} closePlaylist={() => history.back()}/></div>}
       {view === 'reader' && song && <ReaderScreen song={song} library={library} songFont={fontPreferences[songScript]} onBack={() => history.back()} onSong={openSong} onRefresh={refresh} onError={setNotice}/>} {view === 'tuner' && <TunerScreen/>}
       {view === 'settings' && <Settings signedIn={signedIn} fontPreferences={fontPreferences} onFont={changeFont} onSignOut={() => { window.google?.accounts.id.disableAutoSelect(); setToken(''); setSignedIn(false); setNotice('Signed out.'); }}/>}</>}
     </section>

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { keepsLibraryMounted, playlistHistoryState, usesLoadedSong } from './navigation';
+import { keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
+  it('keeps the search state mounted while reading a song opened from it', () => {
+    expect(keepsSearchMounted('home', 'library')).toBe(true);
+    expect(keepsSearchMounted('reader', 'home')).toBe(true);
+  });
+
+  it('does not mount search behind unrelated screens', () => {
+    expect(keepsSearchMounted('reader', 'library')).toBe(false);
+    expect(keepsSearchMounted('library', 'home')).toBe(false);
+  });
+
   it('keeps the library state mounted while reading a song opened from it', () => {
     expect(keepsLibraryMounted('library', 'home')).toBe(true);
     expect(keepsLibraryMounted('reader', 'library')).toBe(true);

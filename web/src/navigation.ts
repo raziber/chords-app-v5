@@ -5,6 +5,9 @@ export type NavigationState = { view?: View; song?: unknown; playlistId?: string
 export const keepsLibraryMounted = (view: View, returnView: View) =>
   view === 'library' || (view === 'reader' && returnView === 'library');
 
+export const keepsSearchMounted = (view: View, returnView: View) =>
+  view === 'home' || (view === 'reader' && returnView === 'home');
+
 export const playlistHistoryState = (playlistId: string): NavigationState =>
   ({ view: 'library', playlistId });
 
