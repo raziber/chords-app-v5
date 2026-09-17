@@ -7,6 +7,7 @@ import { ReaderScreen } from './ReaderScreen';
 import { SearchScreen } from './SearchScreen';
 import { TunerScreen } from './TunerScreen';
 import { keepsLibraryMounted, playlistHistoryState, usesLoadedSong } from './navigation';
+import { useScreenWakeLock } from './useScreenWakeLock';
 import type { Playlist, Song } from './types';
 import packageInfo from '../package.json';
 import './styles.css';
@@ -19,6 +20,7 @@ declare global { interface Window { google?: { accounts: { id: { initialize: (co
 
 function App() {
   const [view, setView] = useState<View>('home'); const [returnView, setReturnView] = useState<View>('home'); const [song, setSong] = useState<Song>(); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [signedIn, setSignedIn] = useState(Boolean(getToken())); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false);
+  useScreenWakeLock(view === 'reader' || view === 'tuner');
   const refresh = useCallback(async () => { if (!isDemo && !getToken()) return; try { setLibrary(await api.library()); } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load your library.'); } }, []);
   useEffect(() => { history.replaceState({ view: 'home' }, '', location.pathname); const pop = (event: PopStateEvent) => { const state = event.state as { view?: View; song?: Song; playlistId?: string } | null; setView(state?.view ?? 'home'); setSong(state?.song); setLibraryPlaylistId(state?.playlistId); }; window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop); }, []);
   useEffect(() => { void refresh(); const expired = () => { setSignedIn(false); setSong(undefined); setView('home'); window.google?.accounts.id.prompt(); }; window.addEventListener('chords:session-expired', expired); if (isDemo || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) return () => window.removeEventListener('chords:session-expired', expired); const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.onerror = () => setGoogleError('Google sign-in could not load. Check your connection and disable blockers for accounts.google.com.'); script.onload = () => { window.google?.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID, auto_select: true, use_fedcm_for_prompt: true, callback: async ({ credential }: { credential: string }) => { setToken(credential); setSignedIn(true); await refresh(); } }); setGoogleReady(true); if (!getToken()) window.google?.accounts.id.prompt(); }; document.head.append(script); return () => { window.removeEventListener('chords:session-expired', expired); script.remove(); }; }, [refresh]);
