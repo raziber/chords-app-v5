@@ -44,6 +44,14 @@ describe('groupSongResults', () => {
     const alpha = { ...song('a'), votes: 999 };
     expect(groupSongResults([beta, alpha]).map(group => group.primary.id)).toEqual(['b', 'a']);
   });
+
+  it('keeps only catalog versions when the same song is also found live', () => {
+    const catalog = { ...song('db-id'), title: 'Thinking Out Loud', artist: 'Ed Sheeran', votes: 4, search_source: 'catalog' as const };
+    const live = { ...song('ug-id'), title: ' Thinking  Out Loud ', artist: 'ED SHEERAN', votes: 900, type: 'Chords', source_url: 'https://tabs.ultimate-guitar.com/tab/ed-sheeran/thinking-out-loud-chords-123', search_source: 'ultimate-guitar' as const };
+
+    expect(groupSongResults([catalog, live])).toEqual([{ primary: catalog, variants: [catalog] }]);
+    expect(songGroupKey(catalog)).toBe(songGroupKey(live));
+  });
 });
 
 describe('ultimateGuitarSearchUrl', () => {

@@ -12,6 +12,9 @@ export type LiveSearchProvider = 'ultimate-guitar' | 'tab4u';
 const UG_TRAILING_SEGMENT = /-(?:ver-\d+|\d+|chords|tab|tabs|bass|ukulele|official|tab-pro|pro|guitar-pro|power|drums|video)$/i;
 
 export function songGroupKey(song: Song): string {
+  const title = song.title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  const artist = song.artist.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  if (title && artist) return `song:${artist}|${title}`;
   const sourceUrl = normalizedSourceUrl(song.source_url);
   if (sourceUrl) {
     const tabIndex = sourceUrl.indexOf('/tab/');
@@ -21,9 +24,7 @@ export function songGroupKey(song: Song): string {
       return `ug:${slug.toLocaleLowerCase()}`;
     }
   }
-  const title = song.title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-  const artist = song.artist.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-  return title && artist ? `song:${artist}|${title}` : `id:${song.id}`;
+  return `id:${song.id}`;
 }
 
 export function groupSongResults(results: Song[]): SongResultGroup[] {
@@ -33,7 +34,9 @@ export function groupSongResults(results: Song[]): SongResultGroup[] {
     groups.set(key, [...(groups.get(key) ?? []), song]);
   });
   return [...groups.values()].map(variants => {
-    const sorted = [...variants].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || (a.type ?? '').localeCompare(b.type ?? ''));
+    const catalogVariants = variants.filter(song => song.search_source === 'catalog');
+    const preferredVariants = catalogVariants.length > 0 ? catalogVariants : variants;
+    const sorted = [...preferredVariants].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || (a.type ?? '').localeCompare(b.type ?? ''));
     return { primary: sorted[0], variants: sorted };
   });
 }
