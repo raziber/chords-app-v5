@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, isDemo } from './api';
+import { PlaylistCover } from './PlaylistCover';
 import { SongCover } from './SongCover';
 import type { CatalogPlaylist, Song } from './types';
 
@@ -53,6 +54,6 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   return <section className="catalog-playlists" aria-labelledby="curated-playlists-title">
     <div className="section-head"><h2 id="curated-playlists-title">Curated playlists</h2>{loading && <i role="status">Loading…</i>}</div>
     {error && <div className="screen-error" role="alert">{error}</div>}
-    <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><span className="catalog-playlist-art" aria-hidden="true">♫</span><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>
+    <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><PlaylistCover playlist={{ ...playlist, kind: 'user' }} songs={playlist.preview_songs ?? []} size="large"/><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>
   </section>;
 }

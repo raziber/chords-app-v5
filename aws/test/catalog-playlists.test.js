@@ -5,17 +5,21 @@ import { getCatalogPlaylist, listCatalogPlaylists } from '../src/services/catalo
 
 test('catalog playlist summaries use the metadata index and sort by name', async () => {
   const repository = {
-    tables: { catalogPlaylists: 'Catalog' },
+    tables: { catalogPlaylists: 'Catalog', aliases: 'Aliases', songs: 'Songs' },
     documentClient: { async send(command) {
       assert.ok(command instanceof QueryCommand);
+      if (!command.input.IndexName) return { Items: [] };
       assert.equal(command.input.IndexName, 'EntityTypeIndex');
       return { Items: [
-        { catalogPlaylistId: 'z', catalogKey: 'META', entityType: 'PLAYLIST', name: 'Zed' },
-        { catalogPlaylistId: 'a', catalogKey: 'META', entityType: 'PLAYLIST', name: 'Alpha' },
+        { catalogPlaylistId: 'drop', catalogKey: 'META', entityType: 'PLAYLIST', name: 'Drop D chords' },
+        { catalogPlaylistId: 'old', catalogKey: 'META', entityType: 'PLAYLIST', name: '1960s chords' },
+        { catalogPlaylistId: 'new', catalogKey: 'META', entityType: 'PLAYLIST', name: '2020s chords' },
+        { catalogPlaylistId: 'top', catalogKey: 'META', entityType: 'PLAYLIST', name: 'UG top songs of today' },
+        { catalogPlaylistId: 'all', catalogKey: 'META', entityType: 'PLAYLIST', name: 'UG Most popular of all time' },
       ] };
     } },
   };
-  assert.deepEqual(await listCatalogPlaylists(repository), { playlists: [{ id: 'a', name: 'Alpha' }, { id: 'z', name: 'Zed' }] });
+  assert.deepEqual((await listCatalogPlaylists(repository)).playlists.map(({ id }) => id), ['all', 'top', 'new', 'old', 'drop']);
 });
 
 test('catalog playlist detail preserves curated order and omits unavailable songs', async () => {

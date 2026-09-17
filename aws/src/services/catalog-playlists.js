@@ -8,6 +8,21 @@ const playlistDto = (item) => ({
   name: item.name || item.catalogPlaylistId,
 });
 
+function playlistOrder(playlist) {
+  const name = playlist.name.toLowerCase();
+  if (name.startsWith("ug most popular of all time")) return [0, name];
+  if (name.startsWith("ug top songs")) return [1, name];
+  const decade = name.match(/^(\d{4})s/);
+  if (decade) return [2, String(9999 - Number(decade[1])).padStart(4, "0")];
+  return [3, name];
+}
+
+function comparePlaylists(left, right) {
+  const leftOrder = playlistOrder(left);
+  const rightOrder = playlistOrder(right);
+  return leftOrder[0] - rightOrder[0] || leftOrder[1].localeCompare(rightOrder[1]);
+}
+
 export async function listCatalogPlaylists(repository) {
   const result = await repository.documentClient.send(new QueryCommand({
     TableName: repository.tables.catalogPlaylists,
@@ -15,12 +30,25 @@ export async function listCatalogPlaylists(repository) {
     KeyConditionExpression: "entityType = :entityType",
     ExpressionAttributeValues: { ":entityType": "PLAYLIST" },
   }));
-  return {
-    playlists: (result.Items ?? [])
-      .filter((item) => item.catalogKey === metadataKey)
-      .map(playlistDto)
-      .sort((left, right) => left.name.localeCompare(right.name)),
-  };
+  const playlists = (result.Items ?? [])
+    .filter((item) => item.catalogKey === metadataKey)
+    .map(playlistDto)
+    .sort(comparePlaylists);
+  const previewEntries = (await Promise.all(playlists.map(async (playlist) => {
+    const page = await repository.documentClient.send(new QueryCommand({
+      TableName: repository.tables.catalogPlaylists,
+      KeyConditionExpression: "catalogPlaylistId = :playlistId AND begins_with(catalogKey, :itemPrefix)",
+      ExpressionAttributeValues: { ":playlistId": playlist.id, ":itemPrefix": "ITEM#" },
+      Limit: 12,
+    }));
+    return [playlist.id, (page.Items ?? []).filter((item) => item.source_url)];
+  }))).flatMap(([playlistId, entries]) => entries.map((entry) => ({ playlistId, sourceUrl: entry.source_url })));
+  const songsByUrl = await batchGetSongsBySourceUrl(repository, previewEntries.map((entry) => entry.sourceUrl));
+  return { playlists: playlists.map((playlist) => ({
+    ...playlist,
+    preview_songs: previewEntries.filter((entry) => entry.playlistId === playlist.id)
+      .map((entry) => songsByUrl.get(entry.sourceUrl)).filter(Boolean).slice(0, 4).map(songDto),
+  })) };
 }
 
 export async function getCatalogPlaylist(repository, playlistId, query = {}) {
