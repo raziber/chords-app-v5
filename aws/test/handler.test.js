@@ -100,6 +100,24 @@ test("playlist add registers deferred Tab4U metadata", async () => {
   assert.deepEqual(registered, { title: "Song", artist: "Artist", source_url: sourceUrl });
 });
 
+test("catalog playlist query route accepts ids containing slashes", async () => {
+  const repository = {
+    tables: { catalogPlaylists: "Catalog", aliases: "Aliases", songs: "Songs" },
+    documentClient: { async send(command) {
+      if (command.input.Key?.catalogKey === "META") return { Item: { catalogPlaylistId: "UG 27/6/2026", catalogKey: "META", entityType: "PLAYLIST", name: "UG 27/6/2026" } };
+      return { Items: [] };
+    } },
+  };
+  const result = await createHandler(repository)({
+    routeKey: "GET /catalog/playlist",
+    rawPath: "/catalog/playlist",
+    queryStringParameters: { playlist_id: "UG 27/6/2026" },
+    requestContext: { http: { method: "GET" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).playlist.id, "UG 27/6/2026");
+});
+
 test("collect flag fetches a snapshot after the ingestion cache miss", async () => {
   const pageData = { tab: { id: 10, song_name: "Collected", artist_name: "Artist", type: "Chords" }, tab_view: { wiki_tab: { content: "[Intro]" } } };
   const store = JSON.stringify({ config: {}, store: { page: { data: pageData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
