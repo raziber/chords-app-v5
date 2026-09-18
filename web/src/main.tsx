@@ -11,6 +11,7 @@ import { useScreenWakeLock } from './useScreenWakeLock';
 import type { Playlist, Song } from './types';
 import packageInfo from '../package.json';
 import './styles.css';
+import './containment.css';
 import './auth.css';
 import './platform.css';
 

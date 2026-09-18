@@ -1,0 +1,14 @@
+/* Keep intrinsic-width content from widening the application viewport. */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+main,
+.content {
+  width: 100%;
+  min-width: 0;
+}
