@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-19 — B2 — Logged-In User Asked to Log In Again
+
+Original request:
+- Current behavior: The app occasionally asks the user to log in despite an existing valid authenticated session.
+- Expected behavior: Authentication state should remain synchronized and persistent.
+
+Implemented:
+- Unauthorized API requests now attempt a coordinated Google credential refresh and retry before asking the user to sign in again.
+
+Verification:
+- Added regression coverage for successful refresh-and-retry and unrecoverable session expiry.
+- All 77 frontend tests and the production build passed.
+
+Commit:
+- `56b6447`
+
+---
+
+## 2026-09-19 — Q4 — Authentication Refresh Must Preserve Context
+
+Original request:
+- If authentication needs to refresh during use, preserve the current page where possible, preserve queue/context, and avoid losing user state unnecessarily.
+
+Implemented:
+- Authentication recovery no longer resets the active view or clears the open song; the sign-in gate overlays retained app state only if silent recovery fails.
+
+Verification:
+- Added authentication recovery regression coverage.
+- All 77 frontend tests and the production build passed.
+
+Commit:
+- `56b6447`
+
+---
+
 ## 2026-09-19 — F3 / F4 — Metronome and Tap Tempo
 
 Original request:

@@ -472,18 +472,6 @@ Changing devices should not require reconfiguring basic app preferences.
 
 # Bugs
 
-### B2 — Logged-In User Asked to Log In Again
-
-Current behavior:
-
-The app occasionally asks the user to log in despite an existing valid authenticated session.
-
-Expected behavior:
-
-Authentication state should remain synchronized and persistent.
-
----
-
 ### B3 — "Add to Playlist" Menu Does Not Close
 
 Current behavior:
@@ -531,16 +519,6 @@ Overlapping or repeated load requests must not create duplicate songs.
 If a queued song becomes unavailable, the queue should fail gracefully.
 
 It should not break navigation for the rest of the queue.
-
----
-
-### Q4 — Authentication Refresh Must Preserve Context
-
-If authentication needs to refresh during use:
-
-* preserve the current page where possible
-* preserve queue/context
-* avoid losing user state unnecessarily
 
 ---
 
