@@ -103,11 +103,11 @@ Implemented:
 
 Verification:
 - Added storage, deduplication, malformed-data, and clear-history regression coverage.
-- All 106 frontend tests and the production build passed.
-- Interactive browser automation was unavailable; the development preview remains the manual review surface.
+- All 107 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.18.0 bundle; interactive browser automation was unavailable.
 
 Commit:
-- `1cfc382`
+- `1cfc382`; preview `c00b47c`
 
 ## 2026-09-20 — F9 — Queue History
 
@@ -120,11 +120,11 @@ Implemented:
 
 Verification:
 - Added backward/forward queue restoration and reader-control regression coverage.
-- All 106 frontend tests and the production build passed.
-- Interactive browser automation was unavailable; the development preview remains the manual review surface.
+- All 107 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.18.0 bundle; interactive browser automation was unavailable.
 
 Commit:
-- `1cfc382`
+- `1cfc382`; preview `c00b47c`
 
 ## 2026-09-20 — S2.8 — Preserve Position During Display Changes
 
