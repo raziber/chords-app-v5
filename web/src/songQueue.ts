@@ -1,9 +1,11 @@
 import type { Song } from './types';
 
-export type SongQueue = { songs: Song[]; currentIndex: number; source: string; history: Song[] };
+export type SongQueue = { songs: Song[]; currentIndex: number; source: string; history: Song[]; fallbackSongs: Song[] };
 const STORAGE_KEY = 'chords.songQueue';
-export const emptyQueue = (): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: [] });
-export const clearQueue = (queue: SongQueue): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: queue.history });
+export const emptyQueue = (): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] });
+export const clearQueue = (queue: SongQueue): SongQueue => queue.currentIndex >= 0 && queue.songs[queue.currentIndex]
+  ? { ...queue, songs: [queue.songs[queue.currentIndex]], currentIndex: 0, source: 'Your queue', fallbackSongs: [] }
+  : { songs: [], currentIndex: -1, source: '', history: queue.history, fallbackSongs: [] };
 const sameSong = (left: Song, right: Song) => left.id === right.id && left.source_url === right.source_url;
 
 export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
@@ -13,16 +15,22 @@ export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
 }
 
 export const queueHasUpcoming = (queue: SongQueue): boolean => queue.currentIndex >= 0 && queue.currentIndex < queue.songs.length - 1;
-export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.length === 0 || (queue.currentIndex >= 0 && !queueHasUpcoming(queue));
+export const queueHasNext = (queue: SongQueue): boolean => queueHasUpcoming(queue) || queue.fallbackSongs.length > 0;
+export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.length === 0 || (queue.currentIndex >= 0 && !queueHasNext(queue));
 
 /** Starts a queue at the selected song while preserving the source collection order. */
 export function queueFromSource(songs: Song[], selected: Song, source: string): SongQueue {
   const currentIndex = songs.findIndex(song => sameSong(song, selected));
-  return { songs: currentIndex >= 0 ? songs.slice(currentIndex) : [selected, ...songs], currentIndex: 0, source, history: [] };
+  return { songs: [selected], currentIndex: 0, source, history: [], fallbackSongs: currentIndex >= 0 ? songs.slice(currentIndex + 1) : songs };
 }
 
 /** Makes a queued song current and consumes every entry that preceded it. */
 export function activateQueuedSong(queue: SongQueue, index: number): SongQueue {
+  if (index === queue.songs.length && queue.fallbackSongs.length > 0) {
+    const current = queue.currentIndex >= 0 ? queue.songs[queue.currentIndex] : undefined;
+    const history = current ? [...queue.history.filter(song => !sameSong(song, current)), current].slice(-20) : queue.history;
+    return { ...queue, songs: [queue.fallbackSongs[0]], currentIndex: 0, history, fallbackSongs: queue.fallbackSongs.slice(1) };
+  }
   if (index < 0 || index >= queue.songs.length) return queue;
   const selected = queue.songs[index];
   const current = queue.currentIndex >= 0 ? queue.songs[queue.currentIndex] : undefined;
@@ -51,7 +59,9 @@ export function moveQueue(queue: SongQueue, index: number): SongQueue {
 export function removeQueuedSong(queue: SongQueue, index: number): SongQueue {
   if (index < 0 || index >= queue.songs.length) return queue;
   const songs = queue.songs.filter((_, songIndex) => songIndex !== index);
-  if (!songs.length) return clearQueue(queue);
+  if (!songs.length) return queue.fallbackSongs.length > 0
+    ? { ...queue, songs: [queue.fallbackSongs[0]], currentIndex: 0, fallbackSongs: queue.fallbackSongs.slice(1) }
+    : { ...queue, songs: [], currentIndex: -1 };
   const currentIndex = index < queue.currentIndex ? queue.currentIndex - 1 : index === queue.currentIndex ? Math.min(index, songs.length - 1) : queue.currentIndex;
   return { ...queue, songs, currentIndex };
 }
@@ -69,7 +79,9 @@ export function reorderQueuedSong(queue: SongQueue, from: number, to: number): S
 export function loadQueue(): SongQueue {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as SongQueue | null;
-    return value && Array.isArray(value.songs) && Array.isArray(value.history) && Number.isInteger(value.currentIndex) ? value : emptyQueue();
+    return value && Array.isArray(value.songs) && Array.isArray(value.history) && Number.isInteger(value.currentIndex)
+      ? { ...value, fallbackSongs: Array.isArray(value.fallbackSongs) ? value.fallbackSongs : [] }
+      : emptyQueue();
   } catch { return emptyQueue(); }
 }
 

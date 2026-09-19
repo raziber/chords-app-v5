@@ -103,6 +103,7 @@ Implemented:
 - A playlist supplies fallback playback order only when the queue is empty or has reached its end; opening a search result does not enqueue all results.
 - Queue access remains visible when empty, the queue shows the current and upcoming songs, and recently played songs appear in Settings.
 - Every open song is represented as the current queue entry; selecting a queued song consumes entries above it and preserves entries below it.
+- Playlist continuation is stored as a hidden fallback and does not inflate the visible queue or its count.
 
 Verification:
 - Frontend test suite and production build passed.
