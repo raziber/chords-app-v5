@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from './api';
 import type { SongFont } from './hebrewFont';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
+import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import './reader.css';
@@ -97,6 +98,7 @@ export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefres
     {showTuningNotes && song.tuning && <div className="key-notes" aria-label={`Notes in ${song.tuning} tuning`}><small>{song.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
+    <Metronome songId={song.id} songBpm={song.bpm}/>
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
   </>;
