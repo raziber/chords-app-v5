@@ -105,7 +105,7 @@ Implemented:
 Verification:
 - Added tuner entry-flow regression coverage.
 - All 89 frontend tests and the production build passed.
-- Development-preview verification pending deployment.
+- Development preview deployed and verified to serve the 0.15.0 automatic-start build.
 
 Commit:
 - `e27a354`
@@ -121,7 +121,7 @@ Implemented:
 Verification:
 - Added shared-icon regression coverage.
 - All 89 frontend tests and the production build passed.
-- Development-preview verification pending deployment.
+- Development preview deployed and verified to serve the 0.15.0 tuning-fork build.
 
 Commit:
 - `e27a354`
