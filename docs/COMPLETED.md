@@ -102,9 +102,10 @@ Implemented:
 - The queue persists while browsing the app and can collect songs from search results and playlists through each song card's action menu.
 - A playlist supplies fallback playback order only when the queue is empty or has reached its end; opening a search result does not enqueue all results.
 - Queue access remains visible when empty, the queue shows the current and upcoming songs, and recently played songs appear in Settings.
+- Every open song is represented as the current queue entry; selecting a queued song consumes entries above it and preserves entries below it.
 
 Verification:
-- Frontend test suite (83 tests) and production build passed.
+- Frontend test suite and production build passed.
 - Interactive browser verification was unavailable because no browser automation surface was connected.
 
 Commit:

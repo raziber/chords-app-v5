@@ -18,7 +18,26 @@ export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.len
 /** Starts a queue at the selected song while preserving the source collection order. */
 export function queueFromSource(songs: Song[], selected: Song, source: string): SongQueue {
   const currentIndex = songs.findIndex(song => sameSong(song, selected));
-  return { songs: currentIndex >= 0 ? songs : [selected, ...songs], currentIndex: Math.max(0, currentIndex), source, history: [] };
+  return { songs: currentIndex >= 0 ? songs.slice(currentIndex) : [selected, ...songs], currentIndex: 0, source, history: [] };
+}
+
+/** Makes a queued song current and consumes every entry that preceded it. */
+export function activateQueuedSong(queue: SongQueue, index: number): SongQueue {
+  if (index < 0 || index >= queue.songs.length) return queue;
+  const selected = queue.songs[index];
+  const current = queue.currentIndex >= 0 ? queue.songs[queue.currentIndex] : undefined;
+  const history = current && !sameSong(current, selected) ? [...queue.history.filter(song => !sameSong(song, current)), current].slice(-20) : queue.history;
+  return { ...queue, songs: queue.songs.slice(index), currentIndex: 0, history };
+}
+
+/** Ensures an independently opened reader song is current while preserving queued upcoming songs. */
+export function queueWithCurrentSong(queue: SongQueue, song: Song): SongQueue {
+  const existing = queue.songs.findIndex(item => sameSong(item, song));
+  if (existing >= 0) return activateQueuedSong(queue, existing);
+  const current = queue.currentIndex >= 0 ? queue.songs[queue.currentIndex] : undefined;
+  const history = current ? [...queue.history.filter(item => !sameSong(item, current)), current].slice(-20) : queue.history;
+  const upcoming = queue.currentIndex >= 0 ? queue.songs.slice(queue.currentIndex + 1) : queue.songs;
+  return { ...queue, songs: [song, ...upcoming], currentIndex: 0, history };
 }
 
 /** Moves within the queue and records songs left behind as session history. */
