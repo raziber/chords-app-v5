@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -67,5 +69,28 @@ describe('chordShapeDisplay', () => {
     expect(display.baseFret).toBe(5);
     expect(display.fretCount).toBe(5);
     expect(display.barres).toEqual([{ fret: 1, startString: 2, endString: 3 }]);
+  });
+});
+
+describe('reader display sizing', () => {
+  it('applies independent lyric and chord sizes to the song sheet', () => {
+    const markup = renderToStaticMarkup(createElement(ReaderScreen, {
+      song: { id: '1', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'Words' }, { type: 'chords', chords: [{ chord: 'C', position: 0 }] }] }] },
+      library: { playlists: [], items: [] },
+      songFont: 'roboto-mono',
+      displayPreferences: { lyrics: 18, chords: 22 },
+      queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
+      onBack: () => undefined,
+      onSong: () => undefined,
+      onQueueMove: () => undefined,
+      onQueueRemove: () => undefined,
+      onQueueReorder: () => undefined,
+      onQueueClear: () => undefined,
+      onRefresh: () => undefined,
+      onError: () => undefined,
+    }));
+
+    expect(markup).toContain('--lyrics-font-size:18px');
+    expect(markup).toContain('--chord-font-size:22px');
   });
 });

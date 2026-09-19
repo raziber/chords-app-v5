@@ -1,0 +1,37 @@
+.reader-size-setting > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.reader-size-setting output {
+  color: #d9ff68;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.reader-size-setting input {
+  width: 100%;
+  accent-color: #d9ff68;
+}
+
+.settings-quick {
+  max-height: min(88dvh, 680px);
+  overflow: auto;
+  text-align: left;
+}
+
+.settings-quick > p,
+.settings-quick > h2 {
+  text-align: center;
+}
+
+.settings-quick .setting {
+  margin: 12px 0;
+  padding: 14px;
+}
+
+.settings-quick h2 {
+  font-size: 28px;
+}
