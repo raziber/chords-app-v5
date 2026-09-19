@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TunerProcessor, type TunerReading, type TunerState } from './tuner';
+import { TuningForkIcon } from './TuningForkIcon';
 import './tuner.css';
 
 type HistoryPoint = { time: number; cents: number | null };
@@ -51,30 +52,46 @@ function ToneHistory({ points }: { points: HistoryPoint[] }) {
 export function TunerScreen() {
   const [reading, setReading] = useState<TunerReading>(EMPTY);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
-  const [message, setMessage] = useState('Tap start and allow microphone access.');
+  const [message, setMessage] = useState('Starting microphone…');
   const [active, setActive] = useState(false);
+  const [starting, setStarting] = useState(true);
   const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number } | null>(null);
-  const stop = () => { const current = resource.current; if (!current) return; cancelAnimationFrame(current.frame); current.stream.getTracks().forEach(track => track.stop()); void current.context.close(); resource.current = null; setActive(false); setReading(EMPTY); setHistory([]); setMessage('Microphone stopped.'); };
-  useEffect(() => stop, []);
+  const lifecycle = useRef(0);
+  const stop = useCallback((updateUi = true) => {
+    lifecycle.current += 1;
+    const current = resource.current;
+    if (current) { cancelAnimationFrame(current.frame); current.stream.getTracks().forEach(track => track.stop()); void current.context.close(); resource.current = null; }
+    if (updateUi) { setActive(false); setStarting(false); setReading(EMPTY); setHistory([]); setMessage('Microphone stopped.'); }
+  }, []);
 
-  const start = async () => {
-    stop();
+  const start = useCallback(async () => {
+    stop(false);
+    const request = lifecycle.current;
+    setStarting(true); setMessage('Starting microphone…');
+    let stream: MediaStream | undefined;
+    let context: AudioContext | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const context = new AudioContext(); await context.resume();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); return; }
+      context = new AudioContext(); await context.resume();
+      if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); void context.close(); return; }
       const highPass = context.createBiquadFilter(); highPass.type = 'highpass'; highPass.frequency.value = 40;
       const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
       const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
       context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
       const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate); let lastAnalysis = 0;
       const tick = (now: number) => { if (now - lastAnalysis >= 33) { lastAnalysis = now; analyser.getFloatTimeDomainData(samples); const next = processor.process(samples, now); setReading(next); setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120)); } if (resource.current) resource.current.frame = requestAnimationFrame(tick); };
-      resource.current = { stream, context, frame: requestAnimationFrame(tick) }; setActive(true); setMessage('Listening');
-    } catch { setMessage('Microphone permission is needed. Check your browser settings and try again.'); }
-  };
+      resource.current = { stream, context, frame: requestAnimationFrame(tick) }; setActive(true); setStarting(false); setMessage('Listening');
+    } catch {
+      if (!resource.current) { stream?.getTracks().forEach(track => track.stop()); if (context) void context.close(); }
+      if (request === lifecycle.current) { setStarting(false); setMessage('Microphone permission is needed. Check your browser settings and try again.'); }
+    }
+  }, [stop]);
+  useEffect(() => { void start(); return () => stop(false); }, [start, stop]);
 
   const status: Record<TunerState, string> = { silence: active ? 'Play one string' : message, acquiring: 'Finding the note…', locked: reading.cents! < -5 ? 'Tune up' : reading.cents! > 5 ? 'Tune down' : 'Hold steady', 'in-tune': 'In tune', unstable: 'Signal fading…' };
   return <div className="tuner tuner-page"><div className="tuner-heading"><div><p>CHROMATIC TUNER</p><h1>Stay in tune.</h1></div><span className={`listening-indicator ${active ? 'active' : ''}`}><i />{active ? 'Mic on' : 'Mic off'}</span></div>
     <div className="tuner-layout"><section><TunerDial reading={reading} /><div className={`tuner-status ${reading.state}`} aria-live="polite"><strong>{status[reading.state]}</strong><span>{reading.frequencyHz && reading.note ? `${reading.note}${reading.octave}  ·  ${reading.frequencyHz.toFixed(1)} Hz` : active ? 'Pluck a single string and let it ring.' : 'Your audio stays on this device.'}</span></div></section><ToneHistory points={history} /></div>
-    <button className={`tuner-action ${active ? 'stop' : ''}`} onClick={active ? stop : start}><span>{active ? '■' : '◉'}</span>{active ? 'Stop tuner' : 'Start tuner'}</button>
+    <button className={`tuner-action ${active ? 'stop' : ''}`} onClick={active ? () => stop() : start} disabled={starting}><span>{active ? '■' : <TuningForkIcon />}</span>{active ? 'Stop tuner' : starting ? 'Starting tuner…' : 'Try microphone again'}</button>
   </div>;
 }
