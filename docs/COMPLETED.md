@@ -86,3 +86,15 @@ Git already contains implementation history.
 ---
 
 <!-- Add completed items below this line, newest first. -->
+
+## 2026-09-19 — B1 — Song Opens at Previous Scroll Position
+
+Implemented:
+- Newly opened songs now start at the top instead of inheriting the previous list's scroll position.
+
+Verification:
+- Added navigation scroll regression coverage.
+- Frontend test suite and production build passed.
+
+Commit:
+- `9fed831`

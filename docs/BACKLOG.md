@@ -515,20 +515,6 @@ Changing devices should not require reconfiguring basic app preferences.
 
 # Bugs
 
-### B1 — Song Opens at Previous Scroll Position
-
-Current behavior:
-
-After scrolling down a playlist and opening a song, the song can open at the playlist's previous vertical scroll position.
-
-Expected behavior:
-
-Opening a new song should start at the top.
-
-Scroll position from a previous route must not leak into the song page.
-
----
-
 ### B2 — Logged-In User Asked to Log In Again
 
 Current behavior:
