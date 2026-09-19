@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const containment = readFileSync(new URL('./containment.css', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const reader = readFileSync(new URL('./reader.css', import.meta.url), 'utf8');
 
 describe('page layout', () => {
   it('contains wide content without disabling the reader content scroller', () => {
@@ -11,5 +12,10 @@ describe('page layout', () => {
     expect(containment).toMatch(/main,\s*\.content\s*\{[^}]*min-width:\s*0/s);
     expect(containment).not.toMatch(/main,\s*\.content\s*\{[^}]*width:\s*100%/s);
     expect(styles).toMatch(/\.sheet\{[^}]*overflow:auto/);
+  });
+
+  it('keeps the adjustable lyrics size more specific than the base font shorthand', () => {
+    expect(styles).toMatch(/\.sheet pre\{[^}]*font:15px\/1\.5/);
+    expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\)\}/);
   });
 });
