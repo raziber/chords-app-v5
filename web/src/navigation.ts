@@ -14,6 +14,10 @@ export const playlistHistoryState = (playlistId: string): NavigationState =>
 export const catalogPlaylistHistoryState = (catalogPlaylistId: string): NavigationState =>
   ({ view: 'home', catalogPlaylistId });
 
+/** Resets the document viewport when a newly opened song reader is committed. */
+export const scrollPageToTop = (target: Pick<Window, 'scrollTo'> = window) =>
+  target.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+
 export const usesLoadedSong = (song: Song, demo: boolean) =>
   demo || Boolean(song.sections?.length || song.raw_content);
 import type { Song } from './types';

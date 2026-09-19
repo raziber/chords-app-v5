@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, usesLoadedSong } from './navigation';
+import { describe, expect, it, vi } from 'vitest';
+import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -28,6 +28,14 @@ describe('reader back navigation', () => {
 
   it('represents a curated playlist as a home history entry', () => {
     expect(catalogPlaylistHistoryState('decades')).toEqual({ view: 'home', catalogPlaylistId: 'decades' });
+  });
+
+  it('resets the page viewport for a newly opened song', () => {
+    const scrollTo = vi.fn();
+
+    scrollPageToTop({ scrollTo });
+
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
   });
 
   it('does not send an already parsed numeric Tab4U song through UG ingestion', () => {
