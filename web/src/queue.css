@@ -1,0 +1,5 @@
+.header-queue { position: relative; margin-left: auto; margin-right: 4px; padding: 9px; font-size: 24px; }
+.header-queue small { position: absolute; right: 1px; top: 2px; display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #d9ff68; color: #17200e; font-size: 10px; font-weight: 900; }
+.settings-history { display: grid; gap: 6px; }
+.settings-history button { display: flex; flex-direction: column; align-items: flex-start; padding: 10px; border: 1px solid #353a30; border-radius: 10px; background: #242720; text-align: left; }
+.settings-history button small { font-weight: 400; }

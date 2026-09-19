@@ -9,10 +9,10 @@ import type { Playlist, Song } from './types';
 import './search-library.css';
 
 type LibraryData = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; songs: Song[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, queue?: Song[], source?: string) => void; selectedPlaylistId?: string; openPlaylist: (playlistId: string) => void; closePlaylist: () => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; openPlaylist: (playlistId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', kind: 'liked' };
 
-export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, openPlaylist, closePlaylist }: LibraryScreenProps) {
+export function LibraryScreen({ data, refresh, openSong, addToQueue, selectedPlaylistId, openPlaylist, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'rename'; playlist: Playlist }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -68,7 +68,7 @@ export function LibraryScreen({ data, refresh, openSong, selectedPlaylistId, ope
   };
 
   const content = selected ? (
-    <PlaylistDetail playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} />
+    <PlaylistDetail playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} addToQueue={addToQueue} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} />
   ) : <div className="library-screen">
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
@@ -92,13 +92,13 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, rename, del
   return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong><small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <div className="playlist-actions"><button type="button" className="playlist-menu" aria-label={`Actions for ${playlist.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}>•••</button>{menuOpen && <div className="playlist-action-menu" role="menu"><button type="button" role="menuitem" onClick={rename}>Rename</button><button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Delete playlist</button></div>}</div>}</article>;
 }
 
-function PlaylistDetail({ playlist, songs, close, openSong, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, queue?: Song[], source?: string) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
+function PlaylistDetail({ playlist, songs, close, openSong, addToQueue, removeSong, deletePlaylist, pending, error }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string }) {
   const groups = groupSongResults(songs);
   const queue = groups.map(group => group.primary);
-  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} removeSong={removeSong} pending={pending} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} addToQueue={addToQueue} removeSong={removeSong} pending={pending} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
 }
 
-function PlaylistSong({ playlist, song, queue, otherVersions, openSong, removeSong, pending }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, queue?: Song[], source?: string) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean }) {
+function PlaylistSong({ playlist, song, queue, otherVersions, openSong, addToQueue, removeSong, pending }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => { if (menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open = false; };
@@ -107,7 +107,7 @@ function PlaylistSong({ playlist, song, queue, otherVersions, openSong, removeSo
     document.addEventListener('keydown', closeOnEscape);
     return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeOnEscape); };
   }, []);
-  return <div className="library-song"><button type="button" className="song-card" onClick={() => openSong(song, queue, playlist.name)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><details ref={menu} className="song-versions-menu playlist-song-menu"><summary aria-label={`Actions for ${song.title}`}>⋮</summary><div>{otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}<button type="button" className="danger" disabled={pending} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSong(playlist.id, song); }}>Remove from playlist</button></div></details></div>;
+  return <div className="library-song"><button type="button" className="song-card" onClick={() => openSong(song, queue, playlist.name)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><details ref={menu} className="song-versions-menu playlist-song-menu"><summary aria-label={`Actions for ${song.title}`}>⋮</summary><div><button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); addToQueue(song); }}>Add to queue</button>{otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); openSong(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}<button type="button" className="danger" disabled={pending} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSong(playlist.id, song); }}>Remove from playlist</button></div></details></div>;
 }
 
 function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {

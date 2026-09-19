@@ -99,11 +99,12 @@ Original request:
 - Provide next and previous navigation in queue order.
 
 Implemented:
-- Opening a song from search results or a playlist now establishes a persistent queue.
-- The reader provides previous/next controls and a queue sheet for history, jumping, reordering, removal, and clearing.
+- The queue persists while browsing the app and can collect songs from search results and playlists through each song card's action menu.
+- A playlist supplies fallback playback order only when the queue is empty or has reached its end; opening a search result does not enqueue all results.
+- Queue access remains visible when empty, the queue shows the current and upcoming songs, and recently played songs appear in Settings.
 
 Verification:
-- Frontend test suite (81 tests) and production build passed.
+- Frontend test suite (83 tests) and production build passed.
 - Interactive browser verification was unavailable because no browser automation surface was connected.
 
 Commit:

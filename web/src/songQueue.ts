@@ -3,7 +3,17 @@ import type { Song } from './types';
 export type SongQueue = { songs: Song[]; currentIndex: number; source: string; history: Song[] };
 const STORAGE_KEY = 'chords.songQueue';
 export const emptyQueue = (): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: [] });
+export const clearQueue = (queue: SongQueue): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: queue.history });
 const sameSong = (left: Song, right: Song) => left.id === right.id && left.source_url === right.source_url;
+
+export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
+  if (queue.songs.some(item => sameSong(item, song))) return queue;
+  if (queue.currentIndex < 0) return { ...queue, songs: [...queue.songs, song], source: 'Your queue' };
+  return { ...queue, songs: [...queue.songs, song], source: 'Your queue' };
+}
+
+export const queueHasUpcoming = (queue: SongQueue): boolean => queue.currentIndex >= 0 && queue.currentIndex < queue.songs.length - 1;
+export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.length === 0 || (queue.currentIndex >= 0 && !queueHasUpcoming(queue));
 
 /** Starts a queue at the selected song while preserving the source collection order. */
 export function queueFromSource(songs: Song[], selected: Song, source: string): SongQueue {
@@ -22,7 +32,7 @@ export function moveQueue(queue: SongQueue, index: number): SongQueue {
 export function removeQueuedSong(queue: SongQueue, index: number): SongQueue {
   if (index < 0 || index >= queue.songs.length) return queue;
   const songs = queue.songs.filter((_, songIndex) => songIndex !== index);
-  if (!songs.length) return emptyQueue();
+  if (!songs.length) return clearQueue(queue);
   const currentIndex = index < queue.currentIndex ? queue.currentIndex - 1 : index === queue.currentIndex ? Math.min(index, songs.length - 1) : queue.currentIndex;
   return { ...queue, songs, currentIndex };
 }
