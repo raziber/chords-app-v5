@@ -24,12 +24,34 @@ export function notesInKey(key: string): string[] {
   });
 }
 
-export const TUNINGS = [
-  { id: 'standard', name: 'Standard', notes: ['E', 'A', 'D', 'G', 'B', 'E'] },
-  { id: 'drop-d', name: 'Drop D', notes: ['D', 'A', 'D', 'G', 'B', 'E'] },
-  { id: 'half-step-down', name: 'Half step down', notes: ['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'Eb'] },
-  { id: 'open-g', name: 'Open G', notes: ['D', 'G', 'D', 'G', 'B', 'D'] },
-] as const;
+const TUNING_NOTES: Record<string, string[]> = {
+  standard: ['E', 'A', 'D', 'G', 'B', 'E'],
+  'half-step down': ['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'Eb'],
+  'd tuning': ['D', 'G', 'C', 'F', 'A', 'D'],
+  'c# tuning': ['C#', 'F#', 'B', 'E', 'G#', 'C#'],
+  'c tuning': ['C', 'F', 'Bb', 'Eb', 'G', 'C'],
+  'b tuning': ['B', 'E', 'A', 'D', 'F#', 'B'],
+  'a tuning': ['A', 'D', 'G', 'C', 'E', 'A'],
+  'drop d': ['D', 'A', 'D', 'G', 'B', 'E'],
+  'drop db': ['Db', 'Ab', 'Db', 'Gb', 'Bb', 'Eb'],
+  'drop c': ['C', 'G', 'C', 'F', 'A', 'D'],
+  'drop b': ['B', 'F#', 'B', 'E', 'G#', 'C#'],
+  'drop bb': ['Bb', 'F', 'Bb', 'Eb', 'G', 'C'],
+  'drop a': ['A', 'E', 'A', 'D', 'F#', 'B'],
+  'open d': ['D', 'A', 'D', 'F#', 'A', 'D'],
+  'open e': ['E', 'B', 'E', 'G#', 'B', 'E'],
+  'open g': ['D', 'G', 'D', 'G', 'B', 'D'],
+  'open c': ['C', 'G', 'C', 'G', 'C', 'E'],
+  celtic: ['D', 'A', 'D', 'G', 'A', 'D'],
+};
+
+/** Resolves notes for catalog tuning labels, including labels that are already note sequences. */
+export function tuningNotes(tuning: string): string[] {
+  const label = tuning.trim();
+  const direct = label.match(/(?:^|\s)([A-G](?:#|b)?)(?=\s|$)/g)?.map(note => note.trim()) ?? [];
+  if (direct.length >= 4) return direct;
+  return TUNING_NOTES[label.toLowerCase()] ?? [];
+}
 export function transposePart(part: string, steps: number) {
   return part.replace(/^([A-G](?:#|b)?)/, (_, root: string) => {
     if (steps % 12 === 0) return root;
