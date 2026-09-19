@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BPM, normalizeBpm, tapTempo } from './tempo';
+import { DEFAULT_BPM, normalizeBpm, songBpm, tapTempo } from './tempo';
 
 describe('normalizeBpm', () => {
   it('uses valid tempo and keeps manual values within the playable range', () => {
@@ -7,6 +7,14 @@ describe('normalizeBpm', () => {
     expect(normalizeBpm(12)).toBe(30);
     expect(normalizeBpm(500)).toBe(300);
     expect(normalizeBpm(undefined)).toBe(DEFAULT_BPM);
+  });
+});
+
+describe('songBpm', () => {
+  it('keeps a usable original tempo and rejects missing provider values', () => {
+    expect(songBpm(92)).toBe(92);
+    expect(songBpm(0)).toBeUndefined();
+    expect(songBpm(undefined)).toBeUndefined();
   });
 });
 

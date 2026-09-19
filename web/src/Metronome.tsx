@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAX_BPM, MIN_BPM, normalizeBpm, tapTempo } from './tempo';
+import { MAX_BPM, MIN_BPM, normalizeBpm, songBpm as usableSongBpm, tapTempo } from './tempo';
 
 /** Compact song-page metronome whose tempo can come from song data, manual entry, or taps. */
 export function Metronome({ songId, songBpm }: { songId: string; songBpm?: number }) {
-  const [bpm, setBpm] = useState(() => normalizeBpm(songBpm));
+  const originalBpm = usableSongBpm(songBpm);
+  const [bpm, setBpm] = useState(() => originalBpm ?? normalizeBpm(undefined));
   const [playing, setPlaying] = useState(false);
   const taps = useRef<number[]>([]);
   const audioContext = useRef<AudioContext>();
 
   useEffect(() => {
     setPlaying(false);
-    setBpm(normalizeBpm(songBpm));
+    setBpm(originalBpm ?? normalizeBpm(undefined));
     taps.current = [];
-  }, [songBpm, songId]);
+  }, [originalBpm, songId]);
 
   useEffect(() => () => { if (audioContext.current) void audioContext.current.close(); }, []);
 
@@ -55,6 +56,7 @@ export function Metronome({ songId, songBpm }: { songId: string; songBpm?: numbe
       <button type="button" className={`metronome-toggle${playing ? ' playing' : ''}`} onClick={() => void toggle()} aria-pressed={playing}>{playing ? 'Stop' : 'Start'}</button>
       <label><span>BPM</span><input type="number" min={MIN_BPM} max={MAX_BPM} inputMode="numeric" value={bpm} onChange={event => changeBpm(event.currentTarget.valueAsNumber)} /></label>
       <button type="button" className="tap-tempo" onClick={tap}>Tap tempo</button>
+      {originalBpm && <button type="button" className="original-tempo" onClick={() => changeBpm(originalBpm)} disabled={bpm === originalBpm}>Original {originalBpm} BPM</button>}
     </div>
   </details>;
 }

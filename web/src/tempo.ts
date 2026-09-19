@@ -8,6 +8,11 @@ export function normalizeBpm(value: number | undefined, fallback = DEFAULT_BPM):
   return Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(value!)));
 }
 
+/** Returns a usable supplied song tempo, or undefined when no tempo is available. */
+export function songBpm(value: number | undefined): number | undefined {
+  return Number.isFinite(value) && value! > 0 ? normalizeBpm(value) : undefined;
+}
+
 /** Estimates tempo from recent taps, resetting after a pause. */
 export function tapTempo(taps: number[], timestamp: number): { taps: number[]; bpm?: number } {
   const recent = taps.length && timestamp - taps[taps.length - 1] <= 2_000 ? [...taps, timestamp].slice(-9) : [timestamp];
