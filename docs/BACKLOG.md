@@ -75,28 +75,6 @@ without requiring the song to be opened first.
 
 ---
 
-### F9 — Queue History
-
-The queue should preserve recently played entries so the user can easily return to previous songs.
-
-This is separate from global playback history.
-
----
-
-### F10 — Playback / Song History
-
-Maintain a persistent history of previously viewed or played songs.
-
-Allow:
-
-* viewing recent songs
-* reopening previous songs
-* clearing history
-
-History should persist between sessions unless cleared.
-
----
-
 ## Playlists
 
 ### F11 — Playlist Cover Images

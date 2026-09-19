@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — F10 — Playback / Song History
+
+Original request:
+- Maintain a persistent history of previously viewed or played songs.
+- Allow viewing recent songs, reopening previous songs, and clearing history.
+- History should persist between sessions unless cleared.
+
+Implemented:
+- Settings now shows device-persistent recent songs in newest-first order, with reopen and clear controls.
+
+Verification:
+- Added storage, deduplication, malformed-data, and clear-history regression coverage.
+- All 106 frontend tests and the production build passed.
+- Interactive browser automation was unavailable; the development preview remains the manual review surface.
+
+Commit:
+- `1cfc382`
+
+## 2026-09-20 — F9 — Queue History
+
+Original request:
+- The queue should preserve recently played entries so the user can easily return to previous songs.
+- This is separate from global playback history.
+
+Implemented:
+- Recently played queue entries are visible in the queue and restorable through the queue or reader Previous control without losing the current song.
+
+Verification:
+- Added backward/forward queue restoration and reader-control regression coverage.
+- All 106 frontend tests and the production build passed.
+- Interactive browser automation was unavailable; the development preview remains the manual review surface.
+
+Commit:
+- `1cfc382`
+
 ## 2026-09-20 — S2.8 — Preserve Position During Display Changes
 
 Original request:
