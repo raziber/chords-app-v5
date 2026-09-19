@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from './api';
 import type { SongFont } from './hebrewFont';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
-import { closedPlaylistPicker, createPlaylistWithSong, reducePlaylistPicker } from './playlistPicker';
+import { PlaylistPicker } from './PlaylistPicker';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import type { SongQueue } from './songQueue';
 import './reader.css';
 import './hebrew-font.css';
-import './playlist-picker.css';
 
 type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[] };
 type Props = { song: Song; library: Library; songFont: SongFont; queue: SongQueue; onBack: () => void; onSong: (song: Song) => void; onQueueMove: (index: number) => void; onQueueRemove: (index: number) => void; onQueueReorder: (from: number, to: number) => void; onQueueClear: () => void; onRefresh: () => void; onError: (message: string) => void };
@@ -105,73 +104,6 @@ export function ReaderScreen({ song, library, songFont, queue, onBack, onSong, o
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
     {queueOpen && <QueueSheet queue={queue} move={index => { onQueueMove(index); setQueueOpen(false); }} remove={onQueueRemove} reorder={onQueueReorder} clear={() => { onQueueClear(); setQueueOpen(false); }} close={() => setQueueOpen(false)}/>}
   </>;
-}
-
-function PlaylistPicker({ song, playlists, onRefresh, onError }: { song: Song; playlists: Playlist[]; onRefresh: () => void; onError: (message: string) => void }) {
-  const [state, dispatch] = useReducer(reducePlaylistPicker, closedPlaylistPicker);
-  const [name, setName] = useState('');
-  const [pending, setPending] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
-  const available = playlists.filter(playlist => playlist.kind === 'user' && playlist.id !== 'liked');
-
-  useEffect(() => {
-    if (!state.open) {
-      setName('');
-      return;
-    }
-    const dismissOutside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) dispatch('dismiss');
-    };
-    const dismissWithEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dispatch('dismiss');
-    };
-    document.addEventListener('pointerdown', dismissOutside);
-    document.addEventListener('keydown', dismissWithEscape);
-    return () => {
-      document.removeEventListener('pointerdown', dismissOutside);
-      document.removeEventListener('keydown', dismissWithEscape);
-    };
-  }, [state.open]);
-
-  const add = async (playlistId: string) => {
-    dispatch('dismiss');
-    try {
-      await api.addSong(playlistId, song.id, song);
-      onRefresh();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Could not add this song.');
-    }
-  };
-  const create = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim() || pending) return;
-    setPending(true);
-    try {
-      await createPlaylistWithSong(api, name, song);
-      setName('');
-      dispatch('dismiss');
-      onRefresh();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Could not create this playlist.');
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return <div className="playlist-picker" ref={container}>
-    <button className="playlist-picker-trigger" type="button" aria-label="Add to playlist" aria-haspopup="dialog" aria-expanded={state.open} onClick={() => dispatch('toggle')}>+</button>
-    {state.open && <div className="add-menu" role="dialog" aria-label="Add to playlist">
-      {state.creating ? <form className="playlist-picker-form" onSubmit={create}>
-        <label htmlFor="new-playlist-name">New playlist name</label>
-        <input id="new-playlist-name" autoFocus maxLength={80} value={name} onChange={event => setName(event.target.value)} />
-        <div><button type="button" disabled={pending} onClick={() => dispatch('cancel-create')}>Back</button><button className="playlist-picker-save" disabled={pending || !name.trim()}>{pending ? 'Creating…' : 'Create & add'}</button></div>
-      </form> : <>
-        {available.map(playlist => <button type="button" key={playlist.id} onClick={() => void add(playlist.id)}>Add to {playlist.name}</button>)}
-        {!available.length && <small>No playlists yet.</small>}
-        <button type="button" className="playlist-picker-create" onClick={() => dispatch('start-create')}>+ Create new playlist</button>
-      </>}
-    </div>}
-  </div>;
 }
 
 export function QueueSheet({ queue, move, remove, reorder, clear, close }: { queue: SongQueue; move: (index: number) => void; remove: (index: number) => void; reorder: (from: number, to: number) => void; clear: () => void; close: () => void }) {

@@ -70,3 +70,24 @@
   color: #1d2512;
   font-weight: 750;
 }
+
+.playlist-picker-inline {
+  display: block;
+}
+
+.playlist-picker-inline .playlist-picker-trigger {
+  display: flex;
+  width: 100%;
+  padding: 10px;
+  font-size: inherit;
+  text-align: left;
+}
+
+.playlist-picker-inline .add-menu {
+  position: static;
+  width: 100%;
+  padding: 4px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}

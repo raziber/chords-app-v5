@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closedPlaylistPicker, createPlaylistWithSong, reducePlaylistPicker } from './playlistPicker';
+import { closedPlaylistPicker, createPlaylistWithSong, reducePlaylistPicker } from './playlistPickerLogic';
 import type { Song } from './types';
 
 describe('playlist picker state', () => {
