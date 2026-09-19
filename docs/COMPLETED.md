@@ -101,11 +101,11 @@ Implemented:
 
 Verification:
 - Added proportional reader-position capture and restoration regression coverage.
-- All 100 frontend tests and the production build passed.
-- Development preview deployed and verified to serve the 0.17.0 reader-settings bundle; interactive browser automation was unavailable.
+- All 101 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the corrected 0.17.1 reader-settings bundle; interactive browser automation was unavailable.
 
 Commit:
-- `7e7d403`; preview `b633243`
+- `7e7d403`, regression fix `6a0da7a`; preview `73663e8`
 
 ## 2026-09-20 — F1 — Song Font Size Controls
 
@@ -116,15 +116,15 @@ Original request:
 
 Implemented:
 - Song settings now provide independent 12–24 px sliders for lyrics/text and chords alongside the existing font selector, with device-local persistence across songs and sessions.
-- The same controls are also available on the main Settings page, and the visible app version is now 0.17.0.
+- The same controls are also available on the main Settings page, and the visible app version is now 0.17.1.
 
 Verification:
 - Added preference loading, validation, persistence, and independent rendered-size regression coverage.
-- All 100 frontend tests and the production build passed.
-- Development preview deployed and verified to serve the 0.17.0 reader-settings bundle; interactive browser automation was unavailable.
+- All 101 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the corrected 0.17.1 reader-settings bundle; interactive browser automation was unavailable.
 
 Commit:
-- `7e7d403`; preview `b633243`
+- `7e7d403`, regression fix `6a0da7a`; preview `73663e8`
 
 ## 2026-09-20 — B3 — "Add to Playlist" Menu Does Not Close
 
