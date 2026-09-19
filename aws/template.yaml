@@ -67,7 +67,6 @@ Resources:
         GetSongBySource: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/by-source } }
         GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/artists/{artistKey}/songs' } }
         ChordShapes: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /chord-shapes } }
-        Tunings: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /tunings } }
         CatalogPlaylists: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /catalog/playlists } }
         CatalogPlaylistQuery: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /catalog/playlist } }
         CatalogPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/catalog/playlists/{playlistId}' } }

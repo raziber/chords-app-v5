@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TunerProcessor, type TunerReading, type TunerState } from './tuner';
-import { api } from './api';
-import { tuningNotes } from './music';
 import './tuner.css';
-import './tuning-reference.css';
 
 type HistoryPoint = { time: number; cents: number | null };
 const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
@@ -56,13 +53,9 @@ export function TunerScreen() {
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [message, setMessage] = useState('Tap start and allow microphone access.');
   const [active, setActive] = useState(false);
-  const [tunings, setTunings] = useState<string[]>(['Standard']);
-  const [tuning, setTuning] = useState('Standard');
-  const notes = tuningNotes(tuning);
   const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number } | null>(null);
   const stop = () => { const current = resource.current; if (!current) return; cancelAnimationFrame(current.frame); current.stream.getTracks().forEach(track => track.stop()); void current.context.close(); resource.current = null; setActive(false); setReading(EMPTY); setHistory([]); setMessage('Microphone stopped.'); };
   useEffect(() => stop, []);
-  useEffect(() => { let current = true; void api.tunings().then(values => { if (current && values.length > 0) { setTunings(values); setTuning(selected => values.includes(selected) ? selected : values[0]); } }).catch(() => undefined); return () => { current = false; }; }, []);
 
   const start = async () => {
     stop();
@@ -81,7 +74,6 @@ export function TunerScreen() {
 
   const status: Record<TunerState, string> = { silence: active ? 'Play one string' : message, acquiring: 'Finding the note…', locked: reading.cents! < -5 ? 'Tune up' : reading.cents! > 5 ? 'Tune down' : 'Hold steady', 'in-tune': 'In tune', unstable: 'Signal fading…' };
   return <div className="tuner tuner-page"><div className="tuner-heading"><div><p>CHROMATIC TUNER</p><h1>Stay in tune.</h1></div><span className={`listening-indicator ${active ? 'active' : ''}`}><i />{active ? 'Mic on' : 'Mic off'}</span></div>
-    <div className="tuning-reference"><label htmlFor="tuning">Tuning</label><select id="tuning" value={tuning} onChange={event => setTuning(event.target.value)}>{tunings.map(option => <option key={option} value={option}>{option}</option>)}</select><div className="tuning-notes" aria-label={`${tuning} tuning notes`}>{notes.map((note, index) => <span key={`${note}-${index}`}>{note}</span>)}</div><small>{notes.length > 0 ? 'Low to high' : 'Notes unavailable'}</small></div>
     <div className="tuner-layout"><section><TunerDial reading={reading} /><div className={`tuner-status ${reading.state}`} aria-live="polite"><strong>{status[reading.state]}</strong><span>{reading.frequencyHz && reading.note ? `${reading.note}${reading.octave}  ·  ${reading.frequencyHz.toFixed(1)} Hz` : active ? 'Pluck a single string and let it ring.' : 'Your audio stays on this device.'}</span></div></section><ToneHistory points={history} /></div>
     <button className={`tuner-action ${active ? 'stop' : ''}`} onClick={active ? stop : start}><span>{active ? '■' : '◉'}</span>{active ? 'Stop tuner' : 'Start tuner'}</button>
   </div>;

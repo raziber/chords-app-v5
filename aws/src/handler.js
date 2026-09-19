@@ -6,7 +6,6 @@ import { searchSongs } from "./services/search.js";
 import { createUgCollector } from "./services/ug-collector.js";
 import { createTab4uClient, validateTab4uSongUrl } from "./services/tab4u-client.js";
 import { getCatalogPlaylist, listCatalogPlaylists } from "./services/catalog-playlists.js";
-import { listTunings } from "./services/tunings.js";
 import {
   createPlaylist,
   deletePlaylist,
@@ -155,7 +154,6 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "GET /artists/{artistKey}/songs") return response(200, await getArtistSongs(repository, path.artistKey, event.queryStringParameters ?? {}));
       if (route === "GET /chord-shapes") return response(200, await getChordShapes(repository, event.queryStringParameters ?? {}));
-      if (route === "GET /tunings") return response(200, await listTunings(repository));
       if (route === "GET /catalog/playlists") return response(200, await listCatalogPlaylists(repository));
       if (route === "GET /catalog/playlist") {
         const playlistId = event.queryStringParameters?.playlist_id;
