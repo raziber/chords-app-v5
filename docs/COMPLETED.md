@@ -91,6 +91,24 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-19 — F6 / F7 — Song Queue and Next / Previous Song
+
+Original request:
+- Maintain an active song queue representing the source from which songs are played, including playlists and search results.
+- Keep the queue available in the reader with upcoming and recently played songs, reordering, removal, direct jumping, clearing, and replacement.
+- Provide next and previous navigation in queue order.
+
+Implemented:
+- Opening a song from search results or a playlist now establishes a persistent queue.
+- The reader provides previous/next controls and a queue sheet for history, jumping, reordering, removal, and clearing.
+
+Verification:
+- Frontend test suite (81 tests) and production build passed.
+- Interactive browser verification was unavailable because no browser automation surface was connected.
+
+Commit:
+- `41b57e2`
+
 ## 2026-09-19 — B2 — Logged-In User Asked to Log In Again
 
 Original request:

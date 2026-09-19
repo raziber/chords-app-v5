@@ -77,45 +77,6 @@ Requirements:
 
 ## Queue & Song Navigation
 
-### F6 — Song Queue
-
-Maintain an active song queue representing the context from which songs are being played.
-
-Possible queue sources include:
-
-* playlist
-* search results
-* artist page
-* recommendations
-* manually constructed queue
-
-The queue must remain available while viewing songs.
-
-Allow the user to:
-
-* view upcoming songs
-* view recently played songs in the current queue
-* reorder upcoming songs
-* remove songs
-* jump directly to a queued song
-* clear or replace the queue
-
----
-
-### F7 — Next / Previous Song
-
-Allow navigation between songs in the active queue.
-
-Example:
-
-If a song is opened from a playlist:
-
-1. the playlist becomes the queue
-2. `Next` opens the next song in playlist order
-3. `Previous` opens the previous song
-
----
-
 ### F8 — Play Next / Add to Queue
 
 From song cards and song lists, allow:
