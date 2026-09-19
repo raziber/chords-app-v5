@@ -14,7 +14,9 @@ describe('tuner entry experience', () => {
   it('renders the shared tuner symbol as a tuning fork', () => {
     const icon = renderToStaticMarkup(<TuningForkIcon />);
     expect(icon).toContain('<svg');
-    expect(icon).toContain('M7 3v5');
+    expect(icon).toContain('rotate(-45 14 14)');
+    expect(icon).toContain('M8 3v7.5a6 6 0 0 0 12 0V3');
+    expect(icon).toContain('<circle cx="14" cy="25" r="2"></circle>');
     expect(icon).not.toContain('role="img"');
   });
 
