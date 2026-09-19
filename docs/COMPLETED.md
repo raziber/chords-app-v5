@@ -95,6 +95,7 @@ Implemented:
 Verification:
 - Added navigation scroll regression coverage.
 - Frontend test suite and production build passed.
+- Published and verified the development preview.
 
 Commit:
 - `9fed831`
