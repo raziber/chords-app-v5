@@ -5,11 +5,12 @@ import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
+import type { SongQueue } from './songQueue';
 import './reader.css';
 import './hebrew-font.css';
 
 type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[] };
-type Props = { song: Song; library: Library; songFont: SongFont; onBack: () => void; onSong: (song: Song) => void; onRefresh: () => void; onError: (message: string) => void };
+type Props = { song: Song; library: Library; songFont: SongFont; queue: SongQueue; onBack: () => void; onSong: (song: Song) => void; onQueueMove: (index: number) => void; onQueueHistory: (song: Song) => void; onQueueRemove: (index: number) => void; onQueueReorder: (from: number, to: number) => void; onQueueClear: () => void; onRefresh: () => void; onError: (message: string) => void };
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -78,8 +79,8 @@ export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordSha
   return { frets: displayedFrets, fingers, baseFret, fretCount, barres };
 }
 
-export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefresh, onError }: Props) {
-  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [showTuningNotes, setShowTuningNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
+export function ReaderScreen({ song, library, songFont, queue, onBack, onSong, onQueueMove, onQueueHistory, onQueueRemove, onQueueReorder, onQueueClear, onRefresh, onError }: Props) {
+  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [queueOpen, setQueueOpen] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [showTuningNotes, setShowTuningNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
   const sourceLink = safeSourceLink(song.source_url);
@@ -97,11 +98,17 @@ export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefres
     {showKeyNotes && keyNotes.length > 0 && <div className="key-notes" aria-label={`Notes in ${displayedKey}`}><small>Notes in {displayedKey}</small><strong>{keyNotes.join('  ·  ')}</strong></div>}
     {showTuningNotes && song.tuning && <div className="key-notes" aria-label={`Notes in ${song.tuning} tuning`}><small>{song.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
+    {queue.songs.length > 0 && <div className="queue-controls"><button type="button" disabled={queue.currentIndex <= 0} onClick={() => onQueueMove(queue.currentIndex - 1)}>‹ Previous</button><button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>Queue · {queue.currentIndex + 1}/{queue.songs.length}</button><button type="button" disabled={queue.currentIndex >= queue.songs.length - 1} onClick={() => onQueueMove(queue.currentIndex + 1)}>Next ›</button></div>}
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <Metronome songId={song.id} songBpm={song.bpm}/>
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
+    {queueOpen && <QueueSheet queue={queue} move={index => { onQueueMove(index); setQueueOpen(false); }} history={item => { onQueueHistory(item); setQueueOpen(false); }} remove={onQueueRemove} reorder={onQueueReorder} clear={() => { onQueueClear(); setQueueOpen(false); }} close={() => setQueueOpen(false)}/>}
   </>;
+}
+
+function QueueSheet({ queue, move, history, remove, reorder, clear, close }: { queue: SongQueue; move: (index: number) => void; history: (song: Song) => void; remove: (index: number) => void; reorder: (from: number, to: number) => void; clear: () => void; close: () => void }) {
+  return <div className="modal-backdrop queue-backdrop" onClick={close}><section className="queue-sheet" role="dialog" aria-modal="true" aria-labelledby="queue-title" onClick={event => event.stopPropagation()}><div className="queue-heading"><div><p>PLAYING FROM</p><h2 id="queue-title">{queue.source || 'Queue'}</h2></div><button type="button" aria-label="Close queue" onClick={close}>×</button></div>{queue.history.length > 0 && <><h3>Recently played</h3><div className="queue-history">{[...queue.history].reverse().map(item => <button type="button" key={`${item.id}-${item.source_url}`} onClick={() => history(item)}><span>{item.title}</span><small>{item.artist}</small></button>)}</div></>}<div className="queue-section-title"><h3>Queue</h3><button type="button" onClick={clear}>Clear</button></div><ol className="queue-list">{queue.songs.map((item, index) => <li key={`${item.id}-${item.source_url}-${index}`} className={index === queue.currentIndex ? 'current' : ''}><button type="button" className="queue-song" onClick={() => move(index)}><strong>{item.title}</strong><small>{item.artist}{index === queue.currentIndex ? ' · Now playing' : ''}</small></button><span><button type="button" aria-label={`Move ${item.title} up`} disabled={index === 0} onClick={() => reorder(index, index - 1)}>↑</button><button type="button" aria-label={`Move ${item.title} down`} disabled={index === queue.songs.length - 1} onClick={() => reorder(index, index + 1)}>↓</button><button type="button" aria-label={`Remove ${item.title}`} onClick={() => remove(index)}>×</button></span></li>)}</ol></section></div>;
 }
 
 function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void; rtl:boolean }) {

@@ -4,7 +4,7 @@ import { PlaylistCover } from './PlaylistCover';
 import { SongCover } from './SongCover';
 import type { CatalogPlaylist, Song } from './types';
 
-export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song) => void }) {
+export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, queue?: Song[], source?: string) => void }) {
   const [playlists, setPlaylists] = useState<CatalogPlaylist[]>([]);
   const [selected, setSelected] = useState<{ playlist: CatalogPlaylist; songs: Song[]; next_token?: string }>();
   const [loading, setLoading] = useState(false);
@@ -47,7 +47,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
     <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1></div>
     {loading && <div className="catalog-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert">{error}</div>}
-    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map((song, index) => <button type="button" className="song-card" key={`${song.id}-${index}`} onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url}/><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.next_token && <button type="button" className="more" disabled={loading} onClick={() => void loadMore()}>{loading ? 'Loading…' : 'Show more'}</button>}</>}
+    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map((song, index) => <button type="button" className="song-card" key={`${song.id}-${index}`} onClick={() => openSong(song, selected.songs, selected.playlist.name)}><SongCover title={song.title} url={song.album_cover_url}/><span><strong>{song.title}</strong><small>{song.artist}</small></span><em aria-hidden="true">›</em></button>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.next_token && <button type="button" className="more" disabled={loading} onClick={() => void loadMore()}>{loading ? 'Loading…' : 'Show more'}</button>}</>}
   </div>;
 
   if (isDemo) return null;
