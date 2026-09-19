@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — S2.8 — Preserve Position During Display Changes
+
+Original request:
+- Changing visual settings such as font, font size, chord size, and theme should preserve the user's approximate location in the song whenever possible.
+
+Implemented:
+- Reader font-family, lyrics/text-size, and chord-size changes retain the same approximate point in the song instead of jumping after content reflows.
+
+Verification:
+- Added proportional reader-position capture and restoration regression coverage.
+- All 100 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.17.0 reader-settings bundle; interactive browser automation was unavailable.
+
+Commit:
+- `7e7d403`; preview `b633243`
+
+## 2026-09-20 — F1 — Song Font Size Controls
+
+Original request:
+- While viewing a song, allow the user to independently change lyrics/text font size and chord font size.
+- This should work alongside the existing font-selection functionality.
+- Preferences should persist between songs and sessions.
+
+Implemented:
+- Song settings now provide independent 12–24 px sliders for lyrics/text and chords alongside the existing font selector, with device-local persistence across songs and sessions.
+- The same controls are also available on the main Settings page, and the visible app version is now 0.17.0.
+
+Verification:
+- Added preference loading, validation, persistence, and independent rendered-size regression coverage.
+- All 100 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.17.0 reader-settings bundle; interactive browser automation was unavailable.
+
+Commit:
+- `7e7d403`; preview `b633243`
+
 ## 2026-09-20 — B3 — "Add to Playlist" Menu Does Not Close
 
 Original request:

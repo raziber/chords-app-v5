@@ -40,19 +40,6 @@ When choosing work, consider:
 
 ## Song Experience
 
-### F1 — Song Font Size Controls
-
-While viewing a song, allow the user to independently change:
-
-* lyrics/text font size
-* chord font size
-
-This should work alongside the existing font-selection functionality.
-
-Preferences should persist between songs and sessions.
-
----
-
 ### F5 — Personal Song Editing
 
 Allow the user to edit their own version of a song.
@@ -567,19 +554,6 @@ Use a consistent interaction pattern for secondary actions on:
 Use loading states that avoid significant layout shifting.
 
 Skeletons or similar lightweight placeholders are appropriate where useful.
-
----
-
-#### S2.8 — Preserve Position During Display Changes
-
-Changing visual settings such as:
-
-* font
-* font size
-* chord size
-* theme
-
-should preserve the user's approximate location in the song whenever possible.
 
 ---
 
