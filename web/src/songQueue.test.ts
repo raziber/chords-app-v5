@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -14,6 +14,13 @@ describe('song queue', () => {
   it('records the previous song when advancing to fallback playback', () => {
     const queue = activateQueuedSong(queueFromSource([song('a'), song('b')], song('a'), 'Playlist'), 1);
     expect(queue.history.map(item => item.id)).toEqual(['a']);
+  });
+  it('returns to queue history without losing the current song', () => {
+    const advanced = activateQueuedSong(queueFromSource([song('a'), song('b')], song('a'), 'Playlist'), 1);
+    const restored = restoreQueuedSong(advanced, 0);
+    expect(restored.songs.map(item => item.id)).toEqual(['a', 'b']);
+    expect(restored.history).toEqual([]);
+    expect(activateQueuedSong(restored, 1).history.map(item => item.id)).toEqual(['a']);
   });
   it('keeps the active song selected while reordering upcoming songs', () => {
     const initial = { songs: [song('a'), song('b'), song('c')], currentIndex: 0, source: 'Your queue', history: [], fallbackSongs: [] };

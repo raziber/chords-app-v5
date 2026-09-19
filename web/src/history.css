@@ -1,0 +1,38 @@
+.setting-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting-heading button {
+  color: #d9ff68;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.settings-history {
+  display: grid;
+  gap: 7px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.settings-history > button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #34382e;
+  border-radius: 11px;
+  background: #242720;
+  text-align: left;
+}
+
+.settings-history > button strong,
+.settings-history > button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

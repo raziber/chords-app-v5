@@ -38,6 +38,19 @@ export function activateQueuedSong(queue: SongQueue, index: number): SongQueue {
   return { ...queue, songs: queue.songs.slice(index), currentIndex: 0, history };
 }
 
+/** Restores a previously played queue entry and keeps the current song available as Next. */
+export function restoreQueuedSong(queue: SongQueue, historyIndex: number): SongQueue {
+  if (historyIndex < 0 || historyIndex >= queue.history.length) return queue;
+  const selected = queue.history[historyIndex];
+  const currentAndUpcoming = queue.currentIndex >= 0 ? queue.songs.slice(queue.currentIndex) : queue.songs;
+  return {
+    ...queue,
+    songs: [selected, ...currentAndUpcoming.filter(song => !sameSong(song, selected))],
+    currentIndex: 0,
+    history: queue.history.filter((_, index) => index !== historyIndex),
+  };
+}
+
 /** Ensures an independently opened reader song is current while preserving queued upcoming songs. */
 export function queueWithCurrentSong(queue: SongQueue, song: Song): SongQueue {
   const existing = queue.songs.findIndex(item => sameSong(item, song));

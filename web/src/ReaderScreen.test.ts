@@ -83,6 +83,7 @@ describe('reader display sizing', () => {
       onBack: () => undefined,
       onSong: () => undefined,
       onQueueMove: () => undefined,
+      onQueueHistory: () => undefined,
       onQueueRemove: () => undefined,
       onQueueReorder: () => undefined,
       onQueueClear: () => undefined,
@@ -92,5 +93,35 @@ describe('reader display sizing', () => {
 
     expect(markup).toContain('--lyrics-font-size:18px');
     expect(markup).toContain('--chord-font-size:22px');
+  });
+});
+
+describe('queue history controls', () => {
+  it('enables Previous when the queue has a recently played song', () => {
+    const markup = renderToStaticMarkup(createElement(ReaderScreen, {
+      song: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
+      library: { playlists: [], items: [] },
+      songFont: 'roboto-mono',
+      displayPreferences: { lyrics: 18, chords: 22 },
+      queue: {
+        songs: [{ id: '2', title: 'Current', artist: 'Artist' }],
+        currentIndex: 0,
+        source: 'Playlist',
+        history: [{ id: '1', title: 'Previous', artist: 'Artist' }],
+        fallbackSongs: [],
+      },
+      onBack: () => undefined,
+      onSong: () => undefined,
+      onQueueMove: () => undefined,
+      onQueueHistory: () => undefined,
+      onQueueRemove: () => undefined,
+      onQueueReorder: () => undefined,
+      onQueueClear: () => undefined,
+      onRefresh: () => undefined,
+      onError: () => undefined,
+    }));
+
+    expect(markup).toContain('>‹ Previous</button>');
+    expect(markup).not.toContain('disabled="">‹ Previous');
   });
 });
