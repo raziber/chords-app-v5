@@ -402,16 +402,6 @@ Allow:
 
 ## Tuner
 
-### F32 — Automatically Start Tuner
-
-Opening the tuner should automatically start it.
-
-Do not require a **Start Tuner** action during normal use.
-
-If microphone permission is required, use the normal permission flow.
-
----
-
 ## Preferences
 
 ### F34 — Sync User Preferences
@@ -618,12 +608,6 @@ Changing visual settings such as:
 * theme
 
 should preserve the user's approximate location in the song whenever possible.
-
----
-
-### S3 — Tuner Icon
-
-Use a **tuning fork** icon for the tuner.
 
 ---
 

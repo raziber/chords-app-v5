@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — F32 — Automatically Start Tuner
+
+Original request:
+- Opening the tuner should automatically start it.
+- Do not require a **Start Tuner** action during normal use.
+- If microphone permission is required, use the normal permission flow.
+
+Implemented:
+- Opening the tuner now immediately requests microphone access and starts listening, with a retry action if permission is denied or unavailable.
+- Leaving the tuner stops active and still-pending microphone capture safely.
+
+Verification:
+- Added tuner entry-flow regression coverage.
+- All 89 frontend tests and the production build passed.
+- Development-preview verification pending deployment.
+
+Commit:
+- `e27a354`
+
+## 2026-09-20 — S3 — Tuner Icon
+
+Original request:
+- Use a **tuning fork** icon for the tuner.
+
+Implemented:
+- The tuner navigation entry and retry control now use a shared tuning-fork icon.
+
+Verification:
+- Added shared-icon regression coverage.
+- All 89 frontend tests and the production build passed.
+- Development-preview verification pending deployment.
+
+Commit:
+- `e27a354`
+
 ## 2026-09-19 — F6 / F7 — Song Queue and Next / Previous Song
 
 Original request:
