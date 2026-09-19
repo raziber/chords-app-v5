@@ -1,6 +1,35 @@
 const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const FLATS: Record<string, string> = { Db:'C#', Eb:'D#', Gb:'F#', Ab:'G#', Bb:'A#', Cb:'B', Fb:'E' };
+const MAJOR_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
+const MINOR_INTERVALS = [0, 2, 3, 5, 7, 8, 10];
+
+/** Returns the seven notes in a major or minor key while respecting flat key spelling. */
+export function notesInKey(key: string): string[] {
+  const match = key.trim().match(/^([A-G](?:#|b)?)(?:\s*(major|maj|minor|min|m))?/i);
+  if (!match) return [];
+  const root = `${match[1][0].toUpperCase()}${match[1].slice(1)}`;
+  const index = SHARPS.indexOf(FLATS[root] || root);
+  if (index < 0) return [];
+  const minor = ['m', 'min', 'minor'].includes((match[2] ?? '').toLowerCase());
+  const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const naturalPitches: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const rootLetter = letters.indexOf(root[0]);
+  return (minor ? MINOR_INTERVALS : MAJOR_INTERVALS).map((interval, degree) => {
+    const letter = letters[(rootLetter + degree) % letters.length];
+    const target = (index + interval) % 12;
+    let accidental = (target - naturalPitches[letter] + 12) % 12;
+    if (accidental > 6) accidental -= 12;
+    return `${letter}${accidental === 2 ? '##' : accidental === 1 ? '#' : accidental === -1 ? 'b' : accidental === -2 ? 'bb' : ''}`;
+  });
+}
+
+export const TUNINGS = [
+  { id: 'standard', name: 'Standard', notes: ['E', 'A', 'D', 'G', 'B', 'E'] },
+  { id: 'drop-d', name: 'Drop D', notes: ['D', 'A', 'D', 'G', 'B', 'E'] },
+  { id: 'half-step-down', name: 'Half step down', notes: ['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'Eb'] },
+  { id: 'open-g', name: 'Open G', notes: ['D', 'G', 'D', 'G', 'B', 'D'] },
+] as const;
 export function transposePart(part: string, steps: number) {
   return part.replace(/^([A-G](?:#|b)?)/, (_, root: string) => {
     if (steps % 12 === 0) return root;

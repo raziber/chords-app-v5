@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'; import { autoCorrelate, chordPadding, noteFromFrequency, transposeChord } from './music';
+import { describe, expect, it } from 'vitest'; import { autoCorrelate, chordPadding, noteFromFrequency, notesInKey, transposeChord, TUNINGS } from './music';
 describe('transposeChord', () => {
   it('preserves source enharmonic spelling when not transposed', () => {
     expect(transposeChord('Eb', 0)).toBe('Eb');
@@ -10,4 +10,16 @@ describe('transposeChord', () => {
 });
 describe('chord layout', () => { it('never overlaps prior chord', () => expect(chordPadding(2, 4)).toBe(5)); });
 describe('tuner notes', () => { it('maps concert A', () => expect(noteFromFrequency(440)).toMatchObject({ name: 'A4', cents: 0 })); });
+describe('key notes', () => {
+  it('returns major and minor scales with suitable accidentals', () => {
+    expect(notesInKey('C Major')).toEqual(['C', 'D', 'E', 'F', 'G', 'A', 'B']);
+    expect(notesInKey('Eb')).toEqual(['Eb', 'F', 'G', 'Ab', 'Bb', 'C', 'D']);
+    expect(notesInKey('A minor')).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    expect(notesInKey('F# major')).toEqual(['F#', 'G#', 'A#', 'B', 'C#', 'D#', 'E#']);
+  });
+  it('rejects unavailable keys and exposes standard tuning low-to-high', () => {
+    expect(notesInKey('unknown')).toEqual([]);
+    expect(TUNINGS[0].notes).toEqual(['E', 'A', 'D', 'G', 'B', 'E']);
+  });
+});
 describe('autocorrelation', () => { it('finds a 440Hz sine-wave fundamental', () => { const rate = 44100; const samples = Float32Array.from({ length: 4096 }, (_, i) => Math.sin(2 * Math.PI * 440 * i / rate)); expect(autoCorrelate(samples, rate)).toBeCloseTo(440, 0); }); });

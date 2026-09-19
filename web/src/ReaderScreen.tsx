@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from './api';
 import type { SongFont } from './hebrewFont';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
-import { transposeChord } from './music';
+import { notesInKey, transposeChord } from './music';
 import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import './reader.css';
 import './hebrew-font.css';
@@ -78,18 +78,21 @@ export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordSha
 }
 
 export function ReaderScreen({ song, library, songFont, onBack, onSong, onRefresh, onError }: Props) {
-  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
+  const [steps, setSteps] = useState(0), [picker, setPicker] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
   const liked = likedSongIds(library.playlists, library.items).has(song.id);
   const versions = song.other_versions ?? song.versions ?? [];
   const sourceLink = safeSourceLink(song.source_url);
   const direction = songDirection(song);
+  const displayedKey = song.tonality ? transposeChord(song.tonality, steps) : undefined;
+  const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id, song); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const add = async (id: string) => { try { await api.addSong(id, song.id, song); setPicker(false); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not add this song.'); } };
   const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
   return <>
     <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{song.title}</strong><small>{song.artist}</small></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><button onClick={() => setPicker(!picker)} aria-label="Add to playlist">+</button></div>
     {picker && <div className="add-menu">{library.playlists.filter(p => p.id !== 'liked').map(p => <button key={p.id} onClick={() => add(p.id)}>Add to {p.name}</button>)}{library.playlists.length <= 1 && <span>Create a playlist in Library first.</span>}</div>}
-    <div className="song-meta">{song.tonality && <span>Key {transposeChord(song.tonality, steps)}</span>}{song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <span>{song.tuning}</span>}<span>♬ {song.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
+    <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <span>{song.tuning}</span>}<span>♬ {song.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
+    {showKeyNotes && keyNotes.length > 0 && <div className="key-notes" aria-label={`Notes in ${displayedKey}`}><small>Notes in {displayedKey}</small><strong>{keyNotes.join('  ·  ')}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={steps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
