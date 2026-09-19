@@ -102,13 +102,13 @@ Example:
 `Standard` → `E A D G B E`
 
 Implemented:
-- Added a compact tuning selector populated from the unique tuning labels in catalog songs, with string notes shown from low to high.
+- Made the tuning pill on a song page clickable so it reveals that song tuning's notes from low to high.
 
 Verification:
-- Frontend test suite (72 tests), backend test suite (73 tests), frontend production build, SAM lint, and SAM build passed.
+- Frontend test suite (71 tests) and production build passed.
 
 Commit:
-- `d5f2b0b`, corrected by `d4c22c3`
+- `d5f2b0b`, corrected by `c60a71f`
 
 ## 2026-09-19 — F2 — Show Notes in Song Key
 
