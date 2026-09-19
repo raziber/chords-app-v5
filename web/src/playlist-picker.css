@@ -1,0 +1,72 @@
+.playlist-picker {
+  position: relative;
+  display: flex;
+}
+
+.playlist-picker-trigger {
+  padding: 6px;
+  font-size: 27px;
+}
+
+.playlist-picker .add-menu {
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(300px, calc(100vw - 40px));
+}
+
+.playlist-picker .add-menu > button {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+}
+
+.playlist-picker .add-menu > small {
+  display: block;
+  padding: 9px 10px;
+  color: #a5a79e;
+}
+
+.playlist-picker .add-menu .playlist-picker-create {
+  margin-top: 4px;
+  border-top: 1px solid #454a3c;
+  color: #d9ff68;
+}
+
+.playlist-picker-form {
+  display: grid;
+  gap: 9px;
+  padding: 5px;
+}
+
+.playlist-picker-form label {
+  color: #c5df7c;
+  font-size: 12px;
+}
+
+.playlist-picker-form input {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #59604c;
+  border-radius: 8px;
+  background: #171914;
+  color: #fff;
+}
+
+.playlist-picker-form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.playlist-picker-form button {
+  padding: 9px 10px;
+  border-radius: 8px;
+}
+
+.playlist-picker-form .playlist-picker-save {
+  width: auto;
+  background: #d9ff68;
+  color: #1d2512;
+  font-weight: 750;
+}
