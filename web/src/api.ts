@@ -16,11 +16,33 @@ if (token) storage?.setItem(key, token); else storage?.removeItem(key);
 if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key);
 export function getToken() { return token; }
 export function setToken(value: string) { token = value; if (value) storage?.setItem(key, value); else storage?.removeItem(key); }
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+type SessionRefresher = () => Promise<string | undefined>;
+let sessionRefresher: SessionRefresher | undefined;
+let refreshInFlight: Promise<string | undefined> | undefined;
+
+/** Connects API authentication recovery to the browser identity provider. */
+export function setSessionRefresher(refresher?: SessionRefresher) { sessionRefresher = refresher; }
+
+async function refreshSession() {
+  if (!sessionRefresher) return undefined;
+  refreshInFlight ??= sessionRefresher().finally(() => { refreshInFlight = undefined; });
+  return refreshInFlight;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, mayRefresh = true): Promise<T> {
   if (!base) throw new Error('Demo mode');
   const response = await fetch(`${base}${path}`, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...init.headers } });
   if (!response.ok) {
     if (response.status === 401) {
+      if (mayRefresh) {
+        try {
+          const credential = await refreshSession();
+          if (credential && usableToken(credential)) {
+            setToken(credential);
+            return request<T>(path, init, false);
+          }
+        } catch { /* The shared expired-session path below handles refresh failures. */ }
+      }
       setToken('');
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:session-expired'));
       throw new Error('Your session expired. Please sign in again.');

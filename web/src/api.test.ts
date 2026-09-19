@@ -29,6 +29,34 @@ describe('AWS API contracts', () => {
     expect(reopened.getToken()).toBe('');
     expect(saved.has('chords.id-token')).toBe(false);
   });
+  it('refreshes an authenticated session and retries the interrupted request once', async () => {
+    const credential = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ message: 'expired' }, 401))
+      .mockResolvedValueOnce(response({ playlists: [], items: [], songs: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { setSessionRefresher, setToken } = await import('./api');
+    const refresh = vi.fn().mockResolvedValue(credential);
+    setToken('old-token');
+    setSessionRefresher(refresh);
+
+    await expect(api.library()).resolves.toEqual({ playlists: [], items: [], songs: [] });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe(`Bearer ${credential}`);
+  });
+  it('expires the session only after credential refresh cannot recover it', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ message: 'expired' }, 401)));
+    const { getToken, setSessionRefresher, setToken } = await import('./api');
+    setToken('old-token');
+    setSessionRefresher(vi.fn().mockResolvedValue(undefined));
+
+    await expect(api.library()).rejects.toThrow('Your session expired. Please sign in again.');
+    expect(getToken()).toBe('');
+    expect(dispatchEvent).toHaveBeenCalledOnce();
+  });
   it('searches AWS when both public build values are configured', async () => {
     const awsResult = { id: 'aws-song', title: 'AWS result', artist: 'Catalog artist' };
     const fetchMock = vi.fn().mockResolvedValue(response({ results: [awsResult], next_token: 'next-page' }));

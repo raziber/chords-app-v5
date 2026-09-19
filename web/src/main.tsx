@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, getToken, isDemo, setToken } from './api';
+import { api, getToken, isDemo, setSessionRefresher, setToken } from './api';
 import { shouldPromptGoogleOneTap } from './authLayout';
 import { fontOptions, fontScriptForSong, getFontPreferences, saveFontPreference, type FontPreferences, type FontScript, type SongFont } from './hebrewFont';
 import { LibraryScreen } from './LibraryScreen';
@@ -26,7 +26,44 @@ function App() {
   const refresh = useCallback(async () => { if (!isDemo && !getToken()) return; try { setLibrary(await api.library()); } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load your library.'); } }, []);
   useEffect(() => { history.replaceState({ view: 'home' }, '', location.pathname); const pop = (event: PopStateEvent) => { const state = event.state as { view?: View; song?: Song; playlistId?: string; catalogPlaylistId?: string } | null; setView(state?.view ?? 'home'); setSong(state?.song); setLibraryPlaylistId(state?.playlistId); setCatalogPlaylistId(state?.catalogPlaylistId); }; window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop); }, []);
   useLayoutEffect(() => { if (view === 'reader' && song) scrollPageToTop(); }, [view, song]);
-  useEffect(() => { void refresh(); const promptGoogle = () => { if (shouldPromptGoogleOneTap(Boolean(getToken()), window.innerWidth)) window.google?.accounts.id.prompt(); }; const expired = () => { setSignedIn(false); setSong(undefined); setView('home'); promptGoogle(); }; window.addEventListener('chords:session-expired', expired); if (isDemo || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) return () => window.removeEventListener('chords:session-expired', expired); const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.onerror = () => setGoogleError('Google sign-in could not load. Check your connection and disable blockers for accounts.google.com.'); script.onload = () => { window.google?.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID, auto_select: true, use_fedcm_for_prompt: true, callback: async ({ credential }: { credential: string }) => { setToken(credential); setSignedIn(true); await refresh(); } }); setGoogleReady(true); promptGoogle(); }; document.head.append(script); return () => { window.removeEventListener('chords:session-expired', expired); script.remove(); }; }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    let pendingRefresh: ((credential?: string) => void) | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const promptGoogle = () => { if (shouldPromptGoogleOneTap(Boolean(getToken()), window.innerWidth)) window.google?.accounts.id.prompt(); };
+    const expired = () => { setSignedIn(false); promptGoogle(); };
+    window.addEventListener('chords:session-expired', expired);
+    if (isDemo || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) return () => window.removeEventListener('chords:session-expired', expired);
+    setSessionRefresher(() => new Promise(resolve => {
+      pendingRefresh = resolve;
+      refreshTimer = setTimeout(() => { pendingRefresh = undefined; resolve(undefined); }, 15_000);
+      window.google?.accounts.id.prompt();
+    }));
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onerror = () => setGoogleError('Google sign-in could not load. Check your connection and disable blockers for accounts.google.com.');
+    script.onload = () => {
+      window.google?.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID, auto_select: true, use_fedcm_for_prompt: true, callback: async ({ credential }: { credential: string }) => {
+        setToken(credential);
+        setSignedIn(true);
+        if (refreshTimer) clearTimeout(refreshTimer);
+        pendingRefresh?.(credential);
+        pendingRefresh = undefined;
+        await refresh();
+      } });
+      setGoogleReady(true);
+      promptGoogle();
+    };
+    document.head.append(script);
+    return () => {
+      window.removeEventListener('chords:session-expired', expired);
+      setSessionRefresher();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      pendingRefresh?.();
+      script.remove();
+    };
+  }, [refresh]);
   const openSong = async (item: Song) => { try { const isTab4u = item.source_url && new URL(item.source_url).hostname === 'www.tab4u.com'; const loaded = usesLoadedSong(item, isDemo) ? item : item.source_url && (isTab4u || /^\d+$/.test(item.id)) ? await api.songFromSource(item.source_url, item.votes) : await api.song(item.id); const switchingVariant = view === 'reader'; if (!switchingVariant) setReturnView(view === 'library' ? 'library' : 'home'); setSong(loaded); setView('reader'); if (switchingVariant) history.replaceState({ view: 'reader', song: loaded }, '', '#song'); else history.pushState({ view: 'reader', song: loaded }, '', '#song'); } catch (error) { const message = error instanceof Error ? error.message : 'Could not open this song.'; if (message.includes('session expired')) { setToken(''); setSignedIn(false); } setNotice(message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message); } };
   const navigate = (next: View) => { setSong(undefined); setLibraryPlaylistId(undefined); setCatalogPlaylistId(undefined); setView(next); history.pushState({ view: next }, '', next === 'home' ? location.pathname : `#${next}`); };
   const goHomeFromLogo = () => { setSearchSession(current => current + 1); navigate('home'); };
