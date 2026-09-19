@@ -53,29 +53,6 @@ Preferences should persist between songs and sessions.
 
 ---
 
-### F3 — Metronome
-
-Add an optional metronome to the song page.
-
-Requirements:
-
-* automatically use the song BPM when available
-* allow start/stop
-* allow manually changing BPM
-* keep it unobtrusive when not being used
-
----
-
-### F4 — Tap Tempo
-
-Provide a **Tap Tempo** control.
-
-Repeated taps should estimate BPM.
-
-The detected BPM should be usable directly by the metronome.
-
----
-
 ### F5 — Personal Song Editing
 
 Allow the user to edit their own version of a song.

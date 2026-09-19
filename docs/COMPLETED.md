@@ -91,6 +91,24 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-19 — F3 / F4 — Metronome and Tap Tempo
+
+Original request:
+- Add an optional, unobtrusive metronome to the song page that automatically uses song BPM when available and supports start/stop and manual BPM changes.
+- Provide a Tap Tempo control whose repeated taps estimate a BPM that is used directly by the metronome.
+
+Implemented:
+- Added a compact expandable song-page metronome with song tempo initialization, start/stop, manual tempo entry, and tap-based tempo estimation.
+
+Verification:
+- Frontend test suite (74 tests) and production build passed.
+- Browser automation was unavailable for local visual/audio verification.
+
+Commit:
+- `3e2e8d3`
+
+---
+
 ## 2026-09-19 — F33 — Show Tuning Notes
 
 Original request:
