@@ -53,16 +53,6 @@ Preferences should persist between songs and sessions.
 
 ---
 
-### F2 — Show Notes in Song Key
-
-Clicking the song's key should show the notes belonging to that key.
-
-Example:
-
-`C Major` → `C D E F G A B`
-
----
-
 ### F3 — Metronome
 
 Add an optional metronome to the song page.
@@ -481,16 +471,6 @@ Opening the tuner should automatically start it.
 Do not require a **Start Tuner** action during normal use.
 
 If microphone permission is required, use the normal permission flow.
-
----
-
-### F33 — Show Tuning Notes
-
-Show the notes belonging to a selected tuning.
-
-Example:
-
-`Standard` → `E A D G B E`
 
 ---
 

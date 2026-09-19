@@ -87,6 +87,28 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-19 — F33 — Show Tuning Notes
+
+Implemented:
+- Added a compact tuning selector to the tuner with string notes shown from low to high.
+
+Verification:
+- Frontend test suite (69 tests) and production build passed.
+
+Commit:
+- `d5f2b0b`
+
+## 2026-09-19 — F2 — Show Notes in Song Key
+
+Implemented:
+- Made the reader key clickable so major or minor scale notes can be shown without leaving the song.
+
+Verification:
+- Frontend test suite (69 tests) and production build passed.
+
+Commit:
+- `d5f2b0b`
+
 ## 2026-09-19 — B1 — Song Opens at Previous Scroll Position
 
 Implemented:
