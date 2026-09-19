@@ -1,0 +1,88 @@
+# Completed Work
+
+This file records product requirements that were completed and removed from `docs/BACKLOG.md`.
+
+It exists so the backlog contains only pending work while completed product history remains easy to inspect.
+
+This is **not** technical documentation.
+
+Technical behavior belongs in the source code and its docstrings.
+
+---
+
+## Rules
+
+When a backlog requirement is fully implemented and verified:
+
+1. remove the full requirement from `docs/BACKLOG.md`
+2. add an entry here
+3. keep the original designator
+4. never reuse that designator
+
+Add newest completed work first.
+
+Keep entries concise.
+
+Do not duplicate detailed implementation information that is already clear from the code.
+
+---
+
+## Entry Format
+
+```md
+## YYYY-MM-DD — F12 — Requirement Title
+
+Implemented:
+- Concise description of the user-visible result.
+
+Verification:
+- Important automated tests/checks.
+- Development-preview verification where applicable.
+
+Commit:
+- `<commit hash>`
+```
+
+For a bug:
+
+```md
+## YYYY-MM-DD — B2 — Logged-In User Asked to Log In Again
+
+Implemented:
+- Existing authenticated sessions are now preserved correctly and no longer trigger unnecessary login prompts.
+
+Verification:
+- Added authentication-state regression coverage.
+- Frontend tests and build passed.
+- Verified behavior in the development preview.
+
+Commit:
+- `<commit hash>`
+```
+
+---
+
+## What Belongs Here
+
+Include:
+
+* original backlog designator
+* original requirement title
+* short user-visible description
+* meaningful verification performed
+* final commit hash when available
+
+Do not include:
+
+* long architectural explanations
+* file-by-file implementation details
+* debugging history
+* discarded approaches
+* large code snippets
+* source-code documentation
+
+Git already contains implementation history.
+
+---
+
+<!-- Add completed items below this line, newest first. -->
