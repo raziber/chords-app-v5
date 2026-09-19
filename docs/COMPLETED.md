@@ -32,6 +32,9 @@ Do not duplicate detailed implementation information that is already clear from 
 ```md
 ## YYYY-MM-DD — F12 — Requirement Title
 
+Original request:
+- Copy the complete requirement from the backlog, preserving its wording and acceptance details.
+
 Implemented:
 - Concise description of the user-visible result.
 
@@ -68,6 +71,7 @@ Include:
 
 * original backlog designator
 * original requirement title
+* complete original feature request
 * short user-visible description
 * meaningful verification performed
 * final commit hash when available
@@ -89,16 +93,32 @@ Git already contains implementation history.
 
 ## 2026-09-19 — F33 — Show Tuning Notes
 
+Original request:
+
+Show the notes belonging to a selected tuning.
+
+Example:
+
+`Standard` → `E A D G B E`
+
 Implemented:
-- Added a compact tuning selector to the tuner with string notes shown from low to high.
+- Added a compact tuning selector populated from the unique tuning labels in catalog songs, with string notes shown from low to high.
 
 Verification:
-- Frontend test suite (69 tests) and production build passed.
+- Frontend test suite (72 tests), backend test suite (73 tests), frontend production build, SAM lint, and SAM build passed.
 
 Commit:
-- `d5f2b0b`
+- `d5f2b0b`, corrected by `d4c22c3`
 
 ## 2026-09-19 — F2 — Show Notes in Song Key
+
+Original request:
+
+Clicking the song's key should show the notes belonging to that key.
+
+Example:
+
+`C Major` → `C D E F G A B`
 
 Implemented:
 - Made the reader key clickable so major or minor scale notes can be shown without leaving the song.
