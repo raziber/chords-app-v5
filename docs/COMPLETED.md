@@ -91,6 +91,40 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — B3 — "Add to Playlist" Menu Does Not Close
+
+Original request:
+- The menu can remain active/open after interacting with it.
+- It should close appropriately after selecting a playlist, creating a playlist, clicking outside, and pressing Escape/back where appropriate.
+
+Implemented:
+- The song-page playlist picker now closes after a playlist selection or successful creation, on outside click, and on Escape; leaving the song naturally closes it during navigation.
+
+Verification:
+- Added picker-state regression coverage.
+- All 92 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.16.0 picker bundle; interactive browser automation was unavailable.
+
+Commit:
+- `694a220`
+
+## 2026-09-20 — F14 — Create Playlist From "Add to Playlist"
+
+Original request:
+- From **Add to Playlist**, show existing playlists and provide **Create New Playlist**.
+- Create the playlist without leaving the flow and automatically add the current song.
+
+Implemented:
+- The song-page picker now offers an inline new-playlist form and adds the open song to the newly created playlist before closing.
+
+Verification:
+- Added regression coverage for the ordered create-then-add operation and playlist-picker state transitions.
+- All 92 frontend tests and the production build passed.
+- Development preview deployed and verified to serve the 0.16.0 create-and-add bundle; interactive browser automation was unavailable.
+
+Commit:
+- `694a220`
+
 ## 2026-09-20 — F32 — Automatically Start Tuner
 
 Original request:

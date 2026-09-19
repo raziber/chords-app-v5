@@ -151,17 +151,6 @@ Requirements:
 
 ---
 
-### F14 — Create Playlist From "Add to Playlist"
-
-From **Add to Playlist**:
-
-1. show existing playlists
-2. provide **Create New Playlist**
-3. create the playlist without leaving the flow
-4. automatically add the current song
-
----
-
 ### F15 — Duplicate Playlist
 
 Allow the user to create their own independent copy of an accessible playlist.
@@ -422,23 +411,6 @@ Changing devices should not require reconfiguring basic app preferences.
 ---
 
 # Bugs
-
-### B3 — "Add to Playlist" Menu Does Not Close
-
-Current behavior:
-
-The menu can remain active/open after interacting with it.
-
-Expected behavior:
-
-It should close appropriately after:
-
-* selecting a playlist
-* creating a playlist
-* clicking outside
-* pressing Escape/back where appropriate
-
----
 
 # QA / Robustness Requirements
 
