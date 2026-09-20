@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, isUnavailableSongError, openFirstAvailableQueuedSong, playSongNext, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, isUnavailableSongError, openFirstAvailableQueuedSong, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -62,17 +62,6 @@ describe('song queue', () => {
     expect(second.currentIndex).toBe(-1);
     expect(queueHasUpcoming(second)).toBe(false);
     expect(queueNeedsFallback(second)).toBe(false);
-  });
-  it('places Play Next directly after the active song and moves an existing copy', () => {
-    const initial = { songs: [song('a'), song('b'), song('c')], currentIndex: 0, source: 'Playlist', history: [], fallbackSongs: [song('d')] };
-    expect(playSongNext(initial, song('c')).songs.map(item => item.id)).toEqual(['a', 'c', 'b']);
-    expect(playSongNext(initial, song('d')).fallbackSongs).toEqual([]);
-    expect(playSongNext(initial, song('a'))).toBe(initial);
-  });
-  it('places Play Next first when the queue has not started', () => {
-    const queue = playSongNext({ songs: [song('b')], currentIndex: -1, source: 'Your queue', history: [], fallbackSongs: [] }, song('a'));
-    expect(queue.songs.map(item => item.id)).toEqual(['a', 'b']);
-    expect(queue.currentIndex).toBe(-1);
   });
   it('uses playlist fallback only for an empty or exhausted active queue', () => {
     expect(queueNeedsFallback({ songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] })).toBe(true);

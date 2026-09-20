@@ -40,18 +40,6 @@ export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
   return { ...queue, songs: [...queue.songs, song], source: 'Your queue' };
 }
 
-/** Places a song immediately after the active song, or first when playback has not started. */
-export function playSongNext(queue: SongQueue, song: Song): SongQueue {
-  const existingIndex = queue.songs.findIndex(item => sameSong(item, song));
-  if (existingIndex >= 0 && existingIndex === queue.currentIndex) return queue;
-  const songs = queue.songs.filter(item => !sameSong(item, song));
-  const fallbackSongs = queue.fallbackSongs.filter(item => !sameSong(item, song));
-  const currentIndex = existingIndex >= 0 && existingIndex < queue.currentIndex ? queue.currentIndex - 1 : queue.currentIndex;
-  const insertionIndex = currentIndex >= 0 ? Math.min(currentIndex + 1, songs.length) : 0;
-  songs.splice(insertionIndex, 0, song);
-  return { ...queue, songs, currentIndex, source: 'Your queue', fallbackSongs };
-}
-
 export const queueHasUpcoming = (queue: SongQueue): boolean => queue.currentIndex >= 0 && queue.currentIndex < queue.songs.length - 1;
 export const queueHasNext = (queue: SongQueue): boolean => queueHasUpcoming(queue) || queue.fallbackSongs.length > 0;
 export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.length === 0 || (queue.currentIndex >= 0 && !queueHasNext(queue));
