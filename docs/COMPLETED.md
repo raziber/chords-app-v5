@@ -91,6 +91,25 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — Q1 — Back Navigation Restores List Position
+
+Original request:
+- For `list → song → back`, returning to the list should restore approximately the previous scroll position.
+- Opening a new page should start at the appropriate top position, while returning to an existing page should restore its previous state.
+
+Implemented:
+- Opening a song records the originating list viewport, and browser Back restores that position only when returning to the same list.
+
+Verification:
+- Added navigation regression coverage for capture, list matching, position clamping, and the exact scroll operation.
+- All 111 frontend tests and the production and live-configured builds passed.
+- Development preview deployed; the corrected asset is publicly reachable, while interactive browser automation was unavailable.
+
+Commit:
+- `ae6216d`
+
+---
+
 ## 2026-09-20 — Q3 — Queue Handles Missing Songs
 
 Original request:
@@ -101,8 +120,9 @@ Implemented:
 - Queue navigation skips permanently unavailable songs, continues to the next playable entry, and preserves entries after temporary failures.
 
 Verification:
-- Frontend suite: 113 tests passed; production and live-configured development builds succeeded.
-- Development preview published and verified reachable with the new asset bundle.
+- Added coverage for skipping unavailable entries while preserving songs after temporary failures.
+- All 111 frontend tests and the production and live-configured builds passed.
+- Development preview published with the corrected Q1/Q3 bundle.
 
 Commit:
 - `6614871`
@@ -112,17 +132,21 @@ Commit:
 ## 2026-09-20 — F8 — Play Next / Add to Queue
 
 Original request:
-- From song cards and song lists, allow **Play Next** and **Add to Queue** without requiring the song to be opened first.
+- From song cards and song lists, allow:
+  - **Play Next**
+  - **Add to Queue**
+- without requiring the song to be opened first.
 
 Implemented:
-- Song-card menus across search, curated playlists, and the library now offer both queue actions.
+- Song-card menus in search results and playlists add songs to the queue without opening them.
+- The song page provides the intended **Next** control for advancing to the next queued song.
 
 Verification:
-- Frontend suite: 113 tests passed; production and live-configured development builds succeeded.
-- Development preview published and verified reachable with the new asset bundle.
+- Confirmed the existing queue insertion and next-song navigation coverage.
+- Frontend tests and the production build passed.
 
 Commit:
-- `6614871`
+- `41b57e2`
 
 ---
 

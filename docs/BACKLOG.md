@@ -368,21 +368,6 @@ Changing devices should not require reconfiguring basic app preferences.
 
 These are not confirmed bugs.
 
-### Q1 — Back Navigation Restores List Position
-
-For:
-
-`list → song → back`
-
-returning to the list should restore approximately the previous scroll position.
-
-This intentionally differs from B1:
-
-* opening a new page → start at the appropriate top position
-* returning to an existing page → restore its previous state
-
----
-
 ### Q2 — Infinite Loading Must Not Duplicate Results
 
 Overlapping or repeated load requests must not create duplicate songs.
