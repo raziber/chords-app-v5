@@ -62,19 +62,6 @@ Requirements:
 
 ---
 
-## Queue & Song Navigation
-
-### F8 — Play Next / Add to Queue
-
-From song cards and song lists, allow:
-
-* **Play Next**
-* **Add to Queue**
-
-without requiring the song to be opened first.
-
----
-
 ## Playlists
 
 ### F11 — Playlist Cover Images
@@ -399,14 +386,6 @@ This intentionally differs from B1:
 ### Q2 — Infinite Loading Must Not Duplicate Results
 
 Overlapping or repeated load requests must not create duplicate songs.
-
----
-
-### Q3 — Queue Handles Missing Songs
-
-If a queued song becomes unavailable, the queue should fail gracefully.
-
-It should not break navigation for the rest of the queue.
 
 ---
 

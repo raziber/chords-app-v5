@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — Q3 — Queue Handles Missing Songs
+
+Original request:
+- If a queued song becomes unavailable, the queue should fail gracefully.
+- It should not break navigation for the rest of the queue.
+
+Implemented:
+- Queue navigation skips permanently unavailable songs, continues to the next playable entry, and preserves entries after temporary failures.
+
+Verification:
+- Frontend suite: 113 tests passed; production and live-configured development builds succeeded.
+- Development preview published and verified reachable with the new asset bundle.
+
+Commit:
+- `6614871`
+
+---
+
+## 2026-09-20 — F8 — Play Next / Add to Queue
+
+Original request:
+- From song cards and song lists, allow **Play Next** and **Add to Queue** without requiring the song to be opened first.
+
+Implemented:
+- Song-card menus across search, curated playlists, and the library now offer both queue actions.
+
+Verification:
+- Frontend suite: 113 tests passed; production and live-configured development builds succeeded.
+- Development preview published and verified reachable with the new asset bundle.
+
+Commit:
+- `6614871`
+
+---
+
 ## 2026-09-20 — F10 — Playback / Song History
 
 Original request:
