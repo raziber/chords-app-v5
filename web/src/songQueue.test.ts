@@ -1,33 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, isUnavailableSongError, openFirstAvailableQueuedSong, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
 
 describe('song queue', () => {
-  it('distinguishes unavailable songs from temporary and authentication failures', () => {
-    expect(isUnavailableSongError(new Error('404: song not found'))).toBe(true);
-    expect(isUnavailableSongError(new Error('CACHE_MISS'))).toBe(true);
-    expect(isUnavailableSongError(new Error('Your session expired.'))).toBe(false);
-    expect(isUnavailableSongError(new TypeError('Failed to fetch'))).toBe(false);
-  });
-  it('skips missing songs and opens the next available queue entry', async () => {
-    const attempts: string[] = [];
-    const result = await openFirstAvailableQueuedSong(
-      { songs: [song('missing'), song('available'), song('later')], currentIndex: 0, source: 'Your queue', history: [], fallbackSongs: [] },
-      async item => { attempts.push(item.id); return item.id === 'missing' ? 'unavailable' : 'opened'; },
-    );
-    expect(attempts).toEqual(['missing', 'available']);
-    expect(result.queue.songs.map(item => item.id)).toEqual(['available', 'later']);
-    expect(result.skipped).toBe(1);
-    expect(result.result).toBe('opened');
-  });
-  it('does not remove a queued song after a temporary failure', async () => {
-    const initial = { songs: [song('a'), song('b')], currentIndex: 0, source: 'Your queue', history: [], fallbackSongs: [] };
-    const result = await openFirstAvailableQueuedSong(initial, async () => 'failed');
-    expect(result.queue).toBe(initial);
-    expect(result.skipped).toBe(0);
-  });
   it('starts at the selected song in source order', () => {
     const queue = queueFromSource([song('a'), song('b'), song('c')], song('b'), 'Playlist');
     expect(queue.currentIndex).toBe(0);

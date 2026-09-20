@@ -1,38 +1,12 @@
 import type { Song } from './types';
 
 export type SongQueue = { songs: Song[]; currentIndex: number; source: string; history: Song[]; fallbackSongs: Song[] };
-export type QueueSongOpenResult = 'opened' | 'unavailable' | 'failed';
 const STORAGE_KEY = 'chords.songQueue';
 export const emptyQueue = (): SongQueue => ({ songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] });
 export const clearQueue = (queue: SongQueue): SongQueue => queue.currentIndex >= 0 && queue.songs[queue.currentIndex]
   ? { ...queue, songs: [queue.songs[queue.currentIndex]], currentIndex: 0, source: 'Your queue', fallbackSongs: [] }
   : { songs: [], currentIndex: -1, source: '', history: queue.history, fallbackSongs: [] };
 const sameSong = (left: Song, right: Song) => left.id === right.id && left.source_url === right.source_url;
-
-/** Identifies permanent missing/unavailable responses that queue navigation may safely skip. */
-export function isUnavailableSongError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /CACHE_MISS|\b404\b|\b409\b|not found|unavailable/i.test(message);
-}
-
-/** Tries queued entries in order, discarding unavailable songs without hiding temporary failures. */
-export async function openFirstAvailableQueuedSong(
-  initial: SongQueue,
-  openSong: (song: Song) => Promise<QueueSongOpenResult>,
-  onQueueChange: (queue: SongQueue) => void = () => undefined,
-): Promise<{ queue: SongQueue; skipped: number; result: Exclude<QueueSongOpenResult, 'unavailable'> | 'empty' }> {
-  let queue = initial;
-  let skipped = 0;
-  while (queue.currentIndex >= 0 && queue.songs[queue.currentIndex]) {
-    onQueueChange(queue);
-    const result = await openSong(queue.songs[queue.currentIndex]);
-    if (result === 'opened' || result === 'failed') return { queue, skipped, result };
-    skipped++;
-    queue = removeQueuedSong(queue, queue.currentIndex);
-  }
-  onQueueChange(queue);
-  return { queue, skipped, result: 'empty' };
-}
 
 export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
   if (queue.songs.some(item => sameSong(item, song))) return queue;

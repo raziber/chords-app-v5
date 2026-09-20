@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { captureListPosition, catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, restoredListScrollY, scrollPageToPosition, scrollPageToTop, usesLoadedSong } from './navigation';
+import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -36,17 +36,6 @@ describe('reader back navigation', () => {
     scrollPageToTop({ scrollTo });
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
-  });
-
-  it('restores the saved viewport only for the list that opened the song', () => {
-    const snapshot = captureListPosition('home', 840);
-    const scrollTo = vi.fn();
-
-    expect(restoredListScrollY(snapshot, 'home')).toBe(840);
-    expect(restoredListScrollY(snapshot, 'library')).toBeUndefined();
-    expect(captureListPosition('library', -20).scrollY).toBe(0);
-    scrollPageToPosition(840, { scrollTo });
-    expect(scrollTo).toHaveBeenCalledWith({ top: 840, left: 0, behavior: 'auto' });
   });
 
   it('does not send an already parsed numeric Tab4U song through UG ingestion', () => {
