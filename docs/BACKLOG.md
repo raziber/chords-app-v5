@@ -129,12 +129,6 @@ Allow playlists to have a description.
 
 ---
 
-### F18 — Search Within Playlist
-
-Allow filtering/searching songs inside a playlist.
-
----
-
 ### F19 — Playlist Song Suggestions
 
 Show songs that are likely to fit the playlist.
@@ -328,18 +322,6 @@ Only expose filters when the underlying data is reliable enough to be useful.
 ---
 
 ## Search
-
-### F31 — Search History
-
-Store recent searches.
-
-Allow:
-
-* re-running previous searches
-* removing individual entries
-* clearing search history
-
----
 
 ## Tuner
 

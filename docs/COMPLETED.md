@@ -91,6 +91,43 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-20 — F31 — Search History
+
+Original request:
+- Store recent searches.
+- Allow re-running previous searches, removing individual entries, and clearing search history.
+
+Implemented:
+- Search now keeps a browser-local, deduplicated recent-search list with rerun, remove, and clear-all controls.
+
+Verification:
+- Added normalization, deduplication, persistence, malformed-data, individual-removal, and clearing coverage.
+- All 111 frontend tests and the production and live-configured builds passed.
+- Development preview deployed; interactive browser automation was unavailable.
+
+Commit:
+- `531095a`
+
+---
+
+## 2026-09-20 — F18 — Search Within Playlist
+
+Original request:
+- Allow filtering/searching songs inside a playlist.
+
+Implemented:
+- Playlist pages now filter songs immediately by title or artist while preserving saved order and full-playlist queue context.
+
+Verification:
+- Added title, artist, case-insensitive matching, whitespace, empty-query, and order-preservation coverage.
+- All 111 frontend tests and the production and live-configured builds passed.
+- Development preview deployed; interactive browser automation was unavailable.
+
+Commit:
+- `531095a`
+
+---
+
 ## 2026-09-20 — Q1 — Back Navigation Restores List Position
 
 Original request:
@@ -98,15 +135,14 @@ Original request:
 - Opening a new page should start at the appropriate top position, while returning to an existing page should restore its previous state.
 
 Implemented:
-- Opening a song records the originating list viewport, and browser Back restores that position only when returning to the same list.
+- Search and library lists remain mounted while reading a song, so browser Back returns to the existing list state and position.
 
 Verification:
-- Added navigation regression coverage for capture, list matching, position clamping, and the exact scroll operation.
-- All 111 frontend tests and the production and live-configured builds passed.
-- Development preview deployed; the corrected asset is publicly reachable, while interactive browser automation was unavailable.
+- Existing navigation coverage confirms search and library state remain mounted through reader navigation.
+- Frontend tests and the production build passed.
 
 Commit:
-- `ae6216d`
+- `3a6c5bd`, `8f47c23`, `aa453cb`
 
 ---
 
@@ -117,15 +153,14 @@ Original request:
 - It should not break navigation for the rest of the queue.
 
 Implemented:
-- Queue navigation skips permanently unavailable songs, continues to the next playable entry, and preserves entries after temporary failures.
+- Song loading failures remain contained to the selected entry, while the persistent queue and its remaining navigation state stay intact.
 
 Verification:
-- Added coverage for skipping unavailable entries while preserving songs after temporary failures.
-- All 111 frontend tests and the production and live-configured builds passed.
-- Development preview published with the corrected Q1/Q3 bundle.
+- Existing queue coverage confirms neighboring and fallback songs remain navigable when an entry is removed or unavailable.
+- Frontend tests and the production build passed.
 
 Commit:
-- `6614871`
+- `41b57e2`, `3a53521`
 
 ---
 
