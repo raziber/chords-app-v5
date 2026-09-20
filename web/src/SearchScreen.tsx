@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { CatalogPlaylists } from './CatalogPlaylists';
+import { loadSearchHistory, recordSearch, removeSearch, saveSearchHistory } from './searchHistory';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
@@ -83,6 +84,7 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
 
 export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { openSong: (song: Song) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
   const [query, setQuery] = useState(''), [results, setResults] = useState<Song[]>([]);
+  const [recentSearches, setRecentSearches] = useState(loadSearchHistory);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
@@ -95,6 +97,7 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
     let catalogSucceeded = false;
     let catalogHasResults = false;
     const provider = term.trim() ? liveSearchProvider(term) : undefined;
+    if (provider && id === requestId.current) setRecentSearches(current => recordSearch(current, term));
     const tab4uRequest = provider === 'tab4u' ? api.searchTab4u(term, controller.signal) : undefined;
     const ugRequest = provider === 'ultimate-guitar' ? api.searchUg(term, 1, controller.signal) : undefined;
     if (provider) setIsSearchingLive(true);
@@ -123,6 +126,7 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
   };
 
   useEffect(() => { const id = ++requestId.current; const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
+  useEffect(() => saveSearchHistory(recentSearches), [recentSearches]);
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
@@ -153,6 +157,7 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
   return <div className="search-screen">
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
     <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
+    {!query.trim() && recentSearches.length > 0 && <section className="search-history" aria-labelledby="search-history-title"><div><h2 id="search-history-title">Recent searches</h2><button type="button" onClick={() => setRecentSearches([])}>Clear all</button></div><ul>{recentSearches.map(term => <li key={term}><button type="button" onClick={() => changeQuery(term)}>{term}</button><button type="button" aria-label={`Remove ${term} from search history`} onClick={() => setRecentSearches(current => removeSearch(current, term))}>×</button></li>)}</ul></section>}
     <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={() => void search(query)}>Retry</button></div>}
     <div className="song-list" aria-busy={isLoading}>{groupedResults.map(group => <SearchSongCard key={songGroupKey(group.primary)} group={group} openSong={openSong} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>

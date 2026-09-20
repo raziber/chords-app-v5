@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
+import { filterPlaylistSongs } from './playlistSearch';
 import { groupSongResults } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCover } from './SongCover';
@@ -94,9 +95,12 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, rename, del
 }
 
 function PlaylistDetail({ playlist, songs, close, openSong, addToQueue, removeSong, deletePlaylist, pending, error, playlists, refreshLibrary, onError }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
-  const groups = groupSongResults(songs);
-  const queue = groups.map(group => group.primary);
-  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div><div className="section-head"><h2>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}</div>;
+  const [query, setQuery] = useState('');
+  const filteredSongs = filterPlaylistSongs(songs, query);
+  const groups = groupSongResults(filteredSongs);
+  const queue = groupSongResults(songs).map(group => group.primary);
+  const countLabel = query.trim() ? `${filteredSongs.length} of ${songs.length} songs` : `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}`;
+  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div>{songs.length > 0 && <label className="search playlist-search" htmlFor="playlist-song-search"><span aria-hidden="true">⌕</span><input id="playlist-song-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search in playlist" />{query && <button type="button" aria-label="Clear playlist search" onClick={() => setQuery('')}>×</button>}</label>}<div className="section-head"><h2>{countLabel}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && filteredSongs.length === 0 && <div className="empty playlist-filter-empty">No songs match “{query.trim()}”.</div>}</div>;
 }
 
 function PlaylistSong({ playlist, song, queue, otherVersions, openSong, addToQueue, removeSong, pending, playlists, refreshLibrary, onError }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
