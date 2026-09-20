@@ -13,6 +13,7 @@ type Props = {
   playlists: Playlist[];
   refreshLibrary: () => void | Promise<void>;
   onError: (message: string) => void;
+  playNext: (song: Song) => void;
   addToQueue: (song: Song) => void;
   otherVersions?: Song[];
   openVersion?: (song: Song) => void;
@@ -21,7 +22,7 @@ type Props = {
 };
 
 /** Provides consistent song-card actions and dismissal behavior across every song list. */
-export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', children }: Props) {
+export function SongActionsMenu({ song, playlists, refreshLibrary, onError, playNext, addToQueue, otherVersions = [], openVersion, className = '', children }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
 
@@ -47,6 +48,7 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
   return <details ref={menu} className={`song-versions-menu${className ? ` ${className}` : ''}`}>
     <summary aria-label={`Actions for ${song.title}`}>⋮</summary>
     <div>
+      <button type="button" onClick={() => { close(); playNext(song); }}>Play next</button>
       <button type="button" onClick={() => { close(); addToQueue(song); }}>Add to queue</button>
       <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
       {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
