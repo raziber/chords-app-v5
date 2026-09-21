@@ -91,6 +91,47 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-21 — Q2 — Infinite Loading Must Not Duplicate Results
+
+Original request:
+- Overlapping or repeated load requests must not create duplicate songs.
+
+Implemented:
+- Search and curated-playlist pagination now block overlapping requests and preserve only the first occurrence of each song across pages.
+
+Verification:
+- Added observer single-trigger, page deduplication, and cancellable curated-playlist request coverage.
+- All 113 frontend tests and the production and live-configured builds passed.
+- Development preview deployed and its version 0.20.0 assets verified over HTTPS; interactive browser automation was unavailable.
+
+Commit:
+- `e78f3c8`
+
+---
+
+## 2026-09-21 — F28 — Automatic Infinite Loading
+
+Original request:
+- Automatically load additional results when approaching the bottom of a list.
+- Requirements:
+  - no normal **Load More** button
+  - prevent duplicate loads
+  - prevent duplicate results
+  - show an appropriate loading state
+
+Implemented:
+- Search results and curated playlists now load the next page automatically near the list end, with an accessible loading state and explicit retry after failures.
+
+Verification:
+- Added observer single-trigger, page deduplication, and cancellable curated-playlist request coverage.
+- All 113 frontend tests and the production and live-configured builds passed.
+- Development preview deployed and its version 0.20.0 assets verified over HTTPS; interactive browser automation was unavailable.
+
+Commit:
+- `e78f3c8`
+
+---
+
 ## 2026-09-20 — F31 — Search History
 
 Original request:

@@ -271,19 +271,6 @@ This does not imply notifications or social-network-style following.
 
 These requirements apply generally to lists of songs, including playlists, artist pages, history, search results, and other applicable collections.
 
-### F28 — Automatic Infinite Loading
-
-Automatically load additional results when approaching the bottom of a list.
-
-Requirements:
-
-* no normal **Load More** button
-* prevent duplicate loads
-* prevent duplicate results
-* show an appropriate loading state
-
----
-
 ### F29 — Song List Sorting
 
 Applicable song lists should support relevant sorting options.
@@ -349,12 +336,6 @@ Changing devices should not require reconfiguring basic app preferences.
 # QA / Robustness Requirements
 
 These are not confirmed bugs.
-
-### Q2 — Infinite Loading Must Not Duplicate Results
-
-Overlapping or repeated load requests must not create duplicate songs.
-
----
 
 ### Q5 — Permission Changes Must Be Handled Gracefully
 
