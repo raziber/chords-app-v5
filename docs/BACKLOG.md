@@ -247,47 +247,6 @@ This does not imply notifications or social-network-style following.
 
 ---
 
-## Song Lists
-
-These requirements apply generally to lists of songs, including playlists, artist pages, history, search results, and other applicable collections.
-
-### F29 — Song List Sorting
-
-Applicable song lists should support relevant sorting options.
-
-Possible sorts:
-
-* manual/custom order, where applicable
-* title
-* artist
-* recently added
-* recently played
-* most played
-* key
-* BPM
-
-Not every sort needs to appear for every list.
-
-Temporary sorting must not destroy manually saved playlist order.
-
----
-
-### F30 — Song List Filtering
-
-Applicable song lists should support filtering where useful.
-
-Possible filters:
-
-* artist
-* key
-* language
-* tuning
-* other reliable song metadata
-
-Only expose filters when the underlying data is reliable enough to be useful.
-
----
-
 ## Search
 
 ## Tuner

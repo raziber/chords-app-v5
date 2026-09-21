@@ -91,6 +91,47 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-22 — F30 — Song List Filtering
+
+Original request:
+- Applicable song lists should support filtering where useful.
+- Possible filters included artist, key, language, tuning, and other reliable song metadata.
+- Only expose filters when the underlying data is reliable enough to be useful.
+
+Implemented:
+- Search results, personal and curated playlists, and full artist pages can be filtered by the artist, key, and tuning values actually present in each list.
+- Filters combine, can be cleared together, reset when the containing list changes, and provide a useful empty state.
+
+Verification:
+- Frontend test suite (121 tests) and production build passed.
+- Focused coverage verifies combined case-insensitive metadata filters and conditional filter availability; interactive browser automation was unavailable.
+
+Commit:
+- `7b9b5ba`
+
+---
+
+## 2026-09-22 — F29 — Song List Sorting
+
+Original request:
+- Applicable song lists should support relevant sorting options.
+- Possible sorts included manual/custom order, title, artist, recently added, recently played, most played, key, and BPM.
+- Not every sort needs to appear for every list.
+- Temporary sorting must not destroy manually saved playlist order.
+
+Implemented:
+- Search results, personal and curated playlists, and full artist pages now offer relevant title, artist, key, and BPM sorting when supported by their data.
+- Each list retains its relevance, catalog, or saved playlist order by default; temporary display sorting never mutates the source playlist or queue order.
+
+Verification:
+- Frontend test suite (121 tests) and production build passed.
+- Focused coverage verifies default-order identity, stable metadata sorting, missing-metadata placement, and source-list immutability; interactive browser automation was unavailable.
+
+Commit:
+- `7b9b5ba`
+
+---
+
 ## 2026-09-21 — F26 — Artist Pages
 
 Original request:
