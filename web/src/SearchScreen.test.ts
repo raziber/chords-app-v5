@@ -1,8 +1,10 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
 
-import { groupSongResults, liveSearchFailureMessage, liveSearchProvider, mergeUniqueSongs, normalizedSourceUrl, songGroupKey, ultimateGuitarSearchUrl } from './SearchScreen';
+import { groupSongResults, liveSearchFailureMessage, liveSearchProvider, matchingArtists, mergeUniqueSongs, normalizedSourceUrl, SearchSongCard, songGroupKey, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -51,6 +53,30 @@ describe('groupSongResults', () => {
 
     expect(groupSongResults([catalog, live])).toEqual([{ primary: catalog, variants: [catalog] }]);
     expect(songGroupKey(catalog)).toBe(songGroupKey(live));
+  });
+});
+
+describe('artist search results', () => {
+  it('returns distinct matching artists with an exact match first', () => {
+    const results = [song('1'), { ...song('2'), artist: 'Artist Collective' }, { ...song('3'), artist: 'artist' }, { ...song('4'), artist: 'Unrelated' }];
+
+    expect(matchingArtists(results, ' ARTIST ')).toEqual(['Artist', 'Artist Collective']);
+  });
+
+  it('renders the artist name on a song card as a direct button', () => {
+    const item = { ...song('1'), title: 'Song title', artist: 'Clickable Artist' };
+    const markup = renderToStaticMarkup(createElement(SearchSongCard, {
+      group: { primary: item, variants: [item] },
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+    }));
+
+    expect(markup).toContain('class="song-card-artist"');
+    expect(markup).toContain('>Clickable Artist</button>');
   });
 });
 

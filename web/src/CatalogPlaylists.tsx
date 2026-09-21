@@ -3,11 +3,11 @@ import { api, isDemo } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { PlaylistCover } from './PlaylistCover';
 import { SongActionsMenu } from './SongActionsMenu';
-import { SongCover } from './SongCover';
+import { SongCard } from './SongCard';
 import { mergeUniqueSongs, songIdentity } from './songIdentity';
 import type { CatalogPlaylist, Playlist, Song } from './types';
 
-export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
+export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, openArtist, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
   const [playlists, setPlaylists] = useState<CatalogPlaylist[]>([]);
   const [selected, setSelected] = useState<{ playlist: CatalogPlaylist; songs: Song[]; next_token?: string }>();
   const [loading, setLoading] = useState(false);
@@ -56,7 +56,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
     <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1></div>
     {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span>{selected?.next_token && <button type="button" onClick={() => void loadMore()}>Retry</button>}</div>}
-    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map(song => <div className="song-result" key={songIdentity(song)}><button type="button" className="song-card" onClick={() => openSong(song, selected.songs, selected.playlist.name)}><SongCover title={song.title} url={song.album_cover_url}/><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
+    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
   </div>;
 
   if (isDemo) return null;

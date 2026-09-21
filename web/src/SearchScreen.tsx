@@ -5,7 +5,7 @@ import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { loadSearchHistory, recordSearch, removeSearch, saveSearchHistory } from './searchHistory';
 import { mergeUniqueSongs, normalizedSourceUrl } from './songIdentity';
 import { SongActionsMenu } from './SongActionsMenu';
-import { SongCover } from './SongCover';
+import { SongCard } from './SongCard';
 import type { Playlist, Song } from './types';
 import './search-library.css';
 
@@ -45,6 +45,22 @@ export function groupSongResults(results: Song[]): SongResultGroup[] {
     const sorted = [...preferredVariants].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || (a.type ?? '').localeCompare(b.type ?? ''));
     return { primary: sorted[0], variants: sorted };
   });
+}
+
+/** Returns distinct artist names represented by results and matching the active query. */
+export function matchingArtists(results: Song[], query: string): string[] {
+  const term = query.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  if (!term) return [];
+  const artists = new Map<string, string>();
+  results.forEach(song => {
+    const name = song.artist.trim();
+    const normalized = name.toLocaleLowerCase().replace(/\s+/g, ' ');
+    if (name && normalized.includes(term) && !artists.has(normalized)) artists.set(normalized, name);
+  });
+  return [...artists.entries()]
+    .sort(([left], [right]) => Number(right === term) - Number(left === term) || left.localeCompare(right))
+    .slice(0, 8)
+    .map(([, name]) => name);
 }
 
 export function liveSearchProvider(query: string): LiveSearchProvider {
@@ -135,8 +151,9 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
   };
 
   const groupedResults = groupSongResults(results);
+  const artists = matchingArtists(results, query);
 
-  if (selectedPlaylistId) return <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>;
+  if (selectedPlaylistId) return <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>;
 
   return <div className="search-screen">
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
@@ -144,20 +161,21 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
     {!query.trim() && recentSearches.length > 0 && <section className="search-history" aria-labelledby="search-history-title"><div><h2 id="search-history-title">Recent searches</h2><button type="button" onClick={() => setRecentSearches([])}>Clear all</button></div><ul>{recentSearches.map(term => <li key={term}><button type="button" onClick={() => changeQuery(term)}>{term}</button><button type="button" aria-label={`Remove ${term} from search history`} onClick={() => setRecentSearches(current => removeSearch(current, term))}>×</button></li>)}</ul></section>}
     <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={() => void search(query)}>Retry</button></div>}
+    {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><span aria-hidden="true">♪</span><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
     <div className="song-list" aria-busy={isLoading}>{groupedResults.map(group => <SearchSongCard key={songGroupKey(group.primary)} group={group} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>
     {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     <InfiniteScrollTrigger hasMore={Boolean((nextToken || ugHasMore) && !error)} isLoading={isLoadingMore} onLoad={() => void loadMore()}/>
-    {!query.trim() && <CatalogPlaylists openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
+    {!query.trim() && <CatalogPlaylists openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
   </div>;
 }
 
-function SearchSongCard({ group, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: { group: SongResultGroup; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
+export function SearchSongCard({ group, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: { group: SongResultGroup; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
   const song = group.primary;
   const source = song.search_source === 'ultimate-guitar' ? 'Ultimate Guitar' : song.search_source === 'tab4u' ? 'Tab4U' : undefined;
   const otherVersions = group.variants.slice(1);
   return <div className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`}>
-    <button type="button" className="song-card" onClick={() => openSong(song)}><SongCover title={song.title} url={song.album_cover_url} /><span><strong>{song.title}</strong><small>{[song.artist, song.tonality, song.type].filter(Boolean).join(' · ')}</small>{source && <small className="song-source">Source: {source}</small>}</span></button>
+    <SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={source}/>
     <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong}>{close => <button type="button" onClick={() => { close(); openArtist(song.artist); }}>View artist</button>}</SongActionsMenu>
   </div>;
 }

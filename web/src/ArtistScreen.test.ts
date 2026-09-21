@@ -12,9 +12,11 @@ describe('artist song selection', () => {
     expect(normalizedArtist('  The   Band ')).toBe('the band');
   });
 
-  it('omits the open song from reader recommendations', () => {
-    const results = [song('current', 'Artist'), song('next', 'Artist')];
+  it('omits the open song and alternate versions from reader recommendations', () => {
+    const current = { ...song('current', 'Artist'), title: 'Same Song' };
+    const alternateVersion = { ...song('alternate', 'artist'), title: ' same   song ' };
+    const next = song('next', 'Artist');
 
-    expect(songsByArtist(results, 'Artist', 'current')).toEqual([results[1]]);
+    expect(songsByArtist([current, alternateVersion, next], 'Artist', current)).toEqual([next]);
   });
 });
