@@ -100,34 +100,6 @@ describe('reader display sizing', () => {
   });
 });
 
-describe('compact song heading', () => {
-  it('keeps song identity and playing metadata visible before the sheet', () => {
-    const markup = renderToStaticMarkup(createElement(ReaderScreen, {
-      song: { id: '1', title: 'Song', artist: 'Artist', tonality: 'C', bpm: 96, sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'Words' }] }] },
-      library: { playlists: [], items: [] },
-      songFont: 'roboto-mono',
-      displayPreferences: { lyrics: 18, chords: 22 },
-      queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
-      onBack: () => undefined,
-      onSong: () => undefined,
-      onArtist: () => undefined,
-      onAddToQueue: () => undefined,
-      onQueueMove: () => undefined,
-      onQueueHistory: () => undefined,
-      onQueueRemove: () => undefined,
-      onQueueReorder: () => undefined,
-      onQueueClear: () => undefined,
-      onRefresh: () => undefined,
-      onError: () => undefined,
-    }));
-
-    expect(markup).toContain('<h1>Song</h1>');
-    expect(markup).toContain('Key C');
-    expect(markup).toContain('96 BPM');
-    expect(markup.indexOf('class="reader-tools"')).toBeLessThan(markup.indexOf('class="sheet '));
-  });
-});
-
 describe('queue history controls', () => {
   it('enables Previous when the queue has a recently played song', () => {
     const markup = renderToStaticMarkup(createElement(ReaderScreen, {

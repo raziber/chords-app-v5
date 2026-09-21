@@ -329,6 +329,8 @@ If playlist permissions change while another user has the playlist open:
 
 # Styling / UX
 
+> **Paused:** Do not select or implement Styling / UX items for now. Resume this section only when the owner explicitly asks to work on styling again.
+
 ### S1 — Overall Visual Theme
 
 Use a warm, dark visual identity.
@@ -351,6 +353,37 @@ Use shared theme/design tokens rather than scattered hard-coded colors.
 The song itself is the primary content.
 
 The design should maximize usable song space without requiring a separate playing mode.
+
+---
+
+#### S2.1 — Minimize Vertical Chrome
+
+Avoid permanently occupying substantial vertical space with:
+
+* headers
+* footers
+* navigation
+* controls
+* metadata
+
+Fixed elements should only remain visible when their usefulness justifies the space they consume.
+
+---
+
+#### S2.2 — Compact Song Header
+
+Opening a song should reveal playable content almost immediately.
+
+Keep:
+
+* title
+* artist
+* key
+* BPM
+* actions
+* metadata
+
+as vertically compact as practical.
 
 ---
 
