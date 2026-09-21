@@ -205,10 +205,6 @@ Changes to the original should remain visible.
 
 Show recommendations below songs.
 
-#### F24.1 — More From This Artist
-
-Show additional songs by the artist.
-
 #### F24.2 — Similar Songs
 
 Show songs that are relevant from a listening/music-discovery perspective.
@@ -236,22 +232,6 @@ This may affect:
 ---
 
 ## Artists
-
-### F26 — Artist Pages
-
-Create dedicated artist pages.
-
-Reachable from:
-
-* search
-* clicking the artist on a song
-
-Show at minimum:
-
-* artist name
-* songs by that artist
-
----
 
 ### F27 — Save / Follow Artist
 

@@ -91,6 +91,42 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-21 — F26 — Artist Pages
+
+Original request:
+- Create dedicated artist pages.
+- Reachable from search and clicking the artist on a song.
+- Show at minimum the artist name and songs by that artist.
+
+Implemented:
+- Added dedicated, paginated artist pages with song actions, queue integration, and browser back navigation.
+
+Verification:
+- Frontend test suite (115 tests) and production build passed.
+- Focused artist and reader regression tests passed; browser automation was unavailable for local visual verification.
+
+Commit:
+- `2bf8b7b`
+
+---
+
+## 2026-09-21 — F24.1 — More From This Artist
+
+Original request:
+- Show additional songs by the artist.
+
+Implemented:
+- Added an exact-artist “More from” section below songs that excludes the currently open song.
+
+Verification:
+- Frontend test suite (115 tests) and production build passed.
+- Regression coverage verifies normalization, exact matching, current-song exclusion, and reader placement.
+
+Commit:
+- `2bf8b7b`
+
+---
+
 ## 2026-09-21 — Q2 — Infinite Loading Must Not Duplicate Results
 
 Original request:
