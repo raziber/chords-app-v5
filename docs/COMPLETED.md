@@ -104,7 +104,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (121 tests) and production build passed.
-- Focused coverage verifies combined case-insensitive metadata filters and conditional filter availability; interactive browser automation was unavailable.
+- Focused coverage verifies combined case-insensitive metadata filters and conditional filter availability.
+- Development preview deployed and its version 0.22.0 sort/filter assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `7b9b5ba`
@@ -125,7 +126,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (121 tests) and production build passed.
-- Focused coverage verifies default-order identity, stable metadata sorting, missing-metadata placement, and source-list immutability; interactive browser automation was unavailable.
+- Focused coverage verifies default-order identity, stable metadata sorting, missing-metadata placement, and source-list immutability.
+- Development preview deployed and its version 0.22.0 sort/filter assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `7b9b5ba`
