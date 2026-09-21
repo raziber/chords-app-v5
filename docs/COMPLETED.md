@@ -103,7 +103,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (120 tests) and production build passed.
-- Rendered-markup and responsive-layout regression coverage passed; browser automation was unavailable for local visual verification.
+- Rendered-markup and responsive-layout regression coverage passed.
+- Development preview deployed and its version 0.22.0 assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `75def3b`
@@ -122,7 +123,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (120 tests) and production build passed.
-- Responsive shell regression coverage passed; browser automation was unavailable for local visual verification.
+- Responsive shell regression coverage passed.
+- Development preview deployed and its version 0.22.0 assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `75def3b`
