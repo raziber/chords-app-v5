@@ -5,6 +5,7 @@ import { PlaylistCover } from './PlaylistCover';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { mergeUniqueSongs, songIdentity } from './songIdentity';
+import { useSongListView } from './songListView';
 import type { CatalogPlaylist, Playlist, Song } from './types';
 
 export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, openArtist, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
@@ -50,13 +51,15 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
     return () => { active = false; paginationAbort.current?.abort(); paginationAbort.current = undefined; };
   }, [selectedPlaylistId]);
 
+  const songList = useSongListView(selected?.songs ?? [], selectedPlaylistId ?? '', 'Playlist order');
+
   if (selectedPlaylistId) return <div className="playlist-detail catalog-playlist-detail">
     <button type="button" className="back-button" onClick={closePlaylist}>‹ <span>Home</span></button>
     <p>CURATED PLAYLIST</p>
     <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1></div>
     {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span>{selected?.next_token && <button type="button" onClick={() => void loadMore()}>Retry</button>}</div>}
-    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
+    {selected && <>{songList.controls}<div className="section-head"><h2>{songList.isFiltered ? `${songList.songs.length} of ${selected.songs.length} songs` : `${selected.songs.length} songs shown`}</h2></div><div className="song-list">{songList.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.songs.length > 0 && songList.songs.length === 0 && <div className="empty">No songs match the current filters.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
   </div>;
 
   if (isDemo) return null;

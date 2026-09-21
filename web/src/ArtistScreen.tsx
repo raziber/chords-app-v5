@@ -3,6 +3,7 @@ import { api } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { useSongListView } from './songListView';
 import type { Playlist, Song } from './types';
 import './artist.css';
 
@@ -87,6 +88,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   };
 
   const source = `More from ${artist}`;
+  const songList = useSongListView(songs, artist, 'Catalog order');
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
     {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
@@ -95,8 +97,10 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {loading && <div className="artist-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
     {!loading && !error && songs.length === 0 && <p className="artist-empty">No other catalog songs from this artist yet.</p>}
-    <div className="song-list">{songs.map(song => <div className="song-result" key={song.id}>
-      <SongCard song={song} openSong={() => openSong(song, songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')}/>
+    {!compact && songList.controls}
+    {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
+    <div className="song-list">{songList.songs.map(song => <div className="song-result" key={song.id}>
+      <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')}/>
       <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
     </div>)}</div>
     {!compact && <InfiniteScrollTrigger hasMore={Boolean(nextToken && !error)} isLoading={loadingMore} onLoad={() => void loadMore()}/>} 
