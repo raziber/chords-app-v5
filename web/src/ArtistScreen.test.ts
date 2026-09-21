@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+import { normalizedArtist, songsByArtist } from './ArtistScreen';
+import type { Song } from './types';
+
+const song = (id: string, artist: string): Song => ({ id, title: `Song ${id}`, artist });
+
+describe('artist song selection', () => {
+  it('matches artist names without case or whitespace differences', () => {
+    const results = [song('1', '  The   Band '), song('2', 'the band'), song('3', 'The Bandits')];
+
+    expect(songsByArtist(results, 'THE BAND').map(item => item.id)).toEqual(['1', '2']);
+    expect(normalizedArtist('  The   Band ')).toBe('the band');
+  });
+
+  it('omits the open song from reader recommendations', () => {
+    const results = [song('current', 'Artist'), song('next', 'Artist')];
+
+    expect(songsByArtist(results, 'Artist', 'current')).toEqual([results[1]]);
+  });
+});

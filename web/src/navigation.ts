@@ -1,4 +1,4 @@
-type View = 'home' | 'library' | 'reader' | 'tuner' | 'settings';
+type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
 
 export type NavigationState = { view?: View; song?: unknown; playlistId?: string; catalogPlaylistId?: string };
 

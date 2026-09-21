@@ -82,6 +82,8 @@ describe('reader display sizing', () => {
       queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
       onBack: () => undefined,
       onSong: () => undefined,
+      onArtist: () => undefined,
+      onAddToQueue: () => undefined,
       onQueueMove: () => undefined,
       onQueueHistory: () => undefined,
       onQueueRemove: () => undefined,
@@ -93,6 +95,8 @@ describe('reader display sizing', () => {
 
     expect(markup).toContain('--lyrics-font-size:18px');
     expect(markup).toContain('--chord-font-size:22px');
+    expect(markup).toContain('class="reader-artist"');
+    expect(markup).toContain('More from Artist');
   });
 });
 
@@ -112,6 +116,8 @@ describe('queue history controls', () => {
       },
       onBack: () => undefined,
       onSong: () => undefined,
+      onArtist: () => undefined,
+      onAddToQueue: () => undefined,
       onQueueMove: () => undefined,
       onQueueHistory: () => undefined,
       onQueueRemove: () => undefined,
