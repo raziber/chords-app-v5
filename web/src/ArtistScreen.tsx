@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
-import { mergeUniqueSongs } from './songIdentity';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import type { Playlist, Song } from './types';
@@ -23,17 +22,20 @@ type Props = {
 /** Normalizes artist labels only for comparison; displayed catalog spelling is preserved. */
 export const normalizedArtist = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 
-/** Keeps exact artist matches and omits every catalog/provider version of the open song. */
+/** Keeps one version per song ID, preferring the version with the most votes. */
+export function preferredArtistSongs(results: Song[]): Song[] {
+  const preferred = new Map<string, Song>();
+  results.forEach(song => {
+    const current = preferred.get(song.id);
+    if (!current || (song.votes ?? 0) > (current.votes ?? 0)) preferred.set(song.id, song);
+  });
+  return [...preferred.values()];
+}
+
+/** Keeps exact artist matches and omits the open song by its catalog song ID. */
 export function songsByArtist(results: Song[], artist: string, currentSong?: Song): Song[] {
   const expected = normalizedArtist(artist);
-  const currentTitle = currentSong?.title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-  return results.filter(song => {
-    if (normalizedArtist(song.artist) !== expected) return false;
-    if (!currentSong) return true;
-    const sameId = song.id === currentSong.id;
-    const sameTitle = song.title.trim().toLocaleLowerCase().replace(/\s+/g, ' ') === currentTitle;
-    return !sameId && !sameTitle;
-  });
+  return preferredArtistSongs(results.filter(song => normalizedArtist(song.artist) === expected && song.id !== currentSong?.id));
 }
 
 /** Loads catalog-backed artist results for both the full page and the compact reader section. */
@@ -65,7 +67,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   useEffect(() => {
     const controller = loadFirstPage();
     return () => controller.abort();
-  }, [artist, currentSong?.id, currentSong?.title]);
+  }, [artist, currentSong?.id]);
 
   const loadMore = async () => {
     if (!nextToken || loadingMore) return;
@@ -74,7 +76,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     try {
       const nextPage = page.current + 1;
       const result = await api.search(artist, nextPage, nextToken);
-      setSongs(current => mergeUniqueSongs(current, songsByArtist(result.results ?? [], artist, currentSong)));
+      setSongs(current => preferredArtistSongs([...current, ...songsByArtist(result.results ?? [], artist, currentSong)]));
       setNextToken(result.next_token);
       page.current = nextPage;
     } catch (cause) {
@@ -93,7 +95,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {loading && <div className="artist-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
     {!loading && !error && songs.length === 0 && <p className="artist-empty">No other catalog songs from this artist yet.</p>}
-    <div className="song-list">{songs.map(song => <div className="song-result" key={`${song.id}-${song.source_url ?? ''}`}>
+    <div className="song-list">{songs.map(song => <div className="song-result" key={song.id}>
       <SongCard song={song} openSong={() => openSong(song, songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')}/>
       <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
     </div>)}</div>

@@ -118,11 +118,11 @@ Original request:
 - Show additional songs by the artist.
 
 Implemented:
-- Added an exact-artist “More from” section below songs that excludes the open song and its alternate provider versions.
+- Added an exact-artist “More from” section below songs that excludes the open song by song ID.
 
 Verification:
 - Frontend test suite (117 tests) and production build passed.
-- Regression coverage verifies normalization, exact matching, alternate-version exclusion, and reader placement.
+- Regression coverage verifies normalization, exact matching, ID-based exclusion, and highest-voted version selection per song ID.
 
 Commit:
 - `2bf8b7b`
