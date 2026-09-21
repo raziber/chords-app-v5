@@ -1,0 +1,8 @@
+.infinite-scroll-trigger {
+  display: grid;
+  min-height: 64px;
+  place-items: center;
+  color: #c5df7c;
+  font-size: 13px;
+  font-style: italic;
+}

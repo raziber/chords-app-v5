@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { CatalogPlaylists } from './CatalogPlaylists';
+import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { loadSearchHistory, recordSearch, removeSearch, saveSearchHistory } from './searchHistory';
+import { mergeUniqueSongs, normalizedSourceUrl } from './songIdentity';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
@@ -11,6 +13,7 @@ type CatalogResponse = { results?: Song[]; next_token?: string };
 type UgResponse = { results?: Song[]; hasMore?: boolean };
 export type SongResultGroup = { primary: Song; variants: Song[] };
 export type LiveSearchProvider = 'ultimate-guitar' | 'tab4u';
+export { mergeUniqueSongs, normalizedSourceUrl } from './songIdentity';
 
 const UG_TRAILING_SEGMENT = /-(?:ver-\d+|\d+|chords|tab|tabs|bass|ukulele|official|tab-pro|pro|guitar-pro|power|drums|video)$/i;
 
@@ -52,29 +55,6 @@ export function ultimateGuitarSearchUrl(query: string): string {
   return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query.trim())}`;
 }
 
-export function normalizedSourceUrl(value?: string): string | undefined {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    const supported = url.hostname === 'www.tab4u.com' || url.hostname === 'ultimate-guitar.com' || url.hostname.endsWith('.ultimate-guitar.com');
-    if (!supported) return undefined;
-    url.hash = '';
-    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
-    return url.href;
-  } catch { return undefined; }
-}
-
-export function mergeUniqueSongs(current: Song[], incoming: Song[]): Song[] {
-  const identity = (song: Song) => normalizedSourceUrl(song.source_url) ?? `id:${song.id}`;
-  const known = new Set(current.map(identity));
-  return [...current, ...incoming.filter(song => {
-    const key = identity(song);
-    if (known.has(key)) return false;
-    known.add(key);
-    return true;
-  })];
-}
-
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const wasAborted = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError';
 
@@ -91,7 +71,7 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
   const requestAbort = useRef<AbortController>(), paginationAbort = useRef<AbortController>();
 
   const search = async (term: string, id = ++requestId.current) => {
-    requestAbort.current?.abort(); paginationAbort.current?.abort();
+    requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined;
     const controller = new AbortController(); requestAbort.current = controller;
     catalogPage.current = 1; ugPage.current = 1; setIsLoading(true); setIsSearchingLive(false); setIsLoadingMore(false); setError(undefined); setNextToken(undefined); setUgHasMore(false);
     let catalogSucceeded = false;
@@ -130,24 +110,28 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
-    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); setQuery(value);
+    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined; setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); setQuery(value);
   };
 
   const loadMore = async () => {
-    if ((!nextToken && !ugHasMore) || isLoadingMore) return;
+    if ((!nextToken && !ugHasMore) || paginationAbort.current) return;
     const id = requestId.current, controller = new AbortController(); paginationAbort.current = controller;
     const nextCatalogPage = catalogPage.current + 1, nextUgPage = ugPage.current + 1;
     setIsLoadingMore(true); setError(undefined);
     const catalogRequest = nextToken ? api.search(query, nextCatalogPage, nextToken, controller.signal) : undefined;
     const ugRequest = ugHasMore ? api.searchUg(query, nextUgPage, controller.signal) : undefined;
-    const [catalog, ug] = await Promise.allSettled([catalogRequest, ugRequest]);
-    if (id !== requestId.current) return;
-    let succeeded = false;
-    const catalogResponse = catalog.status === 'fulfilled' ? catalog.value : undefined, ugResponse = ug.status === 'fulfilled' ? ug.value : undefined;
-    if (catalogResponse) { succeeded = true; catalogPage.current = nextCatalogPage; setResults(current => mergeUniqueSongs(current, catalogResponse.results ?? [])); setNextToken(catalogResponse.next_token); }
-    if (ugResponse) { succeeded = true; ugPage.current = nextUgPage; setResults(current => mergeUniqueSongs(current, ugResponse.results ?? [])); setUgHasMore(Boolean(ugResponse.hasMore)); }
-    if (!succeeded) { const failure = catalog.status === 'rejected' ? catalog.reason : ug.status === 'rejected' ? ug.reason : undefined; if (!wasAborted(failure)) setError(errorMessage(failure, 'Could not load more songs.')); }
-    if (id === requestId.current) setIsLoadingMore(false);
+    try {
+      const [catalog, ug] = await Promise.allSettled([catalogRequest, ugRequest]);
+      if (id !== requestId.current) return;
+      let succeeded = false;
+      const catalogResponse = catalog.status === 'fulfilled' ? catalog.value : undefined, ugResponse = ug.status === 'fulfilled' ? ug.value : undefined;
+      if (catalogResponse) { succeeded = true; catalogPage.current = nextCatalogPage; setResults(current => mergeUniqueSongs(current, catalogResponse.results ?? [])); setNextToken(catalogResponse.next_token); }
+      if (ugResponse) { succeeded = true; ugPage.current = nextUgPage; setResults(current => mergeUniqueSongs(current, ugResponse.results ?? [])); setUgHasMore(Boolean(ugResponse.hasMore)); }
+      if (!succeeded) { const failure = catalog.status === 'rejected' ? catalog.reason : ug.status === 'rejected' ? ug.reason : undefined; if (!wasAborted(failure)) setError(errorMessage(failure, 'Could not load more songs.')); }
+    } finally {
+      if (paginationAbort.current === controller) paginationAbort.current = undefined;
+      if (id === requestId.current) setIsLoadingMore(false);
+    }
   };
 
   const groupedResults = groupSongResults(results);
@@ -163,7 +147,7 @@ export function SearchScreen({ openSong, addToQueue, playlists, refreshLibrary, 
     <div className="song-list" aria-busy={isLoading}>{groupedResults.map(group => <SearchSongCard key={songGroupKey(group.primary)} group={group} openSong={openSong} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>
     {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
-    {(nextToken || ugHasMore) && <button type="button" className="more" disabled={isLoadingMore} onClick={() => void loadMore()}>{isLoadingMore ? 'Loading…' : 'Show more'}</button>}
+    <InfiniteScrollTrigger hasMore={Boolean((nextToken || ugHasMore) && !error)} isLoading={isLoadingMore} onLoad={() => void loadMore()}/>
     {!query.trim() && <CatalogPlaylists openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
   </div>;
 }

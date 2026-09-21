@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from './api';
+import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { PlaylistCover } from './PlaylistCover';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCover } from './SongCover';
+import { mergeUniqueSongs, songIdentity } from './songIdentity';
 import type { CatalogPlaylist, Playlist, Song } from './types';
 
 export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
@@ -10,6 +12,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   const [selected, setSelected] = useState<{ playlist: CatalogPlaylist; songs: Song[]; next_token?: string }>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const paginationAbort = useRef<AbortController>();
 
   useEffect(() => {
     if (isDemo || selectedPlaylistId) return;
@@ -22,33 +25,38 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   }, [selectedPlaylistId]);
 
   const loadMore = async () => {
-    if (!selectedPlaylistId || !selected?.next_token || loading) return;
+    if (!selectedPlaylistId || !selected?.next_token || paginationAbort.current) return;
+    const controller = new AbortController();
+    paginationAbort.current = controller;
     setLoading(true); setError(undefined);
     try {
-      const page = await api.catalogPlaylist(selectedPlaylistId, selected.next_token);
-      setSelected(current => current ? { ...page, songs: [...current.songs, ...page.songs] } : page);
+      const page = await api.catalogPlaylist(selectedPlaylistId, selected.next_token, controller.signal);
+      setSelected(current => current ? { ...page, songs: mergeUniqueSongs(current.songs, page.songs) } : page);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load more songs.');
-    } finally { setLoading(false); }
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : 'Could not load more songs.');
+    } finally {
+      if (paginationAbort.current === controller) { paginationAbort.current = undefined; setLoading(false); }
+    }
   };
 
   useEffect(() => {
+    paginationAbort.current?.abort(); paginationAbort.current = undefined;
     if (!selectedPlaylistId) { setSelected(undefined); setError(undefined); return; }
     let active = true;
     setLoading(true); setError(undefined); setSelected(undefined);
-    api.catalogPlaylist(selectedPlaylistId).then(result => { if (active) setSelected(result); })
+    api.catalogPlaylist(selectedPlaylistId).then(result => { if (active) setSelected({ ...result, songs: mergeUniqueSongs([], result.songs) }); })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load this playlist.'); })
       .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    return () => { active = false; paginationAbort.current?.abort(); paginationAbort.current = undefined; };
   }, [selectedPlaylistId]);
 
   if (selectedPlaylistId) return <div className="playlist-detail catalog-playlist-detail">
     <button type="button" className="back-button" onClick={closePlaylist}>‹ <span>Home</span></button>
     <p>CURATED PLAYLIST</p>
     <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1></div>
-    {loading && <div className="catalog-loading" role="status">Loading songs…</div>}
-    {error && <div className="screen-error" role="alert">{error}</div>}
-    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map((song, index) => <div className="song-result" key={`${song.id}-${index}`}><button type="button" className="song-card" onClick={() => openSong(song, selected.songs, selected.playlist.name)}><SongCover title={song.title} url={song.album_cover_url}/><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.next_token && <button type="button" className="more" disabled={loading} onClick={() => void loadMore()}>{loading ? 'Loading…' : 'Show more'}</button>}</>}
+    {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
+    {error && <div className="screen-error" role="alert"><span>{error}</span>{selected?.next_token && <button type="button" onClick={() => void loadMore()}>Retry</button>}</div>}
+    {selected && <><div className="section-head"><h2>{selected.songs.length} songs shown</h2></div><div className="song-list">{selected.songs.map(song => <div className="song-result" key={songIdentity(song)}><button type="button" className="song-card" onClick={() => openSong(song, selected.songs, selected.playlist.name)}><SongCover title={song.title} url={song.album_cover_url}/><span><strong>{song.title}</strong><small>{song.artist}</small></span></button><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
   </div>;
 
   if (isDemo) return null;
