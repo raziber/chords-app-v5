@@ -91,6 +91,44 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-21 — S2.2 — Compact Song Header
+
+Original request:
+- Opening a song should reveal playable content almost immediately.
+- Keep the title, artist, key, BPM, actions, and metadata as vertically compact as practical.
+
+Implemented:
+- Compacted song identity, metadata, transpose, and metronome controls so the playable sheet begins substantially higher on the page.
+- Added explicit BPM metadata and moved version selection below the song sheet.
+
+Verification:
+- Frontend test suite (120 tests) and production build passed.
+- Rendered-markup and responsive-layout regression coverage passed; browser automation was unavailable for local visual verification.
+
+Commit:
+- `75def3b`
+
+---
+
+## 2026-09-21 — S2.1 — Minimize Vertical Chrome
+
+Original request:
+- Avoid permanently occupying substantial vertical space with headers, footers, navigation, controls, and metadata.
+- Fixed elements should only remain visible when their usefulness justifies the space they consume.
+
+Implemented:
+- Reader mode now uses a shorter app bar, omits the persistent bottom navigation, removes its reserved footer space, and gives the song the full content width.
+- Home, Back, Queue, Settings, and the visible app version remain available.
+
+Verification:
+- Frontend test suite (120 tests) and production build passed.
+- Responsive shell regression coverage passed; browser automation was unavailable for local visual verification.
+
+Commit:
+- `75def3b`
+
+---
+
 ## 2026-09-21 — F26 — Artist Pages
 
 Original request:

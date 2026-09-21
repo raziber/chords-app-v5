@@ -354,37 +354,6 @@ The design should maximize usable song space without requiring a separate playin
 
 ---
 
-#### S2.1 — Minimize Vertical Chrome
-
-Avoid permanently occupying substantial vertical space with:
-
-* headers
-* footers
-* navigation
-* controls
-* metadata
-
-Fixed elements should only remain visible when their usefulness justifies the space they consume.
-
----
-
-#### S2.2 — Compact Song Header
-
-Opening a song should reveal playable content almost immediately.
-
-Keep:
-
-* title
-* artist
-* key
-* BPM
-* actions
-* metadata
-
-as vertically compact as practical.
-
----
-
 #### S2.3 — Hide Secondary Controls When Appropriate
 
 Secondary controls may hide while the user is actively scrolling or playing and return when the user interacts with the interface.
