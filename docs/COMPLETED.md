@@ -100,13 +100,15 @@ Original request:
 
 Implemented:
 - Added dedicated, paginated artist pages with song actions, queue integration, and browser back navigation.
+- Artist searches show distinct artist cards, and artist names are directly clickable on song cards throughout the app.
 
 Verification:
-- Frontend test suite (115 tests) and production build passed.
-- Focused artist and reader regression tests passed; browser automation was unavailable for local visual verification.
+- Frontend test suite (117 tests) and production build passed.
+- Focused coverage verifies artist matching and direct artist controls on song cards; browser automation was unavailable for local visual verification.
 
 Commit:
 - `2bf8b7b`
+- `d09dd90`
 
 ---
 
@@ -116,14 +118,15 @@ Original request:
 - Show additional songs by the artist.
 
 Implemented:
-- Added an exact-artist “More from” section below songs that excludes the currently open song.
+- Added an exact-artist “More from” section below songs that excludes the open song and its alternate provider versions.
 
 Verification:
-- Frontend test suite (115 tests) and production build passed.
-- Regression coverage verifies normalization, exact matching, current-song exclusion, and reader placement.
+- Frontend test suite (117 tests) and production build passed.
+- Regression coverage verifies normalization, exact matching, alternate-version exclusion, and reader placement.
 
 Commit:
 - `2bf8b7b`
+- `d09dd90`
 
 ---
 
