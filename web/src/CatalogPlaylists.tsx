@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { PlaylistCover } from './PlaylistCover';
+import { duplicatePlaylist as createPlaylistCopy } from './playlistMutations';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { mergeUniqueSongs, songIdentity } from './songIdentity';
 import { useSongListView } from './songListView';
 import type { CatalogPlaylist, Playlist, Song } from './types';
+import './playlist-bulk.css';
 
 export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, openArtist, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
   const [playlists, setPlaylists] = useState<CatalogPlaylist[]>([]);
   const [selected, setSelected] = useState<{ playlist: CatalogPlaylist; songs: Song[]; next_token?: string }>();
   const [loading, setLoading] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
   const paginationAbort = useRef<AbortController>();
 
   useEffect(() => {
@@ -53,11 +57,32 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
 
   const songList = useSongListView(selected?.songs ?? [], selectedPlaylistId ?? '', 'Playlist order');
 
+  const duplicate = async () => {
+    if (!selectedPlaylistId || !selected || duplicating) return;
+    setDuplicating(true); setError(undefined); setNotice(undefined);
+    try {
+      let songs = selected.songs, nextToken = selected.next_token;
+      while (nextToken) {
+        const page = await api.catalogPlaylist(selectedPlaylistId, nextToken);
+        songs = mergeUniqueSongs(songs, page.songs);
+        nextToken = page.next_token;
+      }
+      const copy = await createPlaylistCopy(api, selected.playlist.name, songs);
+      await refreshLibrary();
+      setNotice(`Created “${copy.name}” with ${songs.length} ${songs.length === 1 ? 'song' : 'songs'}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not duplicate this playlist.');
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
   if (selectedPlaylistId) return <div className="playlist-detail catalog-playlist-detail">
     <button type="button" className="back-button" onClick={closePlaylist}>‹ <span>Home</span></button>
     <p>CURATED PLAYLIST</p>
-    <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1></div>
+    <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1>{selected && <button type="button" disabled={duplicating} onClick={() => void duplicate()}>{duplicating ? 'Duplicating…' : 'Duplicate'}</button>}</div>
     {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
+    {notice && <div className="playlist-notice" role="status">{notice}</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span>{selected?.next_token && <button type="button" onClick={() => void loadMore()}>Retry</button>}</div>}
     {selected && <>{songList.controls}<div className="section-head"><h2>{songList.isFiltered ? `${songList.songs.length} of ${selected.songs.length} songs` : `${selected.songs.length} songs shown`}</h2></div><div className="song-list">{songList.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.songs.length > 0 && songList.songs.length === 0 && <div className="empty">No songs match the current filters.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
   </div>;

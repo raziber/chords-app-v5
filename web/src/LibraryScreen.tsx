@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
+import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
 import { filterPlaylistSongs } from './playlistSearch';
 import { groupSongResults } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
@@ -10,6 +11,7 @@ import { SongCard } from './SongCard';
 import { useSongListView } from './songListView';
 import type { Playlist, Song } from './types';
 import './search-library.css';
+import './playlist-bulk.css';
 
 type LibraryData = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; songs: Song[] };
 type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; openPlaylist: (playlistId: string) => void; closePlaylist: () => void };
@@ -32,24 +34,46 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   };
   const selectedSongs = useMemo(() => selected ? songsFor(selected.id) : [], [data, selected]);
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>): Promise<boolean> => {
     setPending(true);
     setError(undefined);
     try {
       await action();
       await refresh();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'That change could not be saved.');
+      return false;
     } finally {
       setPending(false);
     }
   };
 
-  const removeSong = (playlistId: string, song: Song) => void run(async () => {
+  const removeFromPlaylist = async (playlistId: string, song: Song) => {
     if (playlistId === 'liked') {
       for (const sourceId of likedSourcesForSong(data.playlists, data.items, song.id)) await api.removeSong(sourceId, song.id);
     } else await api.removeSong(playlistId, song.id);
+  };
+
+  const removeSong = (playlistId: string, song: Song) => void run(async () => {
+    await removeFromPlaylist(playlistId, song);
     setUndo({ playlistId, songId: song.id, songTitle: song.title });
+  });
+
+  const duplicate = async (playlist: Playlist, songs: Song[]) => {
+    let copy: Playlist | undefined;
+    const succeeded = await run(async () => { copy = await createPlaylistCopy(api, playlist.name, songs); });
+    if (succeeded && copy) openPlaylist(copy.id);
+  };
+
+  const bulkEdit = (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => run(async () => {
+    if (mode === 'remove') {
+      for (const song of songs) await removeFromPlaylist(source.id, song);
+      return;
+    }
+    if (!targetId) throw new Error('Choose a destination playlist.');
+    if (targetId === 'liked' && !data.playlists.some(playlist => playlist.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked');
+    await transferPlaylistSongs({ client: api, targetId, songs, removeSource: mode === 'move' ? song => removeFromPlaylist(source.id, song) : undefined });
   });
 
   const restoreSong = () => {
@@ -71,7 +95,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   };
 
   const content = selected ? (
-    <PlaylistDetail key={selected.id} playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} deletePlaylist={deletePlaylist} pending={pending} error={error} playlists={data.playlists} refreshLibrary={refresh} onError={setError} />
+    <PlaylistDetail key={selected.id} playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} duplicate={duplicate} bulkEdit={bulkEdit} deletePlaylist={deletePlaylist} pending={pending} error={error} playlists={playlists} refreshLibrary={refresh} onError={setError} />
   ) : <div className="library-screen">
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
@@ -95,20 +119,44 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, rename, del
   return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong><small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <div className="playlist-actions"><button type="button" className="playlist-menu" aria-label={`Actions for ${playlist.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}>•••</button>{menuOpen && <div className="playlist-action-menu" role="menu"><button type="button" role="menuitem" onClick={rename}>Rename</button><button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Delete playlist</button></div>}</div>}</article>;
 }
 
-function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQueue, removeSong, deletePlaylist, pending, error, playlists, refreshLibrary, onError }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
+function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQueue, removeSong, duplicate, bulkEdit, deletePlaylist, pending, error, playlists, refreshLibrary, onError }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
   const [query, setQuery] = useState('');
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const targets = playlists.filter(candidate => candidate.id !== playlist.id);
+  const [targetId, setTargetId] = useState(targets[0]?.id ?? '');
   const filteredSongs = filterPlaylistSongs(songs, query);
   const filteredGroups = groupSongResults(filteredSongs);
   const songList = useSongListView(filteredGroups.map(group => group.primary), playlist.id, 'Playlist order');
   const groups = songList.songs.map(song => filteredGroups.find(group => group.primary === song)!);
   const queue = groupSongResults(songs).map(group => group.primary);
+  const selectedSongs = queue.filter(song => selectedIds.has(song.id));
   const narrowed = Boolean(query.trim() || songList.isFiltered);
   const countLabel = narrowed ? `${groups.length} of ${queue.length} songs` : `${queue.length} ${queue.length === 1 ? 'song' : 'songs'}`;
-  return <div className="playlist-detail"><button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p><div className="playlist-detail-title"><h1>{playlist.name}</h1>{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div>{songs.length > 0 && <label className="search playlist-search" htmlFor="playlist-song-search"><span aria-hidden="true">⌕</span><input id="playlist-song-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search in playlist" />{query && <button type="button" aria-label="Clear playlist search" onClick={() => setQuery('')}>×</button>}</label>}{songList.controls}<div className="section-head"><h2>{countLabel}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}<div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>{!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && groups.length === 0 && <div className="empty playlist-filter-empty">{query.trim() && !songList.isFiltered ? `No songs match “${query.trim()}”.` : 'No songs match the current filters.'}</div>}</div>;
+  const toggleSong = (songId: string) => setSelectedIds(current => { const next = new Set(current); if (next.has(songId)) next.delete(songId); else next.add(songId); return next; });
+  const stopSelecting = () => { setSelecting(false); setSelectedIds(new Set()); };
+  const applyBulk = async (mode: 'remove' | 'copy' | 'move') => {
+    if (!selectedSongs.length) return;
+    if ((mode === 'remove' || mode === 'move') && !window.confirm(`${mode === 'move' ? 'Move' : 'Remove'} ${selectedSongs.length} selected ${selectedSongs.length === 1 ? 'song' : 'songs'}?`)) return;
+    if (await bulkEdit(playlist, targetId || undefined, selectedSongs, mode)) stopSelecting();
+  };
+  const shownIds = groups.map(group => group.primary.id);
+  const allShownSelected = shownIds.length > 0 && shownIds.every(id => selectedIds.has(id));
+
+  return <div className="playlist-detail">
+    <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p>
+    <div className="playlist-detail-title"><h1>{playlist.name}</h1><div className="playlist-detail-actions"><button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>{queue.length > 0 && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div></div>
+    {songs.length > 0 && <label className="search playlist-search" htmlFor="playlist-song-search"><span aria-hidden="true">⌕</span><input id="playlist-song-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search in playlist" />{query && <button type="button" aria-label="Clear playlist search" onClick={() => setQuery('')}>×</button>}</label>}
+    {songList.controls}
+    {selecting && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}
+    <div className="section-head"><h2>{countLabel}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}
+    <div className="song-list">{groups.map(({ primary, variants }) => <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} selecting={selecting} selected={selectedIds.has(primary.id)} toggleSelected={() => toggleSong(primary.id)} />)}</div>
+    {!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && groups.length === 0 && <div className="empty playlist-filter-empty">{query.trim() && !songList.isFiltered ? `No songs match “${query.trim()}”.` : 'No songs match the current filters.'}</div>}
+  </div>;
 }
 
-function PlaylistSong({ playlist, song, queue, otherVersions, openSong, openArtist, addToQueue, removeSong, pending, playlists, refreshLibrary, onError }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
-  return <div className="library-song"><SongCard song={song} openSong={() => openSong(song, queue, playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => <button type="button" className="danger" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu></div>;
+function PlaylistSong({ playlist, song, queue, otherVersions, openSong, openArtist, addToQueue, removeSong, pending, playlists, refreshLibrary, onError, selecting, selected, toggleSelected }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selecting: boolean; selected: boolean; toggleSelected: () => void }) {
+  return <div className={`library-song${selecting ? ' selecting' : ''}`}>{selecting && <input className="bulk-song-select" type="checkbox" checked={selected} onChange={toggleSelected} aria-label={`Select ${song.title}`}/>}<SongCard song={song} openSong={() => selecting ? toggleSelected() : openSong(song, queue, playlist.name)} openArtist={openArtist}/>{!selecting && <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => <button type="button" className="danger" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu>}</div>;
 }
 
 function PlaylistDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'rename'; playlist: Playlist }; close: () => void; submit: (name: string) => void; pending: boolean }) {
