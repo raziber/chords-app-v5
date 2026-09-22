@@ -103,7 +103,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (126 tests) and production build passed.
-- Regression coverage verifies copy-before-remove ordering, source preservation after target failures, and the presence of bulk-selection controls; interactive browser automation was unavailable.
+- Regression coverage verifies copy-before-remove ordering, source preservation after target failures, and the presence of bulk-selection controls.
+- Development preview deployed and its version 0.23.0 bulk-action assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `a23b3b2`
@@ -122,7 +123,8 @@ Implemented:
 
 Verification:
 - Frontend test suite (126 tests) and production build passed.
-- Regression coverage verifies independent playlist creation, complete song copying, bounded copy names, and cleanup after failure; interactive browser automation was unavailable.
+- Regression coverage verifies independent playlist creation, complete song copying, bounded copy names, and cleanup after failure.
+- Development preview deployed and its version 0.23.0 duplication assets verified over HTTPS; interactive browser automation was unavailable.
 
 Commit:
 - `a23b3b2`
