@@ -103,26 +103,6 @@ Requirements:
 
 ---
 
-### F15 — Duplicate Playlist
-
-Allow the user to create their own independent copy of an accessible playlist.
-
-This differs from saving/following the original playlist.
-
----
-
-### F16 — Bulk Playlist Editing
-
-Allow multiple playlist songs to be selected.
-
-Bulk actions should include where applicable:
-
-* remove
-* move
-* copy to another playlist
-
----
-
 ### F17 — Playlist Description
 
 Allow playlists to have a description.

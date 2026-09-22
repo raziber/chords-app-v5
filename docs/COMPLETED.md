@@ -91,6 +91,44 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-22 — F16 — Bulk Playlist Editing
+
+Original request:
+- Allow multiple playlist songs to be selected.
+- Bulk actions should include remove, move, and copy to another playlist where applicable.
+
+Implemented:
+- Personal and liked playlists now offer a selection mode with individual and select-all-shown controls.
+- Selected songs can be copied or moved to another owned playlist, or removed together; move operations copy every song before removing any source song.
+
+Verification:
+- Frontend test suite (126 tests) and production build passed.
+- Regression coverage verifies copy-before-remove ordering, source preservation after target failures, and the presence of bulk-selection controls; interactive browser automation was unavailable.
+
+Commit:
+- `a23b3b2`
+
+---
+
+## 2026-09-22 — F15 — Duplicate Playlist
+
+Original request:
+- Allow the user to create their own independent copy of an accessible playlist.
+- This differs from saving/following the original playlist.
+
+Implemented:
+- Personal, liked, and curated playlist pages can create a separately owned copy containing every song.
+- Curated duplication loads all remaining pages before copying, and incomplete new playlists are removed if song copying fails.
+
+Verification:
+- Frontend test suite (126 tests) and production build passed.
+- Regression coverage verifies independent playlist creation, complete song copying, bounded copy names, and cleanup after failure; interactive browser automation was unavailable.
+
+Commit:
+- `a23b3b2`
+
+---
+
 ## 2026-09-22 — F30 — Song List Filtering
 
 Original request:
