@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPlaylist, updatePlaylist } from '../src/services/library.js';
+import { createPlaylist, getLibrary, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
 
 test('a user playlist cannot claim the reserved liked id', async () => {
   const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
@@ -46,3 +46,32 @@ async function expectDescriptionClear(repository) {
   const playlist = await updatePlaylist(repository, 'account', 'practice', { description: '   ' });
   assert.equal(playlist.description, '');
 }
+
+test('library emits explicit deterministic membership order, including legacy unranked items', async () => {
+  const repository = { tables: { library: 'Library', songs: 'Songs' }, documentClient: { send: async (command) => {
+    if (command.constructor.name === 'QueryCommand') return { Items: [
+      { entityType: 'PLAYLIST', playlistId: 'set', userId: 'account', name: 'Set', kind: 'user', song_order: ['two'] },
+      { entityType: 'ITEM', playlistId: 'set', songId: 'one', added_at: '2025-01-01T00:00:00.000Z' },
+      { entityType: 'ITEM', playlistId: 'set', songId: 'two', added_at: '2025-01-03T00:00:00.000Z' },
+      { entityType: 'ITEM', playlistId: 'set', songId: 'three', added_at: '2025-01-02T00:00:00.000Z' },
+    ] };
+    return { Responses: { Songs: [] } };
+  } } };
+  const library = await getLibrary(repository, 'account');
+  assert.deepEqual(library.items.map((item) => item.song_id), ['two', 'one', 'three']);
+  assert.deepEqual(library.items.map((item) => item.order), [0, 1, 2]);
+});
+
+test('reorder requires every owned user-playlist member once and writes a new revision', async () => {
+  const commands = [];
+  const repository = { tables: { library: 'Library' }, documentClient: { send: async (command) => {
+    commands.push(command);
+    if (commands.length === 1) return { Item: { kind: 'user', revision: 2 } };
+    if (commands.length === 2) return { Items: [{ songId: 'one' }, { songId: 'two' }] };
+    return { Attributes: { playlistId: 'set', userId: 'account', name: 'Set', kind: 'user', revision: 3 } };
+  } } };
+  const playlist = await reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['two', 'one'], revision: 2 });
+  assert.equal(playlist.revision, 3);
+  assert.deepEqual(commands[2].input.ExpressionAttributeValues[':songOrder'], ['two', 'one']);
+  await assert.rejects(reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['one', 'one'] }), error => error.statusCode === 400);
+});

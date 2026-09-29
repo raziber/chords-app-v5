@@ -12,6 +12,7 @@ import {
   deletePlaylistItem,
   getLibrary,
   putPlaylistItem,
+  reorderPlaylistItems,
   updatePlaylist,
 } from "./services/library.js";
 
@@ -164,6 +165,7 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
       if (route === "POST /playlists") return response(201, await createPlaylist(repository, userId, body));
       if (route === "PATCH /playlists/{playlistId}") return response(200, await updatePlaylist(repository, userId, path.playlistId, body));
+      if (route === "PUT /playlists/{playlistId}/order") return response(200, await reorderPlaylistItems(repository, userId, path.playlistId, body));
       if (route === "DELETE /playlists/{playlistId}") {
         await deletePlaylist(repository, userId, path.playlistId);
         return response(204, null);

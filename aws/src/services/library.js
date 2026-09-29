@@ -26,11 +26,24 @@ function playlistDto(item) {
     kind: item.kind,
     created_at: item.created_at,
     updated_at: item.updated_at,
+    revision: item.revision ?? 0,
   };
 }
 
 function libraryItemDto(item) {
-  return { playlist_id: item.playlistId, song_id: item.songId, added_at: item.added_at };
+  return { playlist_id: item.playlistId, song_id: item.songId, added_at: item.added_at, order: item.order ?? 0 };
+}
+
+function itemOrder(items, playlists) {
+  const orders = new Map(playlists.map((playlist) => [playlist.playlistId, new Map((playlist.song_order ?? []).map((songId, index) => [songId, index]))]));
+  return items.sort((left, right) => {
+    const leftRank = orders.get(left.playlist_id)?.get(left.song_id);
+    const rightRank = orders.get(right.playlist_id)?.get(right.song_id);
+    return left.playlist_id.localeCompare(right.playlist_id)
+      || (leftRank ?? Number.MAX_SAFE_INTEGER) - (rightRank ?? Number.MAX_SAFE_INTEGER)
+      || String(left.added_at ?? '').localeCompare(String(right.added_at ?? ''))
+      || left.song_id.localeCompare(right.song_id);
+  }).map((item, index) => ({ ...item, order: index }));
 }
 
 async function requirePlaylist(repository, userId, playlistId) {
@@ -61,7 +74,7 @@ export async function getLibrary(repository, userId) {
     cursor = result.LastEvaluatedKey;
   } while (cursor);
   const playlists = records.filter((item) => item.entityType === "PLAYLIST").map(playlistDto);
-  const items = records.filter((item) => item.entityType === "ITEM").map(libraryItemDto);
+  const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), records.filter((item) => item.entityType === "PLAYLIST"));
   const songs = await batchGetSongs(repository, items.map((item) => item.song_id));
   return { playlists, items, songs: songs.map(songDto) };
 }
@@ -73,14 +86,14 @@ export async function createPlaylist(repository, userId, input) {
     throw Object.assign(new Error("liked is a reserved playlist id"), { statusCode: 400 });
   }
   const now = new Date().toISOString();
-  const item = { userId, libraryKey: playlistKey(playlistId), entityType: "PLAYLIST", playlistId, name: input.name?.trim() || (kind === "liked" ? "Liked Songs" : "Untitled"), description: descriptionOf(input.description), kind, created_at: now, updated_at: now };
+  const item = { userId, libraryKey: playlistKey(playlistId), entityType: "PLAYLIST", playlistId, name: input.name?.trim() || (kind === "liked" ? "Liked Songs" : "Untitled"), description: descriptionOf(input.description), kind, revision: 0, created_at: now, updated_at: now };
   if (kind === "liked") {
     const result = await repository.documentClient.send(new UpdateCommand({
       TableName: repository.tables.library,
       Key: { userId, libraryKey: playlistKey(playlistId) },
-      UpdateExpression: "SET entityType = if_not_exists(entityType, :entityType), playlistId = if_not_exists(playlistId, :playlistId), #name = if_not_exists(#name, :name), description = if_not_exists(description, :description), #kind = if_not_exists(#kind, :kind), created_at = if_not_exists(created_at, :now), updated_at = if_not_exists(updated_at, :now)",
+      UpdateExpression: "SET entityType = if_not_exists(entityType, :entityType), playlistId = if_not_exists(playlistId, :playlistId), #name = if_not_exists(#name, :name), description = if_not_exists(description, :description), #kind = if_not_exists(#kind, :kind), revision = if_not_exists(revision, :zero), created_at = if_not_exists(created_at, :now), updated_at = if_not_exists(updated_at, :now)",
       ExpressionAttributeNames: { "#name": "name", "#kind": "kind" },
-      ExpressionAttributeValues: { ":entityType": "PLAYLIST", ":playlistId": playlistId, ":name": item.name, ":description": item.description, ":kind": kind, ":now": now },
+      ExpressionAttributeValues: { ":entityType": "PLAYLIST", ":playlistId": playlistId, ":name": item.name, ":description": item.description, ":kind": kind, ":zero": 0, ":now": now },
       ReturnValues: "ALL_NEW",
     }));
     return playlistDto(result.Attributes);
@@ -162,4 +175,44 @@ export async function deletePlaylistItem(repository, userId, playlistId, songId)
   await requirePlaylist(repository, userId, playlistId);
   await repository.documentClient.send(new DeleteCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: itemKey(playlistId, songId) } }));
   await repository.documentClient.send(new UpdateCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: playlistKey(playlistId) }, UpdateExpression: "SET updated_at = :now", ExpressionAttributeValues: { ":now": new Date().toISOString() } }));
+}
+
+/** Replaces a user's complete playlist order after verifying every membership. */
+export async function reorderPlaylistItems(repository, userId, playlistId, input) {
+  const songIds = input.song_ids;
+  if (!Array.isArray(songIds) || songIds.some((songId) => typeof songId !== "string" || !songId)) {
+    throw Object.assign(new Error("song_ids must be an array of song ids"), { statusCode: 400 });
+  }
+  if (new Set(songIds).size !== songIds.length) throw Object.assign(new Error("song_ids must not contain duplicates"), { statusCode: 400 });
+  const playlist = await requirePlaylist(repository, userId, playlistId);
+  if (playlist.kind !== "user") throw Object.assign(new Error("Only user playlists can be reordered"), { statusCode: 400 });
+  const records = [];
+  let cursor;
+  do {
+    const page = await repository.documentClient.send(new QueryCommand({
+      TableName: repository.tables.library,
+      KeyConditionExpression: "userId = :userId AND begins_with(libraryKey, :prefix)",
+      ExpressionAttributeValues: { ":userId": userId, ":prefix": itemPrefix(playlistId) },
+      ExclusiveStartKey: cursor,
+    }));
+    records.push(...(page.Items ?? [])); cursor = page.LastEvaluatedKey;
+  } while (cursor);
+  const members = new Set(records.map((item) => item.songId));
+  if (members.size !== songIds.length || songIds.some((songId) => !members.has(songId))) {
+    throw Object.assign(new Error("song_ids must contain every playlist song exactly once"), { statusCode: 400 });
+  }
+  const revision = playlist.revision ?? 0;
+  if (input.revision != null && (!Number.isInteger(input.revision) || input.revision !== revision)) {
+    throw Object.assign(new Error("playlist changed; refresh and try again"), { statusCode: 409 });
+  }
+  const now = new Date().toISOString();
+  const result = await repository.documentClient.send(new UpdateCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: playlistKey(playlistId) },
+    UpdateExpression: "SET song_order = :songOrder, revision = :nextRevision, updated_at = :now",
+    ExpressionAttributeValues: { ":songOrder": songIds, ":nextRevision": revision + 1, ":revision": revision, ":now": now },
+    ConditionExpression: "revision = :revision OR attribute_not_exists(revision)",
+    ReturnValues: "ALL_NEW",
+  }));
+  return playlistDto(result.Attributes);
 }

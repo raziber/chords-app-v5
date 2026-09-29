@@ -73,6 +73,7 @@ export function useSongListView(songs: Song[], resetKey: string, defaultSortLabe
   const visibleSongs = useMemo(() => filterAndSortSongs(songs, sort, filters), [songs, sort, filters]);
   return {
     songs: visibleSongs,
+    isDefault: sort === 'default' && !filters.artist && !filters.key && !filters.tuning,
     isFiltered: Boolean(filters.artist || filters.key || filters.tuning),
     controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} onSort={setSort} onFilters={setFilters}/>,
   };

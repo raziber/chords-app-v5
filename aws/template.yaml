@@ -73,6 +73,7 @@ Resources:
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }
         RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/playlists/{playlistId}' } }
+        ReorderPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/order' } }
         DeletePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/playlists/{playlistId}' } }
         PutPlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/songs/{songId}' } }
         DeletePlaylistSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/playlists/{playlistId}/songs/{songId}' } }

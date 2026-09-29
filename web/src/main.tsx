@@ -14,7 +14,7 @@ import { TuningForkIcon } from './TuningForkIcon';
 import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, usesLoadedSong } from './navigation';
 import { captureReaderPosition, getReaderDisplayPreferences, READER_SIZE_RANGE, restoredReaderScrollY, saveReaderDisplayPreferences, type ReaderDisplayPreferences, type ReaderPositionSnapshot } from './readerDisplayPreferences';
 import { useScreenWakeLock } from './useScreenWakeLock';
-import type { Playlist, Song } from './types';
+import type { Playlist, PlaylistItem, Song } from './types';
 import packageInfo from '../package.json';
 import './styles.css';
 import './containment.css';
@@ -25,7 +25,7 @@ import './reader-settings.css';
 import './history.css';
 
 type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
-type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; songs: Song[] };
+type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[] };
 declare global { interface Window { google?: { accounts: { id: { initialize: (config: unknown) => void; renderButton: (element: HTMLElement, config: unknown) => void; prompt: () => void; disableAutoSelect: () => void } } } } }
 
 function App() {

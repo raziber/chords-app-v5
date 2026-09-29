@@ -118,7 +118,7 @@ test("playlist metadata PATCH preserves the name when only a description is supp
     requestContext: { http: { method: "PATCH" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
   });
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", kind: "user" });
+  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", kind: "user", revision: 0 });
   assert.doesNotMatch(commands[1].input.UpdateExpression, /#name/);
 });
 
