@@ -122,6 +122,24 @@ test("playlist metadata PATCH preserves the name when only a description is supp
   assert.doesNotMatch(commands[1].input.UpdateExpression, /#name/);
 });
 
+test("playlist order route returns a conflict when a concurrent membership change advances revision", async () => {
+  let call = 0;
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send(command) {
+      call += 1;
+      if (call === 1) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
+      if (call === 2) { assert.equal(command.input.ConsistentRead, true); return { Items: [{ songId: 'one' }] }; }
+      const error = new Error('conditional conflict'); error.name = 'TransactionCanceledException'; throw error;
+    } },
+  };
+  const result = await createHandler(repository)({
+    routeKey: 'PUT /playlists/{playlistId}/order', rawPath: '/playlists/set/order', pathParameters: { playlistId: 'set' }, body: JSON.stringify({ song_ids: ['one'], revision: 3 }),
+    requestContext: { http: { method: 'PUT' }, authorizer: { jwt: { claims: { sub: 'google-user' } } } },
+  });
+  assert.equal(result.statusCode, 409);
+});
+
 test("catalog playlist query route accepts ids containing slashes", async () => {
   const repository = {
     tables: { catalogPlaylists: "Catalog", aliases: "Aliases", songs: "Songs" },

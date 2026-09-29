@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPlaylist, getLibrary, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
+import { createPlaylist, deletePlaylistItem, getLibrary, putPlaylistItem, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
 
 test('a user playlist cannot claim the reserved liked id', async () => {
   const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
@@ -68,10 +68,34 @@ test('reorder requires every owned user-playlist member once and writes a new re
     commands.push(command);
     if (commands.length === 1) return { Item: { kind: 'user', revision: 2 } };
     if (commands.length === 2) return { Items: [{ songId: 'one' }, { songId: 'two' }] };
-    return { Attributes: { playlistId: 'set', userId: 'account', name: 'Set', kind: 'user', revision: 3 } };
+    return {};
   } } };
   const playlist = await reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['two', 'one'], revision: 2 });
   assert.equal(playlist.revision, 3);
-  assert.deepEqual(commands[2].input.ExpressionAttributeValues[':songOrder'], ['two', 'one']);
+  assert.deepEqual(commands[2].input.TransactItems[0].Update.ExpressionAttributeValues[':songOrder'], ['two', 'one']);
+  assert.equal(commands[1].input.ConsistentRead, true);
   await assert.rejects(reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['one', 'one'] }), error => error.statusCode === 400);
+});
+
+test('membership changes atomically advance revision and delete stale order entries', async () => {
+  const commands = [];
+  const repository = { tables: { library: 'Library', songs: 'Songs' }, documentClient: { send: async (command) => {
+    commands.push(command);
+    if (command.constructor.name === 'GetCommand' && command.input.TableName === 'Songs') return { Item: { songId: 'three' } };
+    if (command.constructor.name === 'GetCommand') return { Item: { kind: 'user', revision: 4, song_order: ['one', 'two'] } };
+    return {};
+  } } };
+  await putPlaylistItem(repository, 'account', 'set', 'three');
+  await deletePlaylistItem(repository, 'account', 'set', 'two');
+  const add = commands.find(command => command.constructor.name === 'TransactWriteCommand').input.TransactItems[1].Update;
+  const remove = commands.filter(command => command.constructor.name === 'TransactWriteCommand')[1].input.TransactItems[1].Update;
+  assert.deepEqual(add.ExpressionAttributeValues[':songOrder'], ['one', 'two', 'three']);
+  assert.equal(add.ExpressionAttributeValues[':nextRevision'], 5);
+  assert.deepEqual(remove.ExpressionAttributeValues[':songOrder'], ['one']);
+  assert.equal(remove.ExpressionAttributeValues[':nextRevision'], 5);
+});
+
+test('reorder bounds the atomic payload before reading DynamoDB', async () => {
+  const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
+  await assert.rejects(reorderPlaylistItems(repository, 'account', 'set', { song_ids: Array.from({ length: 25 }, (_, index) => String(index)) }), error => error.statusCode === 400);
 });
