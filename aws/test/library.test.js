@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPlaylist, deletePlaylistItem, getLibrary, putPlaylistItem, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
+import { createPlaylist, deletePlaylist, deletePlaylistItem, getLibrary, putPlaylistItem, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
 
 test('a user playlist cannot claim the reserved liked id', async () => {
   const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
@@ -119,4 +119,15 @@ test('reorder rejects an oversized serialized order before reading DynamoDB', as
     reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['🎵'.repeat(100 * 1024)] }),
     error => error.statusCode === 400,
   );
+});
+
+test('playlist deletion removes its private cover objects before deleting metadata', async () => {
+  const deleted = [];
+  const repository = { tables: { library: 'Library' }, s3: { send: async command => { deleted.push(command.input.Key); } }, documentClient: { send: async command => {
+    if (command.input.ConsistentRead) return { Item: { kind: 'user', coverKey: 'current', coverCleanupKey: 'previous' } };
+    if (command.input.KeyConditionExpression) return { Items: [] };
+    return {};
+  } } };
+  await deletePlaylist(repository, 'owner', 'mine');
+  assert.deepEqual(deleted, ['current', 'previous']);
 });

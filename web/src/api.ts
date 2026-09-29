@@ -51,7 +51,8 @@ async function request<T>(path: string, init: RequestInit = {}, mayRefresh = tru
   }
   return response.status === 204 ? undefined as T : response.json();
 }
-async function requestCover(path: string, mayRefresh = true): Promise<{ data: string; contentType: string }> {
+const coverRequests = new Map<string, Promise<Blob>>();
+async function requestCover(path: string, mayRefresh = true): Promise<Blob> {
   if (!base) throw new Error('Demo mode');
   const response = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) {
@@ -59,12 +60,10 @@ async function requestCover(path: string, mayRefresh = true): Promise<{ data: st
       const credential = await refreshSession();
       if (credential && usableToken(credential)) { setToken(credential); return requestCover(path, false); }
     }
+    if (response.status === 401) { setToken(''); if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:session-expired')); throw new Error('Your session expired. Please sign in again.'); }
     throw new Error(await response.text() || 'Request failed');
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  let binary = '';
-  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return { data: btoa(binary), contentType: response.headers.get('content-type') || 'image/jpeg' };
+  return response.blob();
 }
 const demoSong: Song = { id:'demo-midnight', title:'Midnight Windows', artist:'The Practice Room', tonality:'Am', capo:0, votes:0, sections:[
   { name:'Intro', lines:[{type:'chords',chords:[{chord:'Am7',position:0},{chord:'F',position:7},{chord:'C',position:13},{chord:'G',position:20}]},{type:'empty'}]},
@@ -109,9 +108,9 @@ export const api = {
   async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:PlaylistItem[];songs:Song[]}>('/library'); },
   async createPlaylist(name:string, kind:'user'|'liked'='user', description='') { if(isDemo){const d=getDemoLibrary();const p={id:kind==='liked'?'liked':crypto.randomUUID(),name,description,kind};if(!d.playlists.some((x:Playlist)=>x.id===p.id))d.playlists.push(p);saveDemoLibrary(d);return p;} return request<Playlist>('/playlists',{method:'POST',body:JSON.stringify({id:kind==='liked'?'liked':undefined,name,description,kind})}); },
   async updatePlaylist(id:string, changes:Partial<Pick<Playlist, 'name' | 'description'>>) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist)=>x.id===id);Object.assign(p,changes);saveDemoLibrary(d);return p;} return request<Playlist>(`/playlists/${id}`,{method:'PATCH',body:JSON.stringify(changes)}); },
-  async playlistCover(id:string) { if(isDemo){const p=getDemoLibrary().playlists.find((x:Playlist & { cover_data?: string })=>x.id===id); if (!p?.cover_data || !p.cover_content_type) throw new Error('playlist cover not found'); return { data: p.cover_data, contentType: p.cover_content_type }; } return requestCover(`/playlists/${encodeURIComponent(id)}/cover`); },
-  async uploadPlaylistCover(id:string, contentType:string, data:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist & { cover_data?: string })=>x.id===id);if(!p)throw new Error('playlist not found');Object.assign(p,{cover_content_type:contentType,cover_data:data});saveDemoLibrary(d);return p as Playlist;} return request<Playlist>(`/playlists/${encodeURIComponent(id)}/cover`,{method:'PUT',body:JSON.stringify({content_type:contentType,data})}); },
-  async removePlaylistCover(id:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist & { cover_data?: string })=>x.id===id);if(p){delete p.cover_data;delete p.cover_content_type;saveDemoLibrary(d);}return;} return request<void>(`/playlists/${encodeURIComponent(id)}/cover`,{method:'DELETE'}); },
+  async playlistCover(id:string, revision:string) { const cacheKey = `${id}:${revision}`; if(isDemo){const p=getDemoLibrary().playlists.find((x:Playlist & { cover_data?: string })=>x.id===id); if (!p?.cover_data || !p.cover_content_type) throw new Error('playlist cover not found'); const binary = atob(p.cover_data); return new Blob([Uint8Array.from(binary, byte => byte.charCodeAt(0))], { type: p.cover_content_type }); } const cached = coverRequests.get(cacheKey); if (cached) return cached; const request = requestCover(`/playlists/${encodeURIComponent(id)}/cover`); coverRequests.set(cacheKey, request); if (coverRequests.size > 8) coverRequests.delete(coverRequests.keys().next().value!); request.catch(() => coverRequests.delete(cacheKey)); return request; },
+  async uploadPlaylistCover(id:string, contentType:string, data:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist & { cover_data?: string })=>x.id===id);if(!p)throw new Error('playlist not found');Object.assign(p,{cover_content_type:contentType,cover_revision:crypto.randomUUID(),cover_data:data});saveDemoLibrary(d);return p as Playlist;} return request<Playlist>(`/playlists/${encodeURIComponent(id)}/cover`,{method:'PUT',body:JSON.stringify({content_type:contentType,data})}); },
+  async removePlaylistCover(id:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist & { cover_data?: string })=>x.id===id);if(p){delete p.cover_data;delete p.cover_content_type;delete p.cover_revision;saveDemoLibrary(d);}return;} return request<void>(`/playlists/${encodeURIComponent(id)}/cover`,{method:'DELETE'}); },
   async renamePlaylist(id:string,name:string) { return this.updatePlaylist(id, { name }); },
   async deletePlaylist(id:string) { if(isDemo){const d=getDemoLibrary();d.playlists=d.playlists.filter((x:Playlist)=>x.id!==id);d.items=d.items.filter((x:{playlist_id:string})=>x.playlist_id!==id);saveDemoLibrary(d);return;} return request<void>(`/playlists/${id}`,{method:'DELETE'}); },
   async addSong(playlistId:string,songId:string,song?:Song) { if(isDemo){const d=getDemoLibrary();if(!d.items.some((x:{playlist_id:string;song_id:string})=>x.playlist_id===playlistId&&x.song_id===songId)){d.items.push({playlist_id:playlistId,song_id:songId});if(!d.songs.some((x:Song)=>x.id===songId))d.songs.push(song ?? demoSong);saveDemoLibrary(d);}return;} return request(`/playlists/${playlistId}/songs/${songId}`,{method:'PUT',body:song?.search_source === 'tab4u' ? JSON.stringify({song:{title:song.title,artist:song.artist,source_url:song.source_url}}) : undefined}); },

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { batchGetSongs, songDto } from "../adapters/aws-repository.js";
 
 const playlistKey = (id) => `PLAYLIST#${id}`;
@@ -26,6 +27,7 @@ function playlistDto(item) {
     name: item.name,
     description: item.description ?? "",
     cover_content_type: item.coverContentType ?? null,
+    cover_revision: item.coverRevision ?? null,
     kind: item.kind,
     created_at: item.created_at,
     updated_at: item.updated_at,
@@ -145,6 +147,9 @@ export async function updatePlaylist(repository, userId, playlistId, input) {
 export async function deletePlaylist(repository, userId, playlistId) {
   const existing = await requirePlaylist(repository, userId, playlistId);
   if (existing.kind === "liked") throw Object.assign(new Error("Liked Songs cannot be deleted"), { statusCode: 400 });
+  for (const key of [existing.coverKey, existing.coverCleanupKey].filter(Boolean)) {
+    await repository.s3.send(new DeleteObjectCommand({ Bucket: repository.contentBucket, Key: key }));
+  }
   let cursor;
   do {
     const page = await repository.documentClient.send(new QueryCommand({

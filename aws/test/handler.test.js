@@ -118,7 +118,7 @@ test("playlist metadata PATCH preserves the name when only a description is supp
     requestContext: { http: { method: "PATCH" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
   });
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", kind: "user", revision: 0 });
+  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", cover_content_type: null, cover_revision: null, kind: "user", revision: 0 });
   assert.doesNotMatch(commands[1].input.UpdateExpression, /#name/);
 });
 
@@ -138,6 +138,15 @@ test("playlist order route returns a conflict when a concurrent membership chang
     requestContext: { http: { method: 'PUT' }, authorizer: { jwt: { claims: { sub: 'google-user' } } } },
   });
   assert.equal(result.statusCode, 409);
+});
+
+test("playlist cover GET returns private binary only for the authenticated owner", async () => {
+  const repository = { tables: { library: 'Library' }, contentBucket: 'private', documentClient: { async send(command) { assert.equal(command.input.Key.userId, 'google-user'); return { Item: { kind: 'user', coverKey: 'playlist-covers/google-user/mine/a.png', coverContentType: 'image/png' } }; } }, s3: { async send() { return { Body: { async transformToByteArray() { return Uint8Array.from([1, 2, 3]); } } }; } } };
+  const result = await createHandler(repository)({ routeKey: 'GET /playlists/{playlistId}/cover', rawPath: '/playlists/mine/cover', pathParameters: { playlistId: 'mine' }, requestContext: { http: { method: 'GET' }, authorizer: { jwt: { claims: { sub: 'google-user' } } } } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.isBase64Encoded, true);
+  assert.equal(result.headers['content-type'], 'image/png');
+  assert.equal(result.body, Buffer.from([1, 2, 3]).toString('base64'));
 });
 
 test("catalog playlist query route accepts ids containing slashes", async () => {

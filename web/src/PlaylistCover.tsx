@@ -17,9 +17,10 @@ export function PlaylistCover({ playlist, songs, size = 'row' }: { playlist: Pla
   useEffect(() => {
     let active = true;
     setCustom(undefined);
-    if (playlist.kind === 'user' && playlist.cover_content_type) api.playlistCover(playlist.id).then(({ data, contentType }) => { if (active) setCustom(`data:${contentType};base64,${data}`); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [playlist.id, playlist.kind, playlist.cover_content_type]);
+    let objectUrl: string | undefined;
+    if (playlist.kind === 'user' && playlist.cover_content_type && playlist.cover_revision) api.playlistCover(playlist.id, playlist.cover_revision).then((blob) => { objectUrl = URL.createObjectURL(blob); if (active) setCustom(objectUrl); else URL.revokeObjectURL(objectUrl); }).catch(() => undefined);
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [playlist.id, playlist.kind, playlist.cover_content_type, playlist.cover_revision]);
 
   if (custom) return <span className={`playlist-cover playlist-cover-${size}`}><img src={custom} alt="" /></span>;
   if (playlist.kind === 'liked') return <span className={`playlist-cover playlist-cover-${size} playlist-cover-liked`} aria-hidden="true">♥</span>;
