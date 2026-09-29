@@ -25,6 +25,7 @@ function playlistDto(item) {
     user_id: item.userId,
     name: item.name,
     description: item.description ?? "",
+    cover_content_type: item.coverContentType ?? null,
     kind: item.kind,
     created_at: item.created_at,
     updated_at: item.updated_at,

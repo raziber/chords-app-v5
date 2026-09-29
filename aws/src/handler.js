@@ -15,6 +15,7 @@ import {
   reorderPlaylistItems,
   updatePlaylist,
 } from "./services/library.js";
+import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./services/playlist-covers.js";
 
 let defaultRepository;
 let defaultHandler;
@@ -163,7 +164,13 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "GET /catalog/playlists/{playlistId}") return response(200, await getCatalogPlaylist(repository, path.playlistId, event.queryStringParameters ?? {}));
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
+      if (route === "GET /playlists/{playlistId}/cover") {
+        const cover = await getPlaylistCover(repository, userId, path.playlistId);
+        return { statusCode: 200, headers: { "content-type": cover.contentType, "cache-control": "no-store" }, isBase64Encoded: true, body: cover.bytes.toString("base64") };
+      }
       if (route === "POST /playlists") return response(201, await createPlaylist(repository, userId, body));
+      if (route === "PUT /playlists/{playlistId}/cover") return response(200, await putPlaylistCover(repository, userId, path.playlistId, body));
+      if (route === "DELETE /playlists/{playlistId}/cover") { await removePlaylistCover(repository, userId, path.playlistId); return response(204, null); }
       if (route === "PATCH /playlists/{playlistId}") return response(200, await updatePlaylist(repository, userId, path.playlistId, body));
       if (route === "PUT /playlists/{playlistId}/order") return response(200, await reorderPlaylistItems(repository, userId, path.playlistId, body));
       if (route === "DELETE /playlists/{playlistId}") {
