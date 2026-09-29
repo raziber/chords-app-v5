@@ -57,8 +57,10 @@ async function requestCover(path: string, mayRefresh = true): Promise<Blob> {
   const response = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) {
     if (response.status === 401 && mayRefresh) {
-      const credential = await refreshSession();
-      if (credential && usableToken(credential)) { setToken(credential); return requestCover(path, false); }
+      try {
+        const credential = await refreshSession();
+        if (credential && usableToken(credential)) { setToken(credential); return requestCover(path, false); }
+      } catch { /* The shared expired-session path below handles refresh failures. */ }
     }
     if (response.status === 401) { setToken(''); if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:session-expired')); throw new Error('Your session expired. Please sign in again.'); }
     throw new Error(await response.text() || 'Request failed');

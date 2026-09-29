@@ -37,15 +37,63 @@ test("only a user playlist owner may change or remove a cover", async () => {
   assert.equal(repo.commands.some(command => command.constructor.name === "DeleteObjectCommand"), true);
 });
 
-test("a concurrent replacement deletes its new object and maps DynamoDB conditions to a conflict", async () => {
+test("a pre-commit replacement conflict deletes only its uncommitted object", async () => {
   const repo = repository();
+  let current = { coverKey: "old", coverRevision: "v1" };
   repo.documentClient.send = async command => {
     repo.commands.push(command);
-    if (command.constructor.name === "GetCommand") return { Item: { kind: "user", playlistId: "mine", userId: "owner", coverKey: "old", coverRevision: "v1" } };
+    if (command.constructor.name === "GetCommand") return { Item: { kind: "user", playlistId: "mine", userId: "owner", ...current } };
     const error = new Error("changed"); error.name = "ConditionalCheckFailedException"; throw error;
   };
   await assert.rejects(putPlaylistCover(repo, "owner", "mine", { content_type: "image/png", data: png }), error => error.name === "ConditionalCheckFailedException");
-  assert.equal(repo.commands.filter(command => command.constructor.name === "DeleteObjectCommand").length, 1);
+  const uploaded = repo.commands.find(command => command.constructor.name === "PutObjectCommand").input.Key;
+  assert.deepEqual(repo.commands.filter(command => command.constructor.name === "DeleteObjectCommand").map(command => command.input.Key), [uploaded]);
+  assert.deepEqual(current, { coverKey: "old", coverRevision: "v1" });
+});
+
+test("a post-commit old-cover cleanup failure retains the new current object and retry marker", async () => {
+  const repo = repository();
+  let current = { kind: "user", playlistId: "mine", userId: "owner", name: "Mine", coverKey: "old", coverRevision: "v1" };
+  repo.documentClient.send = async command => {
+    repo.commands.push(command);
+    if (command.constructor.name === "GetCommand") return { Item: { ...current } };
+    const values = command.input.ExpressionAttributeValues;
+    current = { ...current, coverKey: values[":key"], coverContentType: values[":type"], coverRevision: values[":revision"], coverCleanupKey: values[":cleanup"] };
+    return { Attributes: { ...current } };
+  };
+  repo.s3.send = async command => {
+    repo.commands.push(command);
+    if (command.constructor.name === "DeleteObjectCommand" && command.input.Key === "old") throw new Error("S3 unavailable");
+    return {};
+  };
+
+  await assert.rejects(putPlaylistCover(repo, "owner", "mine", { content_type: "image/png", data: png }), /Could not delete replaced cover/);
+
+  const uploaded = repo.commands.find(command => command.constructor.name === "PutObjectCommand").input.Key;
+  assert.equal(current.coverKey, uploaded);
+  assert.equal(current.coverCleanupKey, "old");
+  assert.deepEqual(repo.commands.filter(command => command.constructor.name === "DeleteObjectCommand").map(command => command.input.Key), ["old"]);
+});
+
+test("a post-commit cleanup-marker failure never deletes the new current object", async () => {
+  const repo = repository({ kind: "user", playlistId: "mine", userId: "owner", name: "Mine", coverKey: "old", coverRevision: "v1" });
+  let committedKey;
+  let updates = 0;
+  repo.documentClient.send = async command => {
+    repo.commands.push(command);
+    if (command.constructor.name === "GetCommand") return { Item: { kind: "user", playlistId: "mine", userId: "owner", name: "Mine", coverKey: "old", coverRevision: "v1" } };
+    updates += 1;
+    if (updates === 1) {
+      committedKey = command.input.ExpressionAttributeValues[":key"];
+      return { Attributes: { kind: "user", playlistId: "mine", userId: "owner", name: "Mine", coverKey: committedKey, coverRevision: command.input.ExpressionAttributeValues[":revision"], coverCleanupKey: "old" } };
+    }
+    throw new Error("DynamoDB unavailable");
+  };
+
+  await assert.rejects(putPlaylistCover(repo, "owner", "mine", { content_type: "image/png", data: png }), /DynamoDB unavailable/);
+
+  assert.deepEqual(repo.commands.filter(command => command.constructor.name === "DeleteObjectCommand").map(command => command.input.Key), ["old"]);
+  assert.notEqual(committedKey, "old");
 });
 
 test("cover lookup uses the requested owner key and does not permit another user", async () => {

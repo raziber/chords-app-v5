@@ -57,6 +57,31 @@ describe('AWS API contracts', () => {
     expect(getToken()).toBe('');
     expect(dispatchEvent).toHaveBeenCalledOnce();
   });
+  it('expires a cover request session when credential refresh throws', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ message: 'expired' }, 401)));
+    const { getToken, setSessionRefresher, setToken } = await import('./api');
+    setToken('old-token');
+    setSessionRefresher(vi.fn().mockRejectedValue(new Error('identity provider unavailable')));
+
+    await expect(api.playlistCover('mine', 'v1')).rejects.toThrow('Your session expired. Please sign in again.');
+    expect(getToken()).toBe('');
+    expect(dispatchEvent).toHaveBeenCalledOnce();
+  });
+  it('expires a cover request session when the refreshed credential still gets a 401', async () => {
+    const dispatchEvent = vi.fn();
+    const credential = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`;
+    vi.stubGlobal('window', { dispatchEvent });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ message: 'expired' }, 401)));
+    const { getToken, setSessionRefresher, setToken } = await import('./api');
+    setToken('old-token');
+    setSessionRefresher(vi.fn().mockResolvedValue(credential));
+
+    await expect(api.playlistCover('mine', 'v1')).rejects.toThrow('Your session expired. Please sign in again.');
+    expect(getToken()).toBe('');
+    expect(dispatchEvent).toHaveBeenCalledOnce();
+  });
   it('searches AWS when both public build values are configured', async () => {
     const awsResult = { id: 'aws-song', title: 'AWS result', artist: 'Catalog artist' };
     const fetchMock = vi.fn().mockResolvedValue(response({ results: [awsResult], next_token: 'next-page' }));
@@ -115,5 +140,6 @@ describe('AWS API contracts', () => {
   it('sends the reserved liked playlist payload', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ id: 'liked', name: 'Liked Songs', kind: 'liked' })); vi.stubGlobal('fetch', fetchMock); await api.createPlaylist('Liked Songs', 'liked'); expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ id: 'liked', name: 'Liked Songs', kind: 'liked' }); });
   it('sends playlist description changes as partial playlist metadata', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ id: 'road-trip', name: 'Road trip', description: 'Windows down', kind: 'user' })); vi.stubGlobal('fetch', fetchMock); await api.updatePlaylist('road-trip', { description: 'Windows down' }); expect(fetchMock).toHaveBeenCalledWith('https://api.example/playlists/road-trip', expect.objectContaining({ method: 'PATCH' })); expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ description: 'Windows down' }); });
   it('uploads custom playlist covers through the authenticated private endpoint', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ id: 'road-trip', name: 'Road trip', kind: 'user', cover_content_type: 'image/png' })); vi.stubGlobal('fetch', fetchMock); await api.uploadPlaylistCover('road trip', 'image/png', 'iVBOR'); expect(fetchMock).toHaveBeenCalledWith('https://api.example/playlists/road%20trip/cover', expect.objectContaining({ method: 'PUT' })); expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ content_type: 'image/png', data: 'iVBOR' }); });
-  it('keeps demo cover uploads and removal browser-local with a changing revision', async () => { const saved = new Map<string, string>(); vi.unstubAllEnvs(); vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) }); saved.set('chords.demo.library', JSON.stringify({ playlists: [{ id: 'mine', name: 'Mine', kind: 'user' }], items: [], songs: [] })); vi.resetModules(); const demo = (await import('./api')).api; const uploaded = await demo.uploadPlaylistCover('mine', 'image/png', 'iVBOR'); expect(uploaded.cover_revision).toBeTruthy(); await demo.removePlaylistCover('mine'); expect(JSON.parse(saved.get('chords.demo.library')!).playlists[0].cover_content_type).toBeUndefined(); });
+  it('reloads a custom cover when its revision changes while deduplicating the same revision', async () => { const fetchMock = vi.fn().mockImplementation(async () => new Response('cover', { headers: { 'Content-Type': 'image/png' } })); vi.stubGlobal('fetch', fetchMock); await Promise.all([api.playlistCover('mine', 'v1'), api.playlistCover('mine', 'v1')]); expect(fetchMock).toHaveBeenCalledOnce(); await api.playlistCover('mine', 'v2'); expect(fetchMock).toHaveBeenCalledTimes(2); });
+  it('keeps demo cover uploads and removal browser-local with a changing revision', async () => { const saved = new Map<string, string>(); vi.unstubAllEnvs(); vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) }); saved.set('chords.demo.library', JSON.stringify({ playlists: [{ id: 'mine', name: 'Mine', kind: 'user' }], items: [], songs: [] })); vi.resetModules(); const demo = (await import('./api')).api; const uploaded = await demo.uploadPlaylistCover('mine', 'image/png', 'iVBOR'); expect(uploaded.cover_revision).toBeTruthy(); await demo.removePlaylistCover('mine'); expect(JSON.parse(saved.get('chords.demo.library')!).playlists[0].cover_content_type).toBeUndefined(); });
 });

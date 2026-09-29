@@ -44,20 +44,21 @@ export async function putPlaylistCover(repository, userId, playlistId, input) {
   const key = `playlist-covers/${encodeURIComponent(userId)}/${encodeURIComponent(playlistId)}/${randomUUID()}.${format.extension}`;
   const revision = randomUUID();
   await repository.s3.send(new PutObjectCommand({ Bucket: repository.contentBucket, Key: key, Body: bytes, ContentType: contentType }));
+  let result;
   try {
-    const result = await repository.documentClient.send(new UpdateCommand({
+    result = await repository.documentClient.send(new UpdateCommand({
       TableName: repository.tables.library, Key: { userId, libraryKey: keyOf(playlistId) },
       UpdateExpression: "SET coverKey = :key, coverContentType = :type, coverRevision = :revision, coverCleanupKey = :cleanup, updated_at = :now",
       ExpressionAttributeValues: { ":key": key, ":type": contentType, ":revision": revision, ":cleanup": playlist.coverKey ?? null, ":now": new Date().toISOString(), ...(playlist.coverKey ? { ":oldKey": playlist.coverKey, ":oldRevision": playlist.coverRevision } : {}) },
       ConditionExpression: playlist.coverKey ? "attribute_exists(libraryKey) AND coverKey = :oldKey AND coverRevision = :oldRevision" : "attribute_exists(libraryKey) AND attribute_not_exists(coverKey) AND attribute_not_exists(coverRevision)", ReturnValues: "ALL_NEW",
     }));
-    if (playlist.coverKey && playlist.coverKey !== key) await deleteCoverObject(repository, playlist.coverKey, "replaced cover");
-    if (playlist.coverKey) await repository.documentClient.send(new UpdateCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: keyOf(playlistId) }, UpdateExpression: "REMOVE coverCleanupKey", ConditionExpression: "coverKey = :key AND coverRevision = :revision", ExpressionAttributeValues: { ":key": key, ":revision": revision } }));
-    return dto(result.Attributes);
   } catch (error) {
     await deleteCoverObject(repository, key, "uncommitted cover");
     throw error;
   }
+  if (playlist.coverKey && playlist.coverKey !== key) await deleteCoverObject(repository, playlist.coverKey, "replaced cover");
+  if (playlist.coverKey) await repository.documentClient.send(new UpdateCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: keyOf(playlistId) }, UpdateExpression: "REMOVE coverCleanupKey", ConditionExpression: "coverKey = :key AND coverRevision = :revision", ExpressionAttributeValues: { ":key": key, ":revision": revision } }));
+  return dto(result.Attributes);
 }
 
 export async function getPlaylistCover(repository, userId, playlistId) {
