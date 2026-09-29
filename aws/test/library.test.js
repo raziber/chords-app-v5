@@ -62,7 +62,7 @@ test('library emits explicit deterministic membership order, including legacy un
   assert.deepEqual(library.items.map((item) => item.order), [0, 1, 2]);
 });
 
-test('reorder requires every owned user-playlist member once and writes a new revision', async () => {
+test('reorder requires every owned user-playlist member once and writes a revision-conditional update', async () => {
   const commands = [];
   const repository = { tables: { library: 'Library' }, documentClient: { send: async (command) => {
     commands.push(command);
@@ -72,7 +72,10 @@ test('reorder requires every owned user-playlist member once and writes a new re
   } } };
   const playlist = await reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['two', 'one'], revision: 2 });
   assert.equal(playlist.revision, 3);
-  assert.deepEqual(commands[2].input.TransactItems[0].Update.ExpressionAttributeValues[':songOrder'], ['two', 'one']);
+  assert.equal(commands[2].constructor.name, 'UpdateCommand');
+  assert.deepEqual(commands[2].input.ExpressionAttributeValues[':songOrder'], ['two', 'one']);
+  assert.equal(commands[2].input.ExpressionAttributeValues[':revision'], 2);
+  assert.match(commands[2].input.ConditionExpression, /revision = :revision/);
   assert.equal(commands[1].input.ConsistentRead, true);
   await assert.rejects(reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['one', 'one'] }), error => error.statusCode === 400);
 });
@@ -95,7 +98,25 @@ test('membership changes atomically advance revision and delete stale order entr
   assert.equal(remove.ExpressionAttributeValues[':nextRevision'], 5);
 });
 
-test('reorder bounds the atomic payload before reading DynamoDB', async () => {
+test('reorder accepts and writes playlists containing more than 24 songs', async () => {
+  const songIds = Array.from({ length: 30 }, (_, index) => `song-${index}`);
+  const commands = [];
+  const repository = { tables: { library: 'Library' }, documentClient: { send: async (command) => {
+    commands.push(command);
+    if (command.constructor.name === 'GetCommand') return { Item: { kind: 'user', revision: 7 } };
+    if (command.constructor.name === 'QueryCommand') return { Items: songIds.map((songId) => ({ songId })) };
+    return {};
+  } } };
+  const playlist = await reorderPlaylistItems(repository, 'account', 'set', { song_ids: songIds, revision: 7 });
+  assert.equal(playlist.revision, 8);
+  assert.equal(commands[2].constructor.name, 'UpdateCommand');
+  assert.deepEqual(commands[2].input.ExpressionAttributeValues[':songOrder'], songIds);
+});
+
+test('reorder rejects an oversized serialized order before reading DynamoDB', async () => {
   const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
-  await assert.rejects(reorderPlaylistItems(repository, 'account', 'set', { song_ids: Array.from({ length: 25 }, (_, index) => String(index)) }), error => error.statusCode === 400);
+  await assert.rejects(
+    reorderPlaylistItems(repository, 'account', 'set', { song_ids: ['🎵'.repeat(100 * 1024)] }),
+    error => error.statusCode === 400,
+  );
 });

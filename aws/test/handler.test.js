@@ -130,7 +130,7 @@ test("playlist order route returns a conflict when a concurrent membership chang
       call += 1;
       if (call === 1) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
       if (call === 2) { assert.equal(command.input.ConsistentRead, true); return { Items: [{ songId: 'one' }] }; }
-      const error = new Error('conditional conflict'); error.name = 'TransactionCanceledException'; throw error;
+      const error = new Error('conditional conflict'); error.name = 'ConditionalCheckFailedException'; throw error;
     } },
   };
   const result = await createHandler(repository)({

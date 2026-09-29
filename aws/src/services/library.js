@@ -6,8 +6,8 @@ const playlistKey = (id) => `PLAYLIST#${id}`;
 const itemPrefix = (playlistId) => `ITEM#${playlistId}#`;
 const itemKey = (playlistId, songId) => `${itemPrefix(playlistId)}${songId}`;
 const MAX_DESCRIPTION_LENGTH = 500;
-// A reorder uses one transaction plus a membership condition for every song.
-const MAX_PLAYLIST_ORDER_SIZE = 24;
+// DynamoDB items are limited to 400 KiB; reserve headroom for playlist metadata.
+const MAX_PLAYLIST_ORDER_BYTES = 300 * 1024;
 
 function descriptionOf(value) {
   if (value == null) return "";
@@ -199,7 +199,9 @@ export async function reorderPlaylistItems(repository, userId, playlistId, input
     throw Object.assign(new Error("song_ids must be an array of song ids"), { statusCode: 400 });
   }
   if (new Set(songIds).size !== songIds.length) throw Object.assign(new Error("song_ids must not contain duplicates"), { statusCode: 400 });
-  if (songIds.length > MAX_PLAYLIST_ORDER_SIZE) throw Object.assign(new Error(`song_ids may contain at most ${MAX_PLAYLIST_ORDER_SIZE} songs`), { statusCode: 400 });
+  if (Buffer.byteLength(JSON.stringify(songIds), "utf8") > MAX_PLAYLIST_ORDER_BYTES) {
+    throw Object.assign(new Error("song_ids are too large"), { statusCode: 400 });
+  }
   const playlist = await requirePlaylist(repository, userId, playlistId);
   if (playlist.kind !== "user") throw Object.assign(new Error("Only user playlists can be reordered"), { statusCode: 400 });
   const records = [];
@@ -223,9 +225,12 @@ export async function reorderPlaylistItems(repository, userId, playlistId, input
     throw Object.assign(new Error("playlist changed; refresh and try again"), { statusCode: 409 });
   }
   const now = new Date().toISOString();
-  await repository.documentClient.send(new TransactWriteCommand({ TransactItems: [
-    { Update: { TableName: repository.tables.library, Key: { userId, libraryKey: playlistKey(playlistId) }, UpdateExpression: "SET song_order = :songOrder, revision = :nextRevision, updated_at = :now", ExpressionAttributeValues: { ":songOrder": songIds, ":nextRevision": revision + 1, ":revision": revision, ":now": now }, ConditionExpression: "revision = :revision OR attribute_not_exists(revision)" } },
-    ...songIds.map((songId) => ({ ConditionCheck: { TableName: repository.tables.library, Key: { userId, libraryKey: itemKey(playlistId, songId) }, ConditionExpression: "attribute_exists(libraryKey)" } })),
-  ] }));
+  await repository.documentClient.send(new UpdateCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: playlistKey(playlistId) },
+    UpdateExpression: "SET song_order = :songOrder, revision = :nextRevision, updated_at = :now",
+    ExpressionAttributeValues: { ":songOrder": songIds, ":nextRevision": revision + 1, ":revision": revision, ":now": now },
+    ConditionExpression: "revision = :revision OR attribute_not_exists(revision)",
+  }));
   return { ...playlistDto(playlist), revision: revision + 1, updated_at: now };
 }
