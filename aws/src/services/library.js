@@ -5,12 +5,24 @@ import { batchGetSongs, songDto } from "../adapters/aws-repository.js";
 const playlistKey = (id) => `PLAYLIST#${id}`;
 const itemPrefix = (playlistId) => `ITEM#${playlistId}#`;
 const itemKey = (playlistId, songId) => `${itemPrefix(playlistId)}${songId}`;
+const MAX_DESCRIPTION_LENGTH = 500;
+
+function descriptionOf(value) {
+  if (value == null) return "";
+  if (typeof value !== "string") throw Object.assign(new Error("playlist description must be text"), { statusCode: 400 });
+  const description = value.trim();
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    throw Object.assign(new Error(`playlist description must be at most ${MAX_DESCRIPTION_LENGTH} characters`), { statusCode: 400 });
+  }
+  return description;
+}
 
 function playlistDto(item) {
   return {
     id: item.playlistId,
     user_id: item.userId,
     name: item.name,
+    description: item.description ?? "",
     kind: item.kind,
     created_at: item.created_at,
     updated_at: item.updated_at,
@@ -61,14 +73,14 @@ export async function createPlaylist(repository, userId, input) {
     throw Object.assign(new Error("liked is a reserved playlist id"), { statusCode: 400 });
   }
   const now = new Date().toISOString();
-  const item = { userId, libraryKey: playlistKey(playlistId), entityType: "PLAYLIST", playlistId, name: input.name?.trim() || (kind === "liked" ? "Liked Songs" : "Untitled"), kind, created_at: now, updated_at: now };
+  const item = { userId, libraryKey: playlistKey(playlistId), entityType: "PLAYLIST", playlistId, name: input.name?.trim() || (kind === "liked" ? "Liked Songs" : "Untitled"), description: descriptionOf(input.description), kind, created_at: now, updated_at: now };
   if (kind === "liked") {
     const result = await repository.documentClient.send(new UpdateCommand({
       TableName: repository.tables.library,
       Key: { userId, libraryKey: playlistKey(playlistId) },
-      UpdateExpression: "SET entityType = if_not_exists(entityType, :entityType), playlistId = if_not_exists(playlistId, :playlistId), #name = if_not_exists(#name, :name), #kind = if_not_exists(#kind, :kind), created_at = if_not_exists(created_at, :now), updated_at = if_not_exists(updated_at, :now)",
+      UpdateExpression: "SET entityType = if_not_exists(entityType, :entityType), playlistId = if_not_exists(playlistId, :playlistId), #name = if_not_exists(#name, :name), description = if_not_exists(description, :description), #kind = if_not_exists(#kind, :kind), created_at = if_not_exists(created_at, :now), updated_at = if_not_exists(updated_at, :now)",
       ExpressionAttributeNames: { "#name": "name", "#kind": "kind" },
-      ExpressionAttributeValues: { ":entityType": "PLAYLIST", ":playlistId": playlistId, ":name": item.name, ":kind": kind, ":now": now },
+      ExpressionAttributeValues: { ":entityType": "PLAYLIST", ":playlistId": playlistId, ":name": item.name, ":description": item.description, ":kind": kind, ":now": now },
       ReturnValues: "ALL_NEW",
     }));
     return playlistDto(result.Attributes);
@@ -81,15 +93,28 @@ export async function createPlaylist(repository, userId, input) {
   return playlistDto(item);
 }
 
-export async function renamePlaylist(repository, userId, playlistId, name) {
+export async function updatePlaylist(repository, userId, playlistId, input) {
   const existing = await requirePlaylist(repository, userId, playlistId);
-  if (existing.kind === "liked") throw Object.assign(new Error("Liked Songs cannot be renamed"), { statusCode: 400 });
+  if (existing.kind === "liked") throw Object.assign(new Error("Liked Songs cannot be edited"), { statusCode: 400 });
+  const updates = [];
+  const names = {};
+  const values = { ":now": new Date().toISOString() };
+  if (Object.hasOwn(input, "name")) {
+    updates.push("#name = :name");
+    names["#name"] = "name";
+    values[":name"] = String(input.name ?? "").trim();
+  }
+  if (Object.hasOwn(input, "description")) {
+    updates.push("description = :description");
+    values[":description"] = descriptionOf(input.description);
+  }
+  if (updates.length === 0) throw Object.assign(new Error("playlist name or description is required"), { statusCode: 400 });
   const result = await repository.documentClient.send(new UpdateCommand({
     TableName: repository.tables.library,
     Key: { userId, libraryKey: playlistKey(playlistId) },
-    UpdateExpression: "SET #name = :name, updated_at = :now",
-    ExpressionAttributeNames: { "#name": "name" },
-    ExpressionAttributeValues: { ":name": String(name ?? "").trim(), ":now": new Date().toISOString() },
+    UpdateExpression: `SET ${updates.join(", ")}, updated_at = :now`,
+    ...(Object.keys(names).length > 0 ? { ExpressionAttributeNames: names } : {}),
+    ExpressionAttributeValues: values,
     ConditionExpression: "attribute_exists(libraryKey)",
     ReturnValues: "ALL_NEW",
   }));

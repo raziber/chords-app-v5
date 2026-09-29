@@ -10,7 +10,7 @@ describe('playlist management controls', () => {
   it('offers duplication and bulk selection for a populated owned playlist', () => {
     const markup = renderToStaticMarkup(createElement(LibraryScreen, {
       data: {
-        playlists: [{ id: 'set', name: 'Set list', kind: 'user' as const }],
+        playlists: [{ id: 'set', name: 'Set list', description: 'A focused rehearsal set.', kind: 'user' as const }],
         items: [{ playlist_id: 'set', song_id: 'one' }, { playlist_id: 'set', song_id: 'two' }],
         songs: [{ id: 'one', title: 'One', artist: 'Artist' }, { id: 'two', title: 'Two', artist: 'Artist' }],
       },
@@ -25,5 +25,7 @@ describe('playlist management controls', () => {
 
     expect(markup).toContain('>Duplicate</button>');
     expect(markup).toContain('>Select songs</button>');
+    expect(markup).toContain('A focused rehearsal set.');
+    expect(markup).toContain('>Edit playlist</button>');
   });
 });

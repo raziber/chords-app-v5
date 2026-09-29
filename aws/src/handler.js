@@ -12,7 +12,7 @@ import {
   deletePlaylistItem,
   getLibrary,
   putPlaylistItem,
-  renamePlaylist,
+  updatePlaylist,
 } from "./services/library.js";
 
 let defaultRepository;
@@ -163,7 +163,7 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "GET /catalog/playlists/{playlistId}") return response(200, await getCatalogPlaylist(repository, path.playlistId, event.queryStringParameters ?? {}));
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
       if (route === "POST /playlists") return response(201, await createPlaylist(repository, userId, body));
-      if (route === "PATCH /playlists/{playlistId}") return response(200, await renamePlaylist(repository, userId, path.playlistId, body.name));
+      if (route === "PATCH /playlists/{playlistId}") return response(200, await updatePlaylist(repository, userId, path.playlistId, body));
       if (route === "DELETE /playlists/{playlistId}") {
         await deletePlaylist(repository, userId, path.playlistId);
         return response(204, null);

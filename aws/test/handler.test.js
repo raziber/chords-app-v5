@@ -100,6 +100,28 @@ test("playlist add registers deferred Tab4U metadata", async () => {
   assert.deepEqual(registered, { title: "Song", artist: "Artist", source_url: sourceUrl });
 });
 
+test("playlist metadata PATCH preserves the name when only a description is supplied", async () => {
+  const commands = [];
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send(command) {
+      commands.push(command);
+      if (commands.length === 1) return { Item: { kind: "user" } };
+      return { Attributes: { playlistId: "practice", userId: "google-user", name: "Practice", description: "Warm-ups", kind: "user" } };
+    } },
+  };
+  const result = await createHandler(repository)({
+    routeKey: "PATCH /playlists/{playlistId}",
+    rawPath: "/playlists/practice",
+    pathParameters: { playlistId: "practice" },
+    body: JSON.stringify({ description: "Warm-ups" }),
+    requestContext: { http: { method: "PATCH" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", kind: "user" });
+  assert.doesNotMatch(commands[1].input.UpdateExpression, /#name/);
+});
+
 test("catalog playlist query route accepts ids containing slashes", async () => {
   const repository = {
     tables: { catalogPlaylists: "Catalog", aliases: "Aliases", songs: "Songs" },
