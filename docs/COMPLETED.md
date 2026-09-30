@@ -48,7 +48,7 @@ Verification:
 - Frontend: 153 tests passed and production build passed.
 
 Commit:
-- Pending.
+- `d5136de`
 
 ## 2026-09-30 — AF5 — Alternate Reference Tuning
 
