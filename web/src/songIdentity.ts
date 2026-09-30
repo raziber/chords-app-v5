@@ -9,7 +9,11 @@ export function normalizedSourceUrl(value?: string): string | undefined {
     if (!supported) return undefined;
     url.hash = '';
     if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
-    return url.href;
+    for (const key of [...url.searchParams.keys()]) {
+      if (key.startsWith('utm_') || key === 'ref' || key === 'app') url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
+    return url.toString();
   } catch { return undefined; }
 }
 

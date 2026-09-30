@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTab4uSearchUrl, createTab4uClient, parseTab4uSearchResults, parseTab4uSongPage, validateTab4uSongUrl } from "../src/services/tab4u-client.js";
+import { buildTab4uSearchUrl, createTab4uClient, parseTab4uArtistPage, parseTab4uSearchResults, parseTab4uSongPage, validateTab4uArtistUrl, validateTab4uSongUrl } from "../src/services/tab4u-client.js";
 
 function response(html, { status = 200, contentType = "text/html; charset=UTF-8", length } = {}) {
   return {
@@ -80,6 +80,28 @@ test("strictly accepts only canonical HTTPS Tab4U song URLs", () => {
   for (const value of ["http://www.tab4u.com/tabs/songs/241_song.html", "https://tab4u.com/tabs/songs/241_song.html", "https://www.tab4u.com/resultsSimple", "https://www.tab4u.com@evil.test/tabs/songs/241_song.html"]) {
     assert.throws(() => validateTab4uSongUrl(value), { statusCode: 400 });
   }
+});
+
+test("Tab4U artist pages yield safe song links and provider pagination", () => {
+  const artistUrl = "https://www.tab4u.com/tabs/artists/12_artist.html";
+  const html = `<h1 id="artistNameInArt">Artist</h1><table><tr><td class="song"><a class="searchLink" href="../songs/241_song.html"><span class="songNameInArtList">Song</span></a></td></tr></table><div class="pagination"><a class="nextPre h" href="?s=40&amp;sort=views">Next</a></div>`;
+  assert.deepEqual(parseTab4uArtistPage(html, artistUrl), {
+    name: "Artist", songs: [{ id: "241", title: "Song", artist: "Artist", source_url: "https://www.tab4u.com/tabs/songs/241_song.html", search_source: "tab4u" }],
+    page: 0, nextPage: 40, artist_url: artistUrl,
+  });
+  assert.equal(validateTab4uArtistUrl("https://www.tab4u.com/tabs/artists/12_artist.html"), artistUrl);
+  for (const value of ["http://www.tab4u.com/tabs/artists/12_artist.html", "https://www.tab4u.com/profile.php?id=12", "https://www.tab4u.com@evil.test/tabs/artists/12_artist.html"]) {
+    assert.throws(() => validateTab4uArtistUrl(value));
+  }
+});
+
+test("Tab4U artist pagination is terminal at the provider page cap", async () => {
+  const requested = [];
+  const html = `<h1 id="artistNameInArt">Artist</h1><table><a class="searchLink" href="../songs/241_song.html"><span class="songNameInArtList">Song</span></a></table><div class="pagination"><a class="nextPre h" href="?s=4040&amp;sort=views">Next</a></div>`;
+  const client = createTab4uClient({ fetchImpl: async (url) => { requested.push(String(url)); return response(html); } });
+  const page = await client.artist("https://www.tab4u.com/tabs/artists/12_artist.html", 4000);
+  assert.equal(new URL(requested[0]).searchParams.get("s"), "4000");
+  assert.equal(page.nextPage, null);
 });
 
 test("parses metadata, sections, lyrics, and chord positions from a song page", () => {

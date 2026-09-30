@@ -31,6 +31,7 @@ const tables = {
   shares: process.env.PLAYLIST_SHARES_TABLE,
   catalogPlaylists: process.env.CATALOG_PLAYLISTS_TABLE,
   ingestion: process.env.INGESTION_STATE_TABLE,
+  artists: process.env.ARTISTS_TABLE,
 };
 
 function compact(value) {
@@ -48,7 +49,54 @@ export function createAwsRepository({
   documentClient = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }),
   s3 = new S3Client({}),
   contentBucket = process.env.CONTENT_BUCKET,
+  tableNames = {},
 } = {}) {
+  const artistTable = tableNames.artists ?? tables.artists;
+  async function getArtistProfile(artistKeyValue) {
+    const result = await documentClient.send(new GetCommand({ TableName: artistTable, Key: { artistKey: artistKeyValue } }));
+    if (result.Item && !result.Item.aliasOf) return withProviderUrls(result.Item);
+    const alias = result.Item?.aliasOf ? result.Item : (await documentClient.send(new GetCommand({ TableName: artistTable, Key: { artistKey: `ALIAS#${artistKeyValue}` } }))).Item;
+    if (!alias?.aliasOf) return null;
+    const canonical = await documentClient.send(new GetCommand({ TableName: artistTable, Key: { artistKey: alias.aliasOf } }));
+    return canonical.Item ? withProviderUrls(canonical.Item) : null;
+  }
+
+  function withProviderUrls(item) {
+    return { ...item, providerUrls: { ...(item.providerUrls ?? {}), ...(item.ugUrl ? { ug: item.ugUrl } : {}), ...(item.tab4uUrl ? { tab4u: item.tab4uUrl } : {}) } };
+  }
+
+  async function upsertArtistProfile({ artistKey: key, name, aliases = [], ugUrl, tab4uUrl }) {
+    const previous = await getArtistProfile(key);
+    const canonicalKey = previous?.artistKey ?? key;
+    const existing = previous ?? { artistKey: canonicalKey, name, aliases: [], providerUrls: {} };
+    const allAliases = [...new Set([...(existing.aliases ?? []), ...aliases, name].filter(Boolean))].slice(0, 20);
+    const providerUrls = { ...(existing.providerUrls ?? {}) };
+    if (ugUrl) providerUrls.ug = ugUrl;
+    if (tab4uUrl) providerUrls.tab4u = tab4uUrl;
+    const item = { ...existing, artistKey: canonicalKey, name: existing.name || name, aliases: allAliases, providerUrls, updated_at: new Date().toISOString() };
+    await documentClient.send(new PutCommand({ TableName: artistTable, Item: item }));
+    const names = { "#updatedAt": "updated_at" };
+    const values = { ":updatedAt": item.updated_at };
+    const sets = ["#updatedAt = :updatedAt"];
+    if (ugUrl) { names["#ugUrl"] = "ugUrl"; values[":ugUrl"] = ugUrl; sets.push("#ugUrl = :ugUrl"); }
+    if (tab4uUrl) { names["#tab4uUrl"] = "tab4uUrl"; values[":tab4uUrl"] = tab4uUrl; sets.push("#tab4uUrl = :tab4uUrl"); }
+    await documentClient.send(new UpdateCommand({
+      TableName: artistTable,
+      Key: { artistKey: canonicalKey },
+      UpdateExpression: `SET ${sets.join(", ")}`,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    }));
+    const aliasKeys = new Set([key, ...allAliases.map((alias) => normalizeText(alias))]);
+    for (const aliasKey of aliasKeys) {
+      if (!aliasKey || aliasKey === canonicalKey) continue;
+      const pointerKey = `ALIAS#${aliasKey}`;
+      const pointer = (await documentClient.send(new GetCommand({ TableName: artistTable, Key: { artistKey: pointerKey } }))).Item;
+      if (pointer?.aliasOf && pointer.aliasOf !== canonicalKey) continue;
+      await documentClient.send(new PutCommand({ TableName: artistTable, Item: { artistKey: pointerKey, aliasOf: canonicalKey } }));
+    }
+    return item;
+  }
   async function getBySourceUrl(sourceUrl) {
     const alias = await documentClient.send(new GetCommand({
       TableName: tables.aliases,
@@ -205,7 +253,7 @@ export function createAwsRepository({
     return songDto(result.Item);
   }
 
-  return { documentClient, s3, tables, contentBucket, getBySourceUrl, getById, persist, upsertStub };
+  return { documentClient, s3, tables, contentBucket, getBySourceUrl, getById, getArtistProfile, upsertArtistProfile, persist, upsertStub };
 }
 
 export function songDto(item) {

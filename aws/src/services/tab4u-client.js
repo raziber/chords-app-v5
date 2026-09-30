@@ -21,6 +21,10 @@ function unavailable() {
   });
 }
 
+function normalizeArtist(value) {
+  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[\u200e\u200f\s]+/g, " ").trim();
+}
+
 function decodeHtml(value) {
   return String(value ?? "")
     .replace(/<[^>]*>/g, "")
@@ -57,6 +61,29 @@ export function parseTab4uSearchResults(html) {
   return results;
 }
 
+export function parseTab4uArtistPage(html, artistUrl, offset = 0) {
+  const safeUrl = validateTab4uArtistUrl(artistUrl);
+  const source = String(html ?? "");
+  const name = decodeHtml(source.match(/<h1\b[^>]*id=(['"])artistNameInArt\1[^>]*>([\s\S]*?)<\/h1>/i)?.[2]);
+  if (!name) throw unavailable();
+  const songs = [];
+  for (const [, attributes, content] of source.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    if (!classNames(attributes).includes("searchLink")) continue;
+    const href = decodeHtml(attributes.match(/\bhref\s*=\s*(['"])(.*?)\1/i)?.[2]);
+    let songUrl;
+    try { songUrl = new URL(href, safeUrl); } catch { continue; }
+    if (songUrl.protocol !== "https:" || songUrl.hostname !== "www.tab4u.com" || songUrl.port || songUrl.username || songUrl.password || !/^\/tabs\/songs\/\d+_[^/]+\.html$/i.test(songUrl.pathname)) continue;
+    const title = decodeHtml(content.match(/<span\b[^>]*class=(['"])[^'"]*\bsongNameInArtList\b[^'"]*\1[^>]*>([\s\S]*?)<\/span>/i)?.[2]);
+    const id = songUrl.pathname.match(/\/tabs\/songs\/(\d+)_/i)?.[1];
+    if (title && id) songs.push({ id, title, artist: name, source_url: songUrl.toString(), search_source: "tab4u" });
+  }
+  if (!songs.length && !/<(?:table|tbody)\b/i.test(source)) throw unavailable();
+  const nextHref = source.match(/<a\b[^>]*class=(['"])[^'"]*\bnextPre\b[^'"]*\1[^>]*href=(['"])(.*?)\2/i)?.[3];
+  let nextOffset = null;
+  try { if (nextHref) nextOffset = Number(new URL(nextHref, safeUrl).searchParams.get("s") ?? 0); } catch { /* malformed pagination is ignored */ }
+  return { name, songs, page: Number(offset) || 0, nextPage: Number.isFinite(nextOffset) && nextOffset > Number(offset) ? nextOffset : null, artist_url: safeUrl };
+}
+
 export function buildTab4uSearchUrl(query) {
   const term = String(query ?? "").trim();
   if (!term) throw badRequest("query is required");
@@ -73,6 +100,17 @@ export function validateTab4uSongUrl(value) {
   try { url = new URL(String(value)); } catch { throw badRequest("song_url must be an HTTPS Tab4U song URL"); }
   if (url.protocol !== "https:" || url.hostname !== "www.tab4u.com" || url.port || url.username || url.password || !/^\/tabs\/songs\/\d+_.*\.html$/i.test(url.pathname)) {
     throw badRequest("song_url must be an HTTPS Tab4U song URL");
+  }
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+export function validateTab4uArtistUrl(value) {
+  let url;
+  try { url = new URL(String(value), TAB4U_ORIGIN); } catch { throw badRequest("artist_url must be an HTTPS Tab4U artist URL"); }
+  if (url.protocol !== "https:" || url.hostname !== "www.tab4u.com" || url.port || url.username || url.password || !/^\/tabs\/artists\/\d+_[^/]+\.html$/i.test(url.pathname)) {
+    throw badRequest("artist_url must be an HTTPS Tab4U artist URL");
   }
   url.search = "";
   url.hash = "";
@@ -122,6 +160,9 @@ export function parseTab4uSongPage(html, sourceUrl) {
   const heading = String(html ?? "").match(/<h1\b[^>]*>[\s\S]*?אקורדים\s+לשיר\s+([\s\S]*?)\s+של\s+<a\b[^>]*class=(["'])[^"']*\bartistTitle\b[^"']*\2[^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h1>/i);
   const title = decodeHtml(heading?.[1]);
   const artist = decodeHtml(heading?.[3]);
+  const artistHref = heading?.[0].match(/<a\b[^>]*class=(['"])[^'"]*\bartistTitle\b[^'"]*\1[^>]*href=(['"])(.*?)\2/i)?.[3];
+  let artistUrl = null;
+  try { if (artistHref) artistUrl = validateTab4uArtistUrl(new URL(artistHref, safeSourceUrl).toString()); } catch { /* Ignore malformed provider links. */ }
   const content = String(html ?? "").match(/<div\b[^>]*id=(["'])songContentTPL\1[^>]*>([\s\S]*?)<\/div>/i)?.[2];
   if (!songId || !title || !artist || !content) throw unavailable();
 
@@ -148,7 +189,7 @@ export function parseTab4uSongPage(html, sourceUrl) {
   }
   pushSection();
   if (!sections.length) throw unavailable();
-  return { id: songId, title, artist, source_url: safeSourceUrl, sections };
+  return { id: songId, title, artist, source_url: safeSourceUrl, ...(artistUrl ? { artist_url: artistUrl } : {}), sections };
 }
 
 async function readLimited(response) {
@@ -218,10 +259,31 @@ export function createTab4uClient({ fetchImpl = fetch } = {}) {
       if (searchCache.size > SEARCH_CACHE_LIMIT) searchCache.delete(searchCache.keys().next().value);
       return value;
     },
+    async discoverArtist(query) {
+      const term = String(query ?? "").trim();
+      if (!term) throw badRequest("query is required");
+      const found = await this.searchSongs(term);
+      const candidate = found.results.find((item) => normalizeArtist(item.artist) === normalizeArtist(term));
+      if (!candidate) return null;
+      const result = await this.song(candidate.source_url);
+      return result.song.artist_url ? { name: result.song.artist, artist_url: result.song.artist_url } : null;
+    },
     async song(songUrl) {
       const url = validateTab4uSongUrl(songUrl);
       const response = await fetchHtml(url, fetchImpl);
       return { song: parseTab4uSongPage(response.html, url), source: "tab4u" };
+    },
+    async artist(artistUrl, offset = 0) {
+      const safeUrl = validateTab4uArtistUrl(artistUrl);
+      const url = new URL(safeUrl);
+      const currentOffset = Math.min(Math.max(Number.parseInt(offset, 10) || 0, 0), 4000);
+      if (currentOffset > 0) {
+        url.searchParams.set("s", String(currentOffset));
+        url.searchParams.set("sort", "views");
+      }
+      const response = await fetchHtml(url.toString(), fetchImpl);
+      const parsed = parseTab4uArtistPage(response.html, safeUrl, currentOffset);
+      return { ...parsed, nextPage: currentOffset >= 4000 ? null : parsed.nextPage, source: "tab4u" };
     },
   };
 }

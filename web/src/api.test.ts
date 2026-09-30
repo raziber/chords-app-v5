@@ -92,6 +92,27 @@ describe('AWS API contracts', () => {
     expect(fetchMock).toHaveBeenCalledWith('https://api.example/songs/search', expect.objectContaining({ method: 'POST' }));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'catalog', page: 2, next_token: 'previous-page', limit: 20 });
   });
+  it('loads merged artist pages with an opaque cursor and normalizes source labels', async () => {
+    const page = { artist: { key: 'artist-key', name: 'Artist', aliases: ['The Artist'] }, results: [
+      { id: 4, title: 'UG song', artist: 'The Artist', source: 'ug', source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-4' },
+      { id: '4', title: 'Catalog song', artist: 'Artist', source: 'catalog', source_attributions: ['catalog', 'ug', 'tab4u'] },
+    ], next_token: 'opaque-next', partial: true, sources: { catalog: { status: 'ok' }, ug: { status: 'ok' }, tab4u: { status: 'unavailable' } } };
+    const fetchMock = vi.fn().mockResolvedValue(response(page));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.artistSongs('The Artist/Live', 'opaque previous')).resolves.toMatchObject({
+      artist: page.artist, next_token: 'opaque-next', partial: true,
+      results: [
+        { id: '4', search_source: 'ultimate-guitar', source_url: page.results[0].source_url },
+        { id: '4', search_source: 'catalog', source_attributions: ['catalog', 'ultimate-guitar', 'tab4u'] },
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/artists/The%20Artist%2FLive/songs?'), expect.any(Object));
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.searchParams.get('artist_name')).toBe('The Artist/Live');
+    expect(url.searchParams.get('next_token')).toBe('opaque previous');
+    expect(url.searchParams.get('limit')).toBe('20');
+  });
   it('uses the collector search mode only when the backend confirms its UG source', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({ source: 'ug', results: [{ id: 12, title: 'Live tab', artist: 'UG artist' }], hasMore: true }));
     vi.stubGlobal('fetch', fetchMock);
@@ -132,7 +153,14 @@ describe('AWS API contracts', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204));
     vi.stubGlobal('fetch', fetchMock);
     await api.addSong('liked', 'catalog-id', { id: 'catalog-id', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/9_song.html', search_source: 'tab4u' });
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ song: { title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/9_song.html' } });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ song: { title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/9_song.html', search_source: 'tab4u' } });
+  });
+  it('registers an Ultimate Guitar artist result from its source stub on a library action', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.addSong('liked', 'provider-hash', { id: 'provider-hash', title: 'Song', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-123', search_source: 'ultimate-guitar' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ song: { title: 'Song', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-123', search_source: 'ultimate-guitar' } });
+    expect(fetchMock.mock.calls[0][0]).toContain('/playlists/liked/songs/provider-hash');
   });
   it('deletes a playlist through its playlist endpoint', async () => { const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204)); vi.stubGlobal('fetch', fetchMock); await expect(api.deletePlaylist('road-trip')).resolves.toBeUndefined(); expect(fetchMock).toHaveBeenCalledWith('https://api.example/playlists/road-trip', expect.objectContaining({ method: 'DELETE' })); });
   it('writes complete playlist order with its revision', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ id: 'road-trip', revision: 3 })); vi.stubGlobal('fetch', fetchMock); await api.reorderPlaylist('road-trip', ['two', 'one'], 2); expect(fetchMock).toHaveBeenCalledWith('https://api.example/playlists/road-trip/order', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ song_ids: ['two', 'one'], revision: 2 }) })); });

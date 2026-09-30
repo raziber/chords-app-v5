@@ -1,9 +1,9 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { createAwsRepository, songDto } from "./adapters/aws-repository.js";
-import { deterministicSongId, inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
+import { artistKey, deterministicSongId, inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
 import { createIngestionService } from "./domain/ingestion.js";
 import { searchSongs } from "./services/search.js";
-import { createUgCollector } from "./services/ug-collector.js";
+import { createUgCollector, validateUgTabUrl } from "./services/ug-collector.js";
 import { createTab4uClient, validateTab4uSongUrl } from "./services/tab4u-client.js";
 import { getCatalogPlaylist, listCatalogPlaylists } from "./services/catalog-playlists.js";
 import {
@@ -87,29 +87,106 @@ async function getChordShapes(repository, query) {
   };
 }
 
-async function getArtistSongs(repository, rawArtistKey, query) {
-  const key = normalizeText(decodeURIComponent(rawArtistKey));
-  let cursor;
+async function getArtistSongs(repository, rawArtistKey, query, ugCollector, tab4uClient) {
+  let key = artistKey(decodeURIComponent(rawArtistKey));
+  let name = String(query.artist_name ?? "").trim() || decodeURIComponent(rawArtistKey).replaceAll("+", " ");
+  let cursor = {};
   try {
-    cursor = query.next_token ? JSON.parse(Buffer.from(query.next_token, "base64url").toString("utf8")) : undefined;
+    cursor = query.next_token ? JSON.parse(Buffer.from(query.next_token, "base64url").toString("utf8")) : {};
+    if (!cursor || typeof cursor !== "object" || Array.isArray(cursor)) throw new Error("cursor must be an object");
   } catch {
     throw Object.assign(new Error("invalid next_token"), { statusCode: 400 });
   }
-  const result = await repository.documentClient.send(new QueryCommand({
-    TableName: repository.tables.songs,
-    IndexName: "ArtistIndex",
-    KeyConditionExpression: "artistKey = :artistKey",
-    ExpressionAttributeValues: { ":artistKey": key },
-    ExclusiveStartKey: cursor,
-    Limit: Math.min(Math.max(Number(query.limit) || 50, 1), 100),
-  }));
-  return {
-    songs: (result.Items ?? []).map((item) => ({
-      id: item.songId, title: item.title, artist: item.artist, source_url: item.source_url,
-      content_version: item.content_version ?? null, votes: item.votes ?? 0,
-      album_cover_url: item.album_cover_url ?? null,
+  const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+  const catalogKey = cursor.catalog ?? null;
+  const sources = { catalog: { status: "ok" }, ug: { status: "not_found", artist_url: null, page: cursor.ug ?? 1, next_page: null }, tab4u: { status: "not_found", artist_url: null, page: cursor.tab4u ?? 0, next_page: null } };
+  let profile;
+  if (typeof repository.getArtistProfile === "function") {
+    try { profile = await repository.getArtistProfile(key); }
+    catch { profile = null; }
+  }
+  key = profile?.artistKey ?? key;
+  if (normalizeText(name) !== key && !profile?.aliases?.some((alias) => normalizeText(alias) === normalizeText(name))) name = profile?.name || decodeURIComponent(rawArtistKey).replaceAll("+", " ");
+  const providerUrls = profile?.providerUrls ?? {};
+  const resolved = { ...providerUrls };
+  const discoveredAliases = [];
+  const discovery = await Promise.allSettled([
+    resolved.ug ? Promise.resolve(null) : ugCollector.discoverArtist(name),
+    resolved.tab4u ? Promise.resolve(null) : tab4uClient.discoverArtist(name),
+  ]);
+  for (const [index, source] of ["ug", "tab4u"].entries()) {
+    const candidate = discovery[index];
+    if (candidate.status === "fulfilled" && candidate.value?.artist_url) {
+      resolved[source] = candidate.value.artist_url;
+      if (normalizeText(candidate.value.name) === key) discoveredAliases.push(candidate.value.name);
+    }
+    else if (candidate.status === "rejected") sources[source] = { ...sources[source], status: "unavailable", error: candidate.reason?.code ?? (source === "ug" ? "UG_UNAVAILABLE" : "TAB4U_UNAVAILABLE") };
+  }
+  if ((resolved.ug || resolved.tab4u) && typeof repository.upsertArtistProfile === "function") {
+    try { profile = await repository.upsertArtistProfile({ artistKey: key, name: profile?.name || name, aliases: [...(profile?.aliases ?? []), ...discoveredAliases], ugUrl: resolved.ug, tab4uUrl: resolved.tab4u }); }
+    catch { /* Provider results stay available when artist metadata persistence is temporarily unavailable. */ }
+  }
+
+  const resultsBySource = await Promise.allSettled([
+    repository.documentClient.send(new QueryCommand({
+      TableName: repository.tables.songs, IndexName: "ArtistIndex", KeyConditionExpression: "artistKey = :artistKey",
+      ExpressionAttributeValues: { ":artistKey": key }, ExclusiveStartKey: catalogKey ?? undefined, Limit: limit,
     })),
-    next_token: result.LastEvaluatedKey ? Buffer.from(JSON.stringify(result.LastEvaluatedKey)).toString("base64url") : null,
+    resolved.ug ? ugCollector.artist(resolved.ug, cursor.ug ?? 1) : Promise.resolve(null),
+    resolved.tab4u ? tab4uClient.artist(resolved.tab4u, cursor.tab4u ?? 0) : Promise.resolve(null),
+  ]);
+  const catalog = resultsBySource[0];
+  if (catalog.status === "rejected") sources.catalog = { status: "unavailable", error: "CATALOG_UNAVAILABLE" };
+  const collection = [];
+  if (catalog.status === "fulfilled") {
+    for (const item of catalog.value?.Items ?? []) collection.push({ id: item.songId, title: item.title, artist: item.artist, source_url: item.source_url, search_source: "catalog", content_version: item.content_version ?? null, votes: item.votes ?? 0, album_cover_url: item.album_cover_url ?? null });
+  }
+  const catalogNext = catalog.status === "fulfilled" ? catalog.value?.LastEvaluatedKey ?? null : catalogKey;
+  const providerNext = { catalog: catalogNext, ug: null, tab4u: null };
+  for (const [index, source] of [[1, "ug"], [2, "tab4u"]]) {
+    const request = resultsBySource[index];
+    if (request.status === "rejected") {
+      sources[source] = { ...sources[source], status: "unavailable", artist_url: resolved[source] ?? null, error: request.reason?.code ?? (source === "ug" ? "UG_UNAVAILABLE" : "TAB4U_UNAVAILABLE") };
+      providerNext[source] = cursor[source] ?? (source === "ug" ? 1 : 0);
+      continue;
+    }
+    const page = request.value;
+    if (!page) continue;
+    const songs = page.songs ?? [];
+    const knownArtistNames = new Set([key, ...(profile?.aliases ?? []).map(normalizeText)]);
+    if (!knownArtistNames.has(normalizeText(page.name))) {
+      sources[source] = { ...sources[source], status: "unavailable", artist_url: page.artist_url ?? resolved[source] ?? null, error: "ARTIST_MISMATCH" };
+      providerNext[source] = null;
+      continue;
+    }
+    const eligible = source === "ug" ? songs.filter((song) => ["chords", "ukulele chords"].includes(String(song.type).toLowerCase())) : songs;
+    collection.push(...eligible.map((song) => ({
+      id: deterministicSongId(song.source_url), provider_id: song.id, title: song.title, artist: song.artist,
+      source_url: song.source_url, search_source: source === "ug" ? "ultimate-guitar" : "tab4u",
+      votes: song.votes ?? 0, album_cover_url: song.album_cover_url ?? null,
+    })));
+    const nextPage = page.nextPage;
+    sources[source] = { status: songs.length ? "ok" : "not_found", artist_url: page.artist_url, page: page.page, next_page: nextPage };
+    providerNext[source] = nextPage;
+  }
+  const dedupedByUrl = new Map();
+  for (const song of collection) {
+    const existing = dedupedByUrl.get(song.source_url);
+    if (!existing) {
+      dedupedByUrl.set(song.source_url, { ...song, source_attributions: song.source_attributions ?? [song.search_source] });
+      continue;
+    }
+    existing.source_attributions = [...new Set([...(existing.source_attributions ?? [existing.search_source]), ...(song.source_attributions ?? [song.search_source])])];
+  }
+  const deduped = [...dedupedByUrl.values()];
+  const hasMore = Boolean(providerNext.catalog || providerNext.ug || providerNext.tab4u);
+  const nextToken = hasMore ? Buffer.from(JSON.stringify(providerNext)).toString("base64url") : null;
+  return {
+    artist: { key, name: profile?.name || name, aliases: profile?.aliases ?? [] },
+    results: deduped,
+    next_token: nextToken,
+    sources,
+    partial: Object.values(sources).some((source) => source.status === "unavailable"),
   };
 }
 
@@ -117,6 +194,13 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
   const ingestion = createIngestionService(repository);
   const ugCollector = createUgCollector(options);
   const tab4uClient = createTab4uClient(options);
+  const saveProviderArtist = async ({ name, ugUrl, tab4uUrl }) => {
+    const safeName = String(name ?? "").trim();
+    const key = artistKey(safeName);
+    if (!safeName || !key || typeof repository.upsertArtistProfile !== "function") return;
+    try { await repository.upsertArtistProfile({ artistKey: key, name: safeName, aliases: [safeName], ugUrl, tab4uUrl }); }
+    catch { /* Search and song collection do not depend on artist metadata persistence. */ }
+  };
   return async (event) => {
     // Direct invocation is used by offline migration/replay jobs and never
     // requires the API authorizer envelope. IAM controls who may invoke it.
@@ -136,14 +220,22 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
 
       if (route === "POST /songs/search") {
         if (body.tab4u_only === true) return response(200, await tab4uClient.searchSongs(body.query));
-        return response(200, body.ug_only === true ? await ugCollector.search(body) : await searchSongs(repository, body));
+        if (body.ug_only === true) {
+          const result = await ugCollector.search(body);
+          await Promise.all(result.results.filter((song) => song.artist_url).map((song) => saveProviderArtist({ name: song.artist, ugUrl: song.artist_url })));
+          return response(200, result);
+        }
+        return response(200, await searchSongs(repository, body));
       }
       if (route === "POST /songs/ingest") {
         if (body.tab4u_collect === true) {
           const result = await tab4uClient.song(body.song_url);
+          if (result.song.artist_url) await saveProviderArtist({ name: result.song.artist, tab4uUrl: result.song.artist_url });
           return response(200, { ...result, song: { ...result.song, id: deterministicSongId(result.song.source_url) } });
         }
-        return response(200, body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body));
+        const result = body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body);
+        if (result.artist_profile?.artist_url) await saveProviderArtist({ name: result.artist_profile.name, ugUrl: result.artist_profile.artist_url });
+        return response(200, result);
       }
       if (route === "POST /songs/stubs") {
         if (!body.source_url || !body.title || !body.artist) throw Object.assign(new Error("source_url, title, and artist are required"), { statusCode: 400 });
@@ -161,7 +253,7 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         if (!found) throw Object.assign(new Error("song not found"), { statusCode: 404 });
         return response(200, { song: publicSong(found) });
       }
-      if (route === "GET /artists/{artistKey}/songs") return response(200, await getArtistSongs(repository, path.artistKey, event.queryStringParameters ?? {}));
+      if (route === "GET /artists/{artistKey}/songs") return response(200, await getArtistSongs(repository, path.artistKey, event.queryStringParameters ?? {}, ugCollector, tab4uClient));
       if (route === "GET /chord-shapes") return response(200, await getChordShapes(repository, event.queryStringParameters ?? {}));
       if (route === "GET /catalog/playlists") return response(200, await listCatalogPlaylists(repository));
       if (route === "GET /catalog/playlist") {
@@ -190,7 +282,9 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "PUT /playlists/{playlistId}/songs/{songId}" || route === "PUT /playlists/{playlistId}/items/{songId}") {
         const ownerId = await ownerOf(path.playlistId);
         if (body.song) {
-          const sourceUrl = validateTab4uSongUrl(body.song.source_url);
+          const provider = body.song.search_source ?? "tab4u";
+          if (provider !== "tab4u" && provider !== "ultimate-guitar") throw Object.assign(new Error("song search_source must be tab4u or ultimate-guitar"), { statusCode: 400 });
+          const sourceUrl = provider === "ultimate-guitar" ? validateUgTabUrl(body.song.source_url) : validateTab4uSongUrl(body.song.source_url);
           if (deterministicSongId(sourceUrl) !== path.songId) throw Object.assign(new Error("song id does not match source_url"), { statusCode: 400 });
           if (!String(body.song.title ?? "").trim() || !String(body.song.artist ?? "").trim()) throw Object.assign(new Error("song title and artist are required"), { statusCode: 400 });
           await repository.upsertStub({ source_url: sourceUrl, title: body.song.title, artist: body.song.artist });

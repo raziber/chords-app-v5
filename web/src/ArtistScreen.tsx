@@ -3,8 +3,9 @@ import { api } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { normalizedSourceUrl } from './songIdentity';
 import { useSongListView } from './songListView';
-import type { Playlist, Song } from './types';
+import type { ArtistSongsResponse, Playlist, Song } from './types';
 import './artist.css';
 
 type Props = {
@@ -20,89 +21,152 @@ type Props = {
   onError: (message: string) => void;
 };
 
-/** Normalizes artist labels only for comparison; displayed catalog spelling is preserved. */
-export const normalizedArtist = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+/** Mirrors the backend artist key normalization for exact alias comparisons. */
+export const normalizedArtist = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 
-/** Keeps one version per song ID, preferring the version with the most votes. */
-export function preferredArtistSongs(results: Song[]): Song[] {
+const sourceOf = (song: Song): NonNullable<Song['search_source']> => song.search_source ?? 'catalog';
+const songIdentity = (song: Song) => {
+  const source = sourceOf(song);
+  return normalizedSourceUrl(song.source_url) ?? `${source}:${song.id}`;
+};
+const sourceNames = { catalog: 'Catalog', 'ultimate-guitar': 'Ultimate Guitar', tab4u: 'Tab4U' };
+export const artistSongSourceLabel = (song: Song) => (song.source_attributions?.length ? song.source_attributions : [sourceOf(song)]).map(source => sourceNames[source]).join(' · ');
+
+/** Merges repeated source URLs while preferring catalog data and retaining every attribution. */
+export function mergeArtistSongs(current: Song[], incoming: Song[]): Song[] {
   const preferred = new Map<string, Song>();
-  results.forEach(song => {
-    const current = preferred.get(song.id);
-    if (!current || (song.votes ?? 0) > (current.votes ?? 0)) preferred.set(song.id, song);
+  [...current, ...incoming].forEach(song => {
+    const key = songIdentity(song);
+    const existing = preferred.get(key);
+    if (!existing) {
+      preferred.set(key, song);
+      return;
+    }
+    const attributions = [...new Set([...(existing.source_attributions ?? [sourceOf(existing)]), ...(song.source_attributions ?? [sourceOf(song)])])];
+    const chosen = sourceOf(song) === 'catalog' && sourceOf(existing) !== 'catalog' || sourceOf(song) === sourceOf(existing) && (song.votes ?? 0) > (existing.votes ?? 0) ? song : existing;
+    const hasMergedAttribution = Boolean(existing.source_attributions || song.source_attributions || attributions.length > 1);
+    preferred.set(key, hasMergedAttribution ? { ...chosen, source_attributions: attributions } : chosen);
   });
   return [...preferred.values()];
 }
 
-/** Keeps exact artist matches and omits the open song by its catalog song ID. */
-export function songsByArtist(results: Song[], artist: string, currentSong?: Song): Song[] {
-  const expected = normalizedArtist(artist);
-  return preferredArtistSongs(results.filter(song => normalizedArtist(song.artist) === expected && song.id !== currentSong?.id));
+/** Deduplicates artist result pages using source URLs, keeping provider versions distinct. */
+export function preferredArtistSongs(results: Song[]): Song[] { return mergeArtistSongs([], results); }
+
+/** Includes canonical artist aliases and excludes only the current source-specific song. */
+export function songsByArtist(results: Song[], artist: string, currentSong?: Song, aliases: string[] = []): Song[] {
+  const expected = new Set([artist, ...aliases].map(normalizedArtist));
+  const currentIdentity = currentSong ? songIdentity(currentSong) : undefined;
+  return preferredArtistSongs(results.filter(song => expected.has(normalizedArtist(song.artist)) && songIdentity(song) !== currentIdentity));
 }
 
-/** Loads catalog-backed artist results for both the full page and the compact reader section. */
+function partialSources(response?: ArtistSongsResponse) {
+  return Object.entries(response?.sources ?? {}).filter(([, source]) => source?.status === 'unavailable').map(([key]) => key === 'ug' ? 'Ultimate Guitar' : key === 'tab4u' ? 'Tab4U' : 'catalog');
+}
+
+/** Displays the backend's stable merged artist pages in both the full page and reader preview. */
 export function ArtistScreen({ artist, currentSong, compact = false, onBack, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: Props) {
   const [songs, setSongs] = useState<Song[]>([]);
+  const [artistData, setArtistData] = useState<ArtistSongsResponse['artist']>();
   const [nextToken, setNextToken] = useState<string>();
+  const [partial, setPartial] = useState(false);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [retryingSources, setRetryingSources] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
   const [error, setError] = useState<string>();
-  const page = useRef(1);
+  const [moreError, setMoreError] = useState<string>();
+  const requestSerial = useRef(0);
 
   const loadFirstPage = () => {
     const controller = new AbortController();
+    const serial = ++requestSerial.current;
     setLoading(true);
     setError(undefined);
-    page.current = 1;
-    api.search(artist, 1, undefined, controller.signal)
+    setMoreError(undefined);
+    api.artistSongs(artist, undefined, controller.signal)
       .then(result => {
-        setSongs(songsByArtist(result.results ?? [], artist, currentSong));
+        if (serial !== requestSerial.current) return;
+        setArtistData(result.artist);
+        setSongs(songsByArtist(result.results ?? [], artist, currentSong, result.artist.aliases));
         setNextToken(result.next_token);
+        setPartial(Boolean(result.partial));
+        setFailedSources(partialSources(result));
       })
       .catch(cause => {
-        if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : 'Could not load this artist.');
+        if (serial === requestSerial.current && !(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : 'Could not load this artist.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (serial === requestSerial.current) setLoading(false); });
     return controller;
   };
 
   useEffect(() => {
     const controller = loadFirstPage();
-    return () => controller.abort();
-  }, [artist, currentSong?.id]);
+    return () => { requestSerial.current++; controller.abort(); };
+  }, [artist, currentSong?.id, currentSong?.search_source, currentSong?.source_url]);
 
   const loadMore = async () => {
     if (!nextToken || loadingMore) return;
+    const serial = requestSerial.current;
     setLoadingMore(true);
-    setError(undefined);
+    setMoreError(undefined);
     try {
-      const nextPage = page.current + 1;
-      const result = await api.search(artist, nextPage, nextToken);
-      setSongs(current => preferredArtistSongs([...current, ...songsByArtist(result.results ?? [], artist, currentSong)]));
+      const result = await api.artistSongs(artist, nextToken);
+      if (serial !== requestSerial.current) return;
+      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? result.artist.aliases)));
       setNextToken(result.next_token);
-      page.current = nextPage;
+      setPartial(current => current || Boolean(result.partial));
+      setFailedSources(current => [...new Set([...current, ...partialSources(result)])]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load more songs.');
+      if (serial === requestSerial.current) setMoreError(cause instanceof Error ? cause.message : 'Could not load more songs.');
     } finally {
-      setLoadingMore(false);
+      if (serial === requestSerial.current) setLoadingMore(false);
+    }
+  };
+
+  /** Retries unavailable providers at their current cursor while preserving loaded rows. */
+  const retryUnavailableSources = async () => {
+    if (retryingSources) return;
+    const serial = requestSerial.current;
+    setRetryingSources(true);
+    setRetryError(undefined);
+    try {
+      const result = await api.artistSongs(artist, nextToken);
+      if (serial !== requestSerial.current) return;
+      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? result.artist.aliases)));
+      setPartial(Boolean(result.partial));
+      setFailedSources(partialSources(result));
+      setArtistData(result.artist);
+      setNextToken(result.next_token);
+    } catch (cause) {
+      if (serial === requestSerial.current) setRetryError(cause instanceof Error ? cause.message : 'Could not retry unavailable sources.');
+    } finally {
+      if (serial === requestSerial.current) setRetryingSources(false);
     }
   };
 
   const source = `More from ${artist}`;
-  const songList = useSongListView(songs, artist, 'Catalog order');
+  const songList = useSongListView(songs, artist, 'All sources');
+  const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
+  const visibleSongs = compact ? songList.songs.slice(0, 3) : songList.songs;
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
-    {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
+    {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2><button type="button" onClick={() => openArtist(artist)}>See all</button></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
-      <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artist}</h1></div>
+      <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1></div>
     </>}
+    {partial && !error && <div className="artist-source-status" role="status"><span>Some sources are unavailable{failedSources.length ? ` (${failedSources.join(', ')})` : ''}. Results from available sources are shown.</span><button type="button" disabled={retryingSources} onClick={() => void retryUnavailableSources()}>{retryingSources ? 'Retrying…' : 'Retry unavailable sources'}</button></div>}
+    {retryError && <div className="screen-error" role="alert"><span>{retryError}</span><button type="button" onClick={() => void retryUnavailableSources()}>Retry</button></div>}
     {loading && <div className="artist-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
-    {!loading && !error && songs.length === 0 && <p className="artist-empty">No other catalog songs from this artist yet.</p>}
+    {moreError && <div className="screen-error" role="alert"><span>{moreError}</span><button type="button" onClick={() => void loadMore()}>Retry</button></div>}
+    {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
     {!compact && songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
-    <div className="song-list">{songList.songs.map(song => <div className="song-result" key={song.id}>
-      <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')}/>
+    <div className="song-list">{visibleSongs.map(song => <div className="song-result" key={songIdentity(song)}>
+      <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={artistSongSourceLabel(song)}/>
       <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
     </div>)}</div>
-    {!compact && <InfiniteScrollTrigger hasMore={Boolean(nextToken && !error)} isLoading={loadingMore} onLoad={() => void loadMore()}/>} 
+    {!compact && <InfiniteScrollTrigger hasMore={Boolean(nextToken && !partial)} isLoading={loadingMore || retryingSources} onLoad={() => void loadMore()}/>}
   </section>;
 }

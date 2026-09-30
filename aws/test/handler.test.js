@@ -46,6 +46,90 @@ test("catalog search aliases DynamoDB's reserved bucket key", async () => {
   assert.deepEqual(commands[0].input.ExpressionAttributeNames, { "#bucket": "bucket" });
 });
 
+test("artist endpoint merges catalog and provider pages with a unified continuation cursor", async () => {
+  const ugArtistUrl = "https://www.ultimate-guitar.com/artist/artist_42";
+  const tab4uArtistUrl = "https://www.tab4u.com/tabs/artists/12_artist.html";
+  const profile = { artistKey: "artist", name: "Artist", aliases: ["Artist"], providerUrls: { ug: ugArtistUrl, tab4u: tab4uArtistUrl } };
+  const ugData = { artist: { name: "Artist" }, current_page: 1, pagination: { pages: [{ page: 1 }, { page: 2 }] }, top_tabs: [{ id: 1, song_name: "UG Song", artist_name: "Artist", type: "Chords", tab_url: "https://tabs.ultimate-guitar.com/tab/a/catalog-1" }] };
+  const ugHtml = `<div class="js-store" data-content="${JSON.stringify({ store: { page: { data: ugData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></div>`;
+  const tab4uHtml = `<h1 id="artistNameInArt">Artist</h1><table><a class="searchLink" href="../songs/241_tab-song.html"><span class="songNameInArtList">Tab4U Song</span></a></table><div class="pagination"><a class="nextPre h" href="?s=40&amp;sort=views">Next</a></div>`;
+  const repository = {
+    tables: { songs: "Songs" },
+    async getArtistProfile() { return profile; },
+    async upsertArtistProfile(input) { return { ...profile, name: input.name }; },
+    documentClient: { async send() { return { Items: [{ songId: "catalog-1", title: "Catalog Song", artist: "Artist", source_url: "https://tabs.ultimate-guitar.com/tab/a/catalog-1" }] }; } },
+  };
+  const handler = createHandler(repository, { fetchImpl: async (url) => ({
+    ok: true, status: 200,
+    headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } },
+    async text() { return String(url).includes("ultimate-guitar.com") ? ugHtml : tab4uHtml; },
+  }) });
+  const result = await handler({
+    routeKey: "GET /artists/{artistKey}/songs", rawPath: "/artists/artist-alias/songs", pathParameters: { artistKey: "artist-alias" },
+    queryStringParameters: { artist_name: "Artist", limit: "20" },
+    requestContext: { http: { method: "GET" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 200);
+  const body = JSON.parse(result.body);
+  assert.equal(body.artist.key, "artist");
+  assert.deepEqual(body.results.map((song) => song.search_source), ["catalog", "tab4u"]);
+  assert.deepEqual(body.results[0].source_attributions, ["catalog", "ultimate-guitar"]);
+  assert.equal(body.sources.ug.next_page, 2);
+  assert.equal(body.sources.tab4u.next_page, 40);
+  assert.ok(body.next_token);
+  assert.equal(body.partial, false);
+});
+
+test("artist endpoint rejects valid provider pages that identify a different artist", async () => {
+  const ugArtistUrl = "https://www.ultimate-guitar.com/artist/artist_42";
+  const tab4uArtistUrl = "https://www.tab4u.com/tabs/artists/12_artist.html";
+  const profile = { artistKey: "artist", name: "Artist", aliases: ["Artist"], providerUrls: { ug: ugArtistUrl, tab4u: tab4uArtistUrl } };
+  const ugData = { artist: { name: "Another Artist" }, current_page: 1, pagination: { pages: [{ page: 1 }] }, top_tabs: [{ id: 1, song_name: "Wrong Song", artist_name: "Another Artist", type: "Chords", tab_url: "https://tabs.ultimate-guitar.com/tab/a/wrong-1" }] };
+  const ugHtml = `<div class="js-store" data-content="${JSON.stringify({ store: { page: { data: ugData } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></div>`;
+  const tab4uHtml = `<h1 id="artistNameInArt">Artist</h1><table><a class="searchLink" href="../songs/241_tab-song.html"><span class="songNameInArtList">Tab4U Song</span></a></table>`;
+  const repository = {
+    tables: { songs: "Songs" },
+    async getArtistProfile() { return profile; },
+    async upsertArtistProfile() { return profile; },
+    documentClient: { async send() { return { Items: [] }; } },
+  };
+  const handler = createHandler(repository, { fetchImpl: async (url) => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return String(url).includes("ultimate-guitar.com") ? ugHtml : tab4uHtml; } }) });
+  const result = await handler({
+    routeKey: "GET /artists/{artistKey}/songs", rawPath: "/artists/artist/songs", pathParameters: { artistKey: "artist" },
+    queryStringParameters: { artist_name: "Artist" },
+    requestContext: { http: { method: "GET" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  const body = JSON.parse(result.body);
+  assert.deepEqual(body.results.map((song) => song.search_source), ["tab4u"]);
+  assert.equal(body.sources.ug.status, "unavailable");
+  assert.equal(body.sources.ug.error, "ARTIST_MISMATCH");
+  assert.equal(body.partial, true);
+});
+
+test("artist endpoint keeps provider results when the catalog query fails", async () => {
+  const artistUrl = "https://www.tab4u.com/tabs/artists/12_artist.html";
+  const repository = {
+    tables: { songs: "Songs" },
+    async getArtistProfile() { return { artistKey: "artist", name: "Artist", aliases: ["Artist"], providerUrls: { tab4u: artistUrl } }; },
+    async upsertArtistProfile(value) { return { artistKey: "artist", name: "Artist", aliases: ["Artist"], providerUrls: { tab4u: value.tab4uUrl } }; },
+    documentClient: { async send() { throw new Error("DynamoDB unavailable"); } },
+  };
+  const html = `<h1 id="artistNameInArt">Artist</h1><table><a class="searchLink" href="../songs/241_tab-song.html"><span class="songNameInArtList">Tab4U Song</span></a></table>`;
+  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  const result = await handler({
+    routeKey: "GET /artists/{artistKey}/songs", rawPath: "/artists/artist/songs", pathParameters: { artistKey: "artist" },
+    queryStringParameters: { artist_name: "Artist" },
+    requestContext: { http: { method: "GET" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 200);
+  const body = JSON.parse(result.body);
+  assert.equal(body.results.length, 1);
+  assert.equal(body.results[0].search_source, "tab4u");
+  assert.equal(body.sources.catalog.status, "unavailable");
+  assert.equal(body.sources.tab4u.status, "ok");
+  assert.equal(body.partial, true);
+});
+
 test("UG flags route through the collector", async () => {
   const data = { results: [{ id: 9, song_name: "Collected", artist_name: "Artist", type: "Chords", tab_url: "https://tabs.ultimate-guitar.com/tab/a/collected-9" }], pagination: { current: 1, total: 1 } };
   const store = JSON.stringify({ config: {}, store: { page: { data } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
@@ -53,6 +137,17 @@ test("UG flags route through the collector", async () => {
   const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, headers: { get() { return null; } }, async text() { return `<div class="js-store" data-content="${store}"></div>`; } }) });
   const result = await handler({ ...request({ query: "Collected", ug_only: true }), rawPath: "/songs/search" });
   assert.equal(JSON.parse(result.body).source, "ug");
+});
+
+test("UG live search persists exact-name artist URL discovery", async () => {
+  const data = { results: [{ id: 9, song_name: "Collected", artist_name: "Artist", artist_url: "/artist/artist_9", type: "Chords", tab_url: "https://tabs.ultimate-guitar.com/tab/a/collected-9" }] };
+  const store = JSON.stringify({ store: { page: { data } } }).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  let saved;
+  const repository = { async upsertArtistProfile(value) { saved = value; }, tables: {}, documentClient: { async send() { return {}; } } };
+  const handler = createHandler(repository, { fetchImpl: async () => ({ ok: true, headers: { get() { return null; } }, async text() { return `<div class="js-store" data-content="${store}"></div>`; } }) });
+  const result = await handler({ ...request({ query: "Artist", ug_only: true }), rawPath: "/songs/search" });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(saved, { artistKey: "artist", name: "Artist", aliases: ["Artist"], ugUrl: "https://www.ultimate-guitar.com/artist/artist_9", tab4uUrl: undefined });
 });
 
 test("Tab4U experiment flags route through its server-side client", async () => {
@@ -66,13 +161,15 @@ test("Tab4U experiment flags route through its server-side client", async () => 
 });
 
 test("Tab4U collect mode returns a parsed reader song", async () => {
-  const html = `<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
-  const handler = createHandler({}, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  const html = `<h1>אקורדים לשיר Song של <a class="artistTitle" href="../artists/12_artist.html">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
+  let saved;
+  const handler = createHandler({ async upsertArtistProfile(value) { saved = value; } }, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
   const result = await handler(request({ song_url: "https://www.tab4u.com/tabs/songs/9_song.html", tab4u_collect: true }));
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).source, "tab4u");
   assert.match(JSON.parse(result.body).song.id, /^[a-f0-9-]{36}$/);
   assert.equal(JSON.parse(result.body).song.sections[0].lines[0].chords[0].chord, "Am");
+  assert.deepEqual(saved, { artistKey: "artist", name: "Artist", aliases: ["Artist"], ugUrl: undefined, tab4uUrl: "https://www.tab4u.com/tabs/artists/12_artist.html" });
 });
 
 test("playlist add registers deferred Tab4U metadata", async () => {
@@ -98,6 +195,52 @@ test("playlist add registers deferred Tab4U metadata", async () => {
   });
   assert.equal(result.statusCode, 204);
   assert.deepEqual(registered, { title: "Song", artist: "Artist", source_url: sourceUrl });
+});
+
+test("playlist add registers a validated Ultimate Guitar provider stub", async () => {
+  const sourceUrl = "https://tabs.ultimate-guitar.com/tab/artist/song-chords-42";
+  const songId = deterministicSongId(sourceUrl);
+  let registered;
+  const repository = {
+    tables: { library: "Library", songs: "Songs" },
+    async upsertStub(song) { registered = song; return { id: songId }; },
+    documentClient: { async send(command) {
+      if (command.input.TableName === "Songs") return { Item: { songId } };
+      if (command.input.Key?.libraryKey === "PLAYLIST#liked") return { Item: { kind: "liked", revision: 0, song_order: [] } };
+      return {};
+    } },
+  };
+  const handler = createHandler(repository);
+  const result = await handler({
+    routeKey: "PUT /playlists/{playlistId}/songs/{songId}",
+    rawPath: `/playlists/liked/songs/${songId}`,
+    pathParameters: { playlistId: "liked", songId },
+    body: JSON.stringify({ song: { title: "Song", artist: "Artist", source_url: sourceUrl, search_source: "ultimate-guitar" } }),
+    requestContext: { http: { method: "PUT" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 204);
+  assert.deepEqual(registered, { source_url: sourceUrl, title: "Song", artist: "Artist" });
+});
+
+test("playlist add rejects an unsafe Ultimate Guitar URL before registering a stub", async () => {
+  const unsafeUrl = "https://evil.example/tab/artist/song-chords-42";
+  const songId = deterministicSongId(unsafeUrl);
+  let registered = false;
+  const repository = {
+    tables: { library: "Library" },
+    async upsertStub() { registered = true; },
+    documentClient: { async send() { return { Item: { kind: "liked", revision: 0, song_order: [] } }; } },
+  };
+  const handler = createHandler(repository);
+  const result = await handler({
+    routeKey: "PUT /playlists/{playlistId}/songs/{songId}",
+    rawPath: `/playlists/liked/songs/${songId}`,
+    pathParameters: { playlistId: "liked", songId },
+    body: JSON.stringify({ song: { title: "Song", artist: "Artist", source_url: unsafeUrl, search_source: "ultimate-guitar" } }),
+    requestContext: { http: { method: "PUT" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 400);
+  assert.equal(registered, false);
 });
 
 test("Liked Songs cannot be edited by another user", async () => {

@@ -195,40 +195,6 @@ Purpose:
 
 This does not imply notifications or social-network-style following.
 
-### F35 — Provider Artist Pages
-
-Show songs from the catalog, Ultimate Guitar, and Tab4U on artist pages.
-
-Requirements:
-
-* Model canonical artists separately from songs, with normalized name aliases and zero or more provider artist IDs/URLs. The current `ArtistIndex` is only an index over catalog songs, not an artist database.
-* Discover and associate provider artist records from search results and song pages when a provider exposes an artist URL. Do not assume search result order or artist spelling alone proves identity.
-* Add backend-owned, paginated provider artist retrieval for Ultimate Guitar and Tab4U. Validate provider URLs, fetch only permitted static pages, enforce response limits/timeouts, and return the provider's unavailable error for challenged, blocked, malformed, or unavailable pages.
-* Resolve an artist page from its canonical artist key and return catalog songs plus available provider songs. One unavailable provider must not hide results from the other sources.
-* Prefer Tab4U for Hebrew-script artist names and Ultimate Guitar for Latin-script names, but query/fall back to either source when the preferred source has no usable artist page or songs.
-* Merge exact duplicate source entries while preserving distinct versions and source attribution; avoid collapsing songs based only on similar titles.
-* Keep the existing artist page entry points from search results and song pages, and show loading, partial-source errors, empty results, and pagination clearly.
-* Keep demo-mode artist data browser-local and never imply provider data is synced there.
-
-Implementation sequence:
-
-1. Define the canonical artist record, alias matching rules, provider identity shape, API response, and duplicate-song identity rules.
-2. Add provider artist URL extraction and validation, plus bounded artist-page/list parsing for both providers with fixtures for success and provider failures.
-3. Persist/discover artist identities and implement authenticated backend aggregation and pagination across catalog and provider results.
-4. Update artist-page loading to consume the aggregate API, retain useful results during pagination, label sources, and handle partial provider failures.
-5. Add regression coverage for alias matching, duplicate/version preservation, provider fallback/partial failure, pagination, and existing reader/search artist entry points.
-
-Acceptance:
-
-* Opening an artist from search or a song shows matching songs available in the catalog and on both providers, with source attribution and useful results when one provider is unavailable.
-* Hebrew-script and Latin-script names use the preferred provider first while still allowing the other source to contribute.
-* Provider pages are fetched only by the backend under the existing provider constraints; demo mode stays local.
-* Artist and song pagination is stable, and same-title distinct versions remain visible.
-
-Current provider search integrations return song results; they do not yet resolve provider artist pages. Existing catalog artist matching is not sufficient to enumerate songs outside the database.
-
----
-
 ## Search
 
 ## Tuner

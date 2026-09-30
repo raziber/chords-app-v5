@@ -26,6 +26,11 @@ describe('mergeUniqueSongs', () => {
     const live = { ...song('241'), source_url: 'https://www.tab4u.com/tabs/songs/241_song.html' };
     expect(mergeUniqueSongs([cached], [live])).toEqual([cached]);
   });
+
+  it('canonicalizes source URLs by removing tracking parameters, sorting query keys, and stripping fragments', () => {
+    expect(normalizedSourceUrl('https://tabs.ultimate-guitar.com/tab/artist/song/?z=last&utm_source=mail&b=two&app=web&ref=search&a=one#comments'))
+      .toBe('https://tabs.ultimate-guitar.com/tab/artist/song?a=one&b=two&z=last');
+  });
 });
 
 describe('groupSongResults', () => {

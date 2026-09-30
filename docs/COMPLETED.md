@@ -91,6 +91,33 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-30 — F35 — Provider Artist Pages
+
+Original request:
+- Show songs from the catalog, Ultimate Guitar, and Tab4U on artist pages.
+- Model canonical artists separately from songs, with normalized name aliases and zero or more provider artist IDs/URLs. The current `ArtistIndex` is only an index over catalog songs, not an artist database.
+- Discover and associate provider artist records from search results and song pages when a provider exposes an artist URL. Do not assume search result order or artist spelling alone proves identity.
+- Add backend-owned, paginated provider artist retrieval for Ultimate Guitar and Tab4U. Validate provider URLs, fetch only permitted static pages, enforce response limits/timeouts, and return the provider's unavailable error for challenged, blocked, malformed, or unavailable pages.
+- Resolve an artist page from its canonical artist key and return catalog songs plus available provider songs. One unavailable provider must not hide results from the other sources.
+- Prefer Tab4U for Hebrew-script artist names and Ultimate Guitar for Latin-script names, but query/fall back to either source when the preferred source has no usable artist page or songs.
+- Merge exact duplicate source entries while preserving distinct versions and source attribution; avoid collapsing songs based only on similar titles.
+- Keep the existing artist page entry points from search results and song pages, and show loading, partial-source errors, empty results, and pagination clearly.
+- Keep demo-mode artist data browser-local and never imply provider data is synced there.
+
+Implemented:
+- Artist pages now aggregate catalog, Ultimate Guitar, and Tab4U results with source labels, pagination, and partial-source retry handling.
+- Provider artist identities are discovered and stored by the backend. Alias matching links normalized equivalent names; distinct transliterations or alternate stage names require an explicit association.
+
+Verification:
+- Frontend tests (146) and production build passed.
+- Backend tests (67), syntax check, and `sam validate --lint` passed.
+- Not deployed; the backend is shared with production.
+
+Commit:
+- Pending
+
+---
+
 ## 2026-09-30 — F13 — Playlist Song Ordering
 
 Implemented:
@@ -208,6 +235,7 @@ Commit:
 - `7b9b5ba`
 
 ---
+
 
 ## 2026-09-21 — F26 — Artist Pages
 

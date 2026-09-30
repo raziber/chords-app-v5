@@ -1,4 +1,4 @@
-import type { CatalogPlaylist, Playlist, PlaylistItem, Song, Tab4uResult } from './types';
+import type { ArtistSongsResponse, CatalogPlaylist, Playlist, PlaylistItem, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
 const key = 'chords.id-token';
@@ -86,6 +86,22 @@ export const api = {
     const response = await request<{results: Song[]; next_token?:string}>('/songs/search',{method:'POST',body:JSON.stringify({query,page,next_token,limit:20}), signal});
     return { ...response, results: response.results.map(song => searchResult(song, 'catalog')) };
   },
+  async artistSongs(artist: string, next_token?: string, signal?: AbortSignal): Promise<ArtistSongsResponse> {
+    if (isDemo) {
+      const result = await this.search(artist, 1, undefined, signal);
+      return { artist: { name: artist }, results: result.results, partial: false };
+    }
+    const query = new URLSearchParams({ artist_name: artist, limit: '20' });
+    if (next_token) query.set('next_token', next_token);
+    const response = await request<ArtistSongsResponse>(`/artists/${encodeURIComponent(artist)}/songs?${query}`, { signal });
+    return { ...response, results: (response.results ?? []).map(song => {
+      const normalizeSource = (source?: string) => source === 'ug' ? 'ultimate-guitar' : source;
+      const source = normalizeSource(song.search_source ?? (song as Song & { source?: string }).source);
+      const searchSource = source === 'catalog' || source === 'ultimate-guitar' || source === 'tab4u' ? source : 'catalog';
+      const attributions = song.source_attributions?.map(item => normalizeSource(item)).filter((item): item is NonNullable<Song['search_source']> => item === 'catalog' || item === 'ultimate-guitar' || item === 'tab4u');
+      return { ...song, id: String(song.id), search_source: searchSource, ...(attributions ? { source_attributions: [...new Set(attributions)] } : {}) };
+    }) };
+  },
   async searchUg(query: string, page = 1, signal?: AbortSignal) {
     if (isDemo) return { results: [] as Song[], hasMore: false };
     const response = await request<{results: Song[]; hasMore?: boolean; source?: string}>('/songs/search', { method:'POST', body:JSON.stringify({query, page, ug_only:true}), signal });
@@ -122,7 +138,7 @@ export const api = {
   async removePlaylistCover(id:string, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();const p=d.playlists.find((x:Playlist & { cover_data?: string })=>x.id===id);if(p){delete p.cover_data;delete p.cover_content_type;delete p.cover_revision;saveDemoLibrary(d);}return;} return request<void>(`/playlists/${encodeURIComponent(id)}/cover${ownerQuery(ownerId,shareId)}`,{method:'DELETE'}); },
   async renamePlaylist(id:string,name:string) { return this.updatePlaylist(id, { name }); },
   async deletePlaylist(id:string, ownerId?:string) { if(isDemo){const d=getDemoLibrary();d.playlists=d.playlists.filter((x:Playlist)=>x.id!==id);d.items=d.items.filter((x:{playlist_id:string})=>x.playlist_id!==id);saveDemoLibrary(d);return;} return request<void>(`/playlists/${encodeURIComponent(id)}${ownerQuery(ownerId)}`,{method:'DELETE'}); },
-  async addSong(playlistId:string,songId:string,song?:Song, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();if(!d.items.some((x:{playlist_id:string;song_id:string})=>x.playlist_id===playlistId&&x.song_id===songId)){d.items.push({playlist_id:playlistId,song_id:songId});if(!d.songs.some((x:Song)=>x.id===songId))d.songs.push(song ?? demoSong);saveDemoLibrary(d);}return;} return request(`/playlists/${encodeURIComponent(playlistId)}/songs/${encodeURIComponent(songId)}${ownerQuery(ownerId,shareId)}`,{method:'PUT',body:song?.search_source === 'tab4u' ? JSON.stringify({song:{title:song.title,artist:song.artist,source_url:song.source_url}}) : undefined}); },
+  async addSong(playlistId:string,songId:string,song?:Song, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();if(!d.items.some((x:{playlist_id:string;song_id:string})=>x.playlist_id===playlistId&&x.song_id===songId)){d.items.push({playlist_id:playlistId,song_id:songId});if(!d.songs.some((x:Song)=>x.id===songId))d.songs.push(song ?? demoSong);saveDemoLibrary(d);}return;} const external = song?.search_source === 'tab4u' || song?.search_source === 'ultimate-guitar'; return request(`/playlists/${encodeURIComponent(playlistId)}/songs/${encodeURIComponent(songId)}${ownerQuery(ownerId,shareId)}`,{method:'PUT',body:external && song ? JSON.stringify({song:{title:song.title,artist:song.artist,source_url:song.source_url,search_source:song.search_source}}) : undefined}); },
   async removeSong(playlistId:string,songId:string, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();d.items=d.items.filter((x:{playlist_id:string;song_id:string})=>x.playlist_id!==playlistId||x.song_id!==songId);saveDemoLibrary(d);return;} return request(`/playlists/${encodeURIComponent(playlistId)}/songs/${encodeURIComponent(songId)}${ownerQuery(ownerId,shareId)}`,{method:'DELETE'}); },
   async reorderPlaylist(playlistId:string, songIds:string[], revision?:number, ownerId?:string, shareId?:string) { if (isDemo) { const d = getDemoLibrary(); d.items = d.items.map((item: PlaylistItem) => item.playlist_id === playlistId ? { ...item, order: songIds.indexOf(item.song_id) } : item); const playlist = d.playlists.find((item: Playlist) => item.id === playlistId); if (playlist) playlist.revision = (playlist.revision ?? 0) + 1; saveDemoLibrary(d); return playlist; } return request<Playlist>(`/playlists/${encodeURIComponent(playlistId)}/order${ownerQuery(ownerId,shareId)}`, { method: 'PUT', body: JSON.stringify({ song_ids: songIds, ...(revision == null ? {} : { revision }) }) }); },
   async shapes(chord:string, tuning?: string, sourceUrl?: string) { if(isDemo) return []; const query = new URLSearchParams({ chord_name: chord }); if (tuning) query.set('tuning', tuning); if (sourceUrl) query.set('source_url', sourceUrl); return (await request<{shapes:unknown[]}>(`/chord-shapes?${query}`)).shapes; }

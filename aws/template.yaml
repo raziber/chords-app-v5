@@ -24,6 +24,7 @@ Globals:
         PLAYLIST_SHARES_TABLE: !Ref PlaylistSharesTable
         CATALOG_PLAYLISTS_TABLE: !Ref CatalogPlaylistsTable
         INGESTION_STATE_TABLE: !Ref IngestionStateTable
+        ARTISTS_TABLE: !Ref ArtistsTable
         CONTENT_BUCKET: !Ref ContentBucket
 
 Resources:
@@ -60,6 +61,7 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref PlaylistSharesTable }
         - DynamoDBCrudPolicy: { TableName: !Ref CatalogPlaylistsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref IngestionStateTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ArtistsTable }
         - S3CrudPolicy: { BucketName: !Ref ContentBucket }
       Events:
         SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
@@ -105,6 +107,17 @@ Resources:
             - { AttributeName: artistKey, KeyType: HASH }
             - { AttributeName: artistSongKey, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  ArtistsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: artistKey, AttributeType: S }]
+      KeySchema: [{ AttributeName: artistKey, KeyType: HASH }]
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       SSESpecification: { SSEEnabled: true }
 
@@ -240,6 +253,8 @@ Outputs:
     Value: !Ref ContentBucket
   SongsTableName:
     Value: !Ref SongsTable
+  ArtistsTableName:
+    Value: !Ref ArtistsTable
   SongAliasesTableName:
     Value: !Ref SongAliasesTable
   SongSearchTableName:
