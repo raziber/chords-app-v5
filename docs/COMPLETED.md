@@ -45,7 +45,8 @@ Implemented:
 - After transposition, the reader offers a button to display playable open chord shapes with the suggested capo. The target key stays visible, and the button switches back to the transposed chord names.
 
 Verification:
-- Focused reader tests, full frontend suite, production build, and updated preview verification pending.
+- Focused reader tests: 13 passed; full frontend suite: 149 passed; production build succeeded.
+- Published the updated preview build (`f8782e0`); direct URL refresh verification pending.
 
 Commit:
 - `e3d458a`
