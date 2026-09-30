@@ -29,7 +29,9 @@ Implemented:
 - Added an A4 reference frequency control to the browser tuner, with a 400–480 Hz range, a 440 Hz default, and a saved per-browser preference. Changing it updates note and cents readings immediately.
 
 Verification:
-- Not run in this implementation session.
+- Frontend tests: 146 passed; production build succeeded.
+- Published to the development preview. The deployment commit is `2462e8b`.
+- A direct request to the preview URL still returned the previous cached app shell at the time of verification.
 
 Commit:
 - `3afdf9c`
