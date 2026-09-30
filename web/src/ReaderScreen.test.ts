@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { transposeChord } from './music';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -63,6 +64,13 @@ describe('capo suggestions', () => {
   it('prefers playable open minor shapes and skips unsupported keys', () => {
     expect(capoSuggestion('Am')).toEqual({ capo: 5, shapeKey: 'Em' });
     expect(capoSuggestion('not a key')).toBeUndefined();
+  });
+
+  it('switches between transposed chord names and capo chord shapes', () => {
+    const capo = capoSuggestion('G#')!;
+    expect(capo).toEqual({ capo: 4, shapeKey: 'E' });
+    expect(transposeChord('E', capoChordSteps(4, capo.capo, true))).toBe('E');
+    expect(transposeChord('E', capoChordSteps(4, capo.capo, false))).toBe('G#');
   });
 });
 
