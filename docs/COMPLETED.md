@@ -46,7 +46,7 @@ Implemented:
 
 Verification:
 - Focused reader tests: 13 passed; full frontend suite: 149 passed; production build succeeded.
-- Published the updated preview build (`f8782e0`); direct URL refresh verification pending.
+- Published the updated preview build (`f8782e0`) and confirmed the dev URL serves its bundle.
 
 Commit:
 - `e3d458a`
