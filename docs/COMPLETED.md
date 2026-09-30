@@ -146,12 +146,12 @@ Implemented:
 - Demo saves remain browser-local; signed-in saves use the authenticated user's existing library partition.
 
 Verification:
-- Frontend tests and production build passed; focused API tests cover authenticated saves and browser-local demo persistence.
+- Frontend tests (154) and production build passed; focused API coverage includes authenticated saves and browser-local demo persistence.
 - Backend tests (70), syntax check, and `sam validate --lint` passed.
 - Preview deployment is pending integration; deploy the backend routes first, then publish frontend version 0.30.0 to `/dev/` configured with the dev stack's `ApiUrl`.
 
 Commit:
-- Pending
+- `bc16248`
 
 ## 2026-09-30 — F35 — Provider Artist Pages
 
