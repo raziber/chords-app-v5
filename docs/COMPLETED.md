@@ -30,11 +30,11 @@ Implemented:
 - Open shared playlists refresh their permission state every 30 seconds and stop displaying stale content after access is revoked.
 
 Verification:
-- Frontend tests and production build.
-- Development preview deployed.
+- Frontend tests: 147 passed; production build passed.
+- Development preview deployment completed successfully.
 
 Commit:
-- Pending
+- `50e14f4`
 
 Keep entries concise.
 
