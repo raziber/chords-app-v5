@@ -5,8 +5,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProfileName = 'chords-app'
-$AwsCliUserPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
-$AwsCliSystemPath = Join-Path ${env:ProgramFiles} 'Amazon\AWSCLIV2\aws.exe'
+$AwsCliUserPath = $null
+$AwsCliSystemPath = $null
+if ($env:LOCALAPPDATA) {
+    $AwsCliUserPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
+}
+if (${env:ProgramFiles}) {
+    $AwsCliSystemPath = Join-Path ${env:ProgramFiles} 'Amazon\AWSCLIV2\aws.exe'
+}
 
 function Get-AwsCliDiscovery {
     $inaccessibleCandidatePaths = @()
