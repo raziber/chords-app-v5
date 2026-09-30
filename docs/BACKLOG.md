@@ -64,18 +64,6 @@ Requirements:
 
 ## Playlists
 
-### F11 — Playlist Cover Images
-
-Allow authorized users to:
-
-* upload a playlist cover
-* replace it
-* remove it
-
-Display the cover wherever playlists are visually represented where appropriate.
-
----
-
 ### F12 — Playlist Management
 
 Playlist management should include:
@@ -88,24 +76,6 @@ Playlist management should include:
 * editing permissions
 
 Only authorized users should see or use these controls.
-
----
-
-### F13 — Playlist Song Ordering
-
-Allow authorized users to manually reorder songs.
-
-Requirements:
-
-* reordering persists
-* playlist order is respected by the queue
-* drag-and-drop is preferred where practical
-
----
-
-### F17 — Playlist Description
-
-Allow playlists to have a description.
 
 ---
 

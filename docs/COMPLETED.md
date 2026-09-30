@@ -91,6 +91,59 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-30 — F17 — Playlist Description
+
+Original request:
+- Allow playlists to have a description.
+
+Implemented:
+- Playlist owners can create and edit descriptions, which are displayed with the playlist in both authenticated and demo modes.
+
+Verification:
+- Frontend tests and production build passed.
+- Backend tests and static checks passed.
+
+Commit:
+- `09a4d47`
+
+## 2026-09-30 — F13 — Playlist Song Ordering
+
+Original request:
+- Allow authorized users to manually reorder songs.
+- Requirements:
+  - reordering persists
+  - playlist order is respected by the queue
+  - drag-and-drop is preferred where practical
+
+Implemented:
+- Playlist owners can reorder songs with drag-and-drop or accessible move controls; the persisted order is used when songs are queued.
+
+Verification:
+- Frontend tests and production build passed.
+- Backend tests and static checks passed, including ordering, concurrency, and large-playlist coverage.
+
+Commit:
+- `be62ed7`
+
+## 2026-09-30 — F11 — Playlist Cover Images
+
+Original request:
+- Allow authorized users to:
+  - upload a playlist cover
+  - replace it
+  - remove it
+- Display the cover wherever playlists are visually represented where appropriate.
+
+Implemented:
+- Playlist owners can upload, replace, and remove private JPEG, PNG, or WebP covers, with custom covers displayed in place of generated artwork.
+
+Verification:
+- Frontend tests and production build passed.
+- Backend tests and static checks passed, including authorization, validation, replacement, cleanup, and deletion coverage.
+
+Commit:
+- `33a191a`
+
 ## 2026-09-22 — F16 — Bulk Playlist Editing
 
 Original request:
