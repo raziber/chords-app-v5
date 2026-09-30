@@ -178,9 +178,11 @@ Production:
 
 `https://raziber.github.io/chords-app-v5/`
 
-Validated PWA work should normally be deployed to `/dev/` for review.
+After validating a PWA change, deploy it to `/dev/` by default so the owner can review and test it there. Treat this development-preview deployment as part of completing the task; do not ask for separate approval first. Report the preview URL and any verification limits.
 
 Both frontends use the live AWS backend.
+
+Backend changes may affect production because the development frontend uses the live AWS backend. Do not deploy backend changes unless an isolated development backend is available; otherwise, finish validation and explain that the backend change is not represented in the preview. Production frontend deployment remains approval-gated.
 
 Never publish production without explicit approval.
 
