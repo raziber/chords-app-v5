@@ -195,6 +195,20 @@ Purpose:
 
 This does not imply notifications or social-network-style following.
 
+### F35 — Provider Artist Pages
+
+Show songs from Ultimate Guitar and Tab4U on artist pages alongside catalog songs.
+
+Requirements:
+
+* Discover artist pages from provider search results and song pages when the providers expose an artist URL.
+* Keep provider artist records and source URLs separately from song records, with a way to associate an artist across providers and catalog spellings.
+* Retrieve and parse an artist's song list through the backend, following the existing provider URL validation, response limits, timeouts, and challenge handling rules.
+* Prefer Tab4U for Hebrew-language artist searches and Ultimate Guitar for Latin-script searches, while allowing useful results from the other provider when available.
+* Merge duplicate songs across the catalog and providers without hiding distinct versions or source attribution.
+
+The existing catalog `ArtistIndex` is an index over songs already in the database; it is not a standalone artist database. Current UG and Tab4U search integrations return song results and do not yet resolve provider artist pages.
+
 ---
 
 ## Search
