@@ -6,14 +6,14 @@ import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
 import { PlaylistPicker } from './PlaylistPicker';
-import type { ChordShape, Line, Playlist, SavedArtist, Song, SongVersion } from './types';
+import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
 import type { SongQueue } from './songQueue';
 import type { ReaderDisplayPreferences } from './readerDisplayPreferences';
 import './reader.css';
 import './hebrew-font.css';
 
-type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; artists?: SavedArtist[] };
-type Props = { song: Song; library: Library; songFont: SongFont; displayPreferences: ReaderDisplayPreferences; queue: SongQueue; onBack: () => void; onSong: (song: Song, fallback?: Song[], source?: string) => void; onArtist: (artist: string) => void; onAddToQueue: (song: Song) => void; onQueueMove: (index: number) => void; onQueueHistory: (index: number) => void; onQueueRemove: (index: number) => void; onQueueReorder: (from: number, to: number) => void; onQueueClear: () => void; onRefresh: () => void; onError: (message: string) => void };
+type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; artists?: import('./types').SavedArtist[] };
+type Props = { song: Song; originalSong: Song; library: Library; songFont: SongFont; displayPreferences: ReaderDisplayPreferences; queue: SongQueue; onBack: () => void; onSong: (song: Song, fallback?: Song[], source?: string) => void; onArtist: (artist: string) => void; onAddToQueue: (song: Song) => void; onQueueMove: (index: number) => void; onQueueHistory: (index: number) => void; onQueueRemove: (index: number) => void; onQueueReorder: (from: number, to: number) => void; onQueueClear: () => void; onRefresh: () => void; onError: (message: string) => void; onSavePersonal: (song: Song) => Promise<void>; onRestoreOriginal: () => Promise<void>; onSubmitCorrection: (song: Song) => Promise<void> };
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -59,6 +59,39 @@ export function songDirection(song: Song): 'rtl' | 'ltr' {
   return hebrew > latin ? 'rtl' : 'ltr';
 }
 
+function editableSongText(song: Song): string {
+  if (song.raw_content) return song.raw_content;
+  return (song.sections ?? []).flatMap(section => [`[${section.name}]`, ...section.lines.map(line => {
+    if (line.type === 'chords' && line.chords?.length) {
+      const chars = [...' '.repeat(Math.max(0, ...line.chords.map(chord => chord.position + chord.chord.length)))];
+      for (const chord of line.chords) for (let index = 0; index < chord.chord.length; index += 1) chars[chord.position + index] = chord.chord[index];
+      return chars.join('');
+    }
+    return line.text ?? (line.type === 'empty' ? '' : (line.lines ?? []).join('\n'));
+  })].join('\n')).join('\n');
+}
+
+const personalChordPattern = /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
+
+/** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
+export function sectionsFromPersonalText(value: string): NonNullable<Song['sections']> {
+  const sections: NonNullable<Song['sections']> = [];
+  let section = { name: 'Verse', lines: [] as Line[] };
+  const flush = () => { if (section.lines.length) sections.push(section); };
+  for (const text of value.replaceAll('\r', '').split('\n')) {
+    const heading = text.match(/^\[(.{1,80})\]$/);
+    if (heading) { flush(); section = { name: heading[1], lines: [] }; continue; }
+    if (!text.trim()) { section.lines.push({ type: 'empty' }); continue; }
+    const tokens = [...text.matchAll(/\S+/g)];
+    if (tokens.length && tokens.every(token => personalChordPattern.test(token[0]))) {
+      section.lines.push({ type: 'chords', chords: tokens.map(token => ({ chord: token[0], position: token.index ?? 0 })) });
+    } else section.lines.push({ type: 'lyrics', text });
+  }
+  flush();
+  if (!sections.length) sections.push(section);
+  return sections;
+}
+
 export function chordDisplayOffsets(chords: { chord: string; position: number }[], names: string[], rtl: boolean): number[] {
   const lineWidth = Math.max(0, ...chords.map((chord, index) => chord.position + names[index].length));
   const raw = chords.map((chord, index) => rtl ? lineWidth - chord.position - names[index].length : chord.position);
@@ -95,31 +128,35 @@ export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordSha
   return { frets: displayedFrets, fingers, baseFret, fretCount, barres };
 }
 
-export function ReaderScreen({ song, library, songFont, displayPreferences, queue, onBack, onSong, onArtist, onAddToQueue, onQueueMove, onQueueHistory, onQueueRemove, onQueueReorder, onQueueClear, onRefresh, onError }: Props) {
+export function ReaderScreen({ song, originalSong, library, songFont, displayPreferences, queue, onBack, onSong, onArtist, onAddToQueue, onQueueMove, onQueueHistory, onQueueRemove, onQueueReorder, onQueueClear, onRefresh, onError, onSavePersonal, onRestoreOriginal, onSubmitCorrection }: Props) {
   const [steps, setSteps] = useState(0), [usingCapoShapes, setUsingCapoShapes] = useState(false), [queueOpen, setQueueOpen] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [showTuningNotes, setShowTuningNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
-  const liked = likedSongIds(library.playlists, library.items).has(song.id);
-  const versions = song.other_versions ?? song.versions ?? [];
-  const sourceLink = safeSourceLink(song.source_url);
-  const direction = songDirection(song);
-  const displayedKey = song.tonality ? transposeChord(song.tonality, steps) : undefined;
-  const capoHint = steps !== 0 && displayedKey && song.tonality ? capoSuggestion(song.tonality, steps, song.capo ?? 0) : undefined;
+  const [viewingOriginal, setViewingOriginal] = useState(false), [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [editTitle, setEditTitle] = useState(''), [editArtist, setEditArtist] = useState(''), [message, setMessage] = useState('');
+  const activeSong = viewingOriginal ? originalSong : song;
+  const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
+  const versions = activeSong.other_versions ?? activeSong.versions ?? [];
+  const sourceLink = safeSourceLink(activeSong.source_url);
+  const direction = songDirection(activeSong);
+  const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
+  const capoHint = steps !== 0 && displayedKey && activeSong.tonality ? capoSuggestion(activeSong.tonality, steps, activeSong.capo ?? 0) : undefined;
   const chordSteps = capoChordSteps(steps, capoHint?.capoShift ?? 0, usingCapoShapes);
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
-  const songTuningNotes = song.tuning ? tuningNotes(song.tuning) : [];
-  const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id, song); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
-  const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, song.tuning, song.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
+  const songTuningNotes = activeSong.tuning ? tuningNotes(activeSong.tuning) : [];
+  const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, activeSong.id)) await api.removeSong(sourceId, activeSong.id); } else await api.addSong('liked', activeSong.id, activeSong); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
+  const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, activeSong.tuning, activeSong.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
   return <>
-    <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{song.title}</strong><button type="button" className="reader-artist" onClick={() => onArtist(song.artist)}>{song.artist}</button></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><PlaylistPicker song={song} playlists={library.playlists} onRefresh={onRefresh} onError={onError}/></div>
-    <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{usingCapoShapes && capoHint ? <span>Capo {capoHint.capo}</span> : song.capo != null && <span>Capo {song.capo}</span>}{song.tuning && <button className="key-notes-trigger" aria-expanded={showTuningNotes} onClick={() => setShowTuningNotes(value => !value)}>{song.tuning}</button>}<span>♬ {song.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
+    <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{activeSong.title}</strong><button type="button" className="reader-artist" onClick={() => onArtist(activeSong.artist)}>{activeSong.artist}</button></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><PlaylistPicker song={activeSong} playlists={library.playlists} onRefresh={onRefresh} onError={onError}/></div>
+    <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{usingCapoShapes && capoHint ? <span>Capo {capoHint.capo}</span> : activeSong.capo != null && <span>Capo {activeSong.capo}</span>}{activeSong.tuning && <button className="key-notes-trigger" aria-expanded={showTuningNotes} onClick={() => setShowTuningNotes(value => !value)}>{activeSong.tuning}</button>}<span>♬ {activeSong.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
+    <details className="personal-song-tools"><summary>Personal version</summary><div><button type="button" onClick={() => { setViewingOriginal(value => !value); setMessage(''); }}>{viewingOriginal ? 'Show my version' : 'Show original'}</button><button type="button" onClick={() => { setDraft(editableSongText(song)); setEditTitle(song.title); setEditArtist(song.artist); setEditing(true); setMessage(''); }}>Edit my version</button>{song !== originalSong && <button type="button" onClick={() => void onRestoreOriginal().then(() => { setViewingOriginal(false); setMessage('Personal version removed.'); }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not restore the original.'))}>Restore original</button>}<button type="button" onClick={() => void onSubmitCorrection(song).then(() => setMessage('Correction submitted for review.')).catch(error => setMessage(error instanceof Error ? error.message : 'Could not submit correction.'))}>Submit as correction</button>{message && <small role="status">{message}</small>}</div></details>
     {showKeyNotes && keyNotes.length > 0 && <div className="key-notes" aria-label={`Notes in ${displayedKey}`}><small>Notes in {displayedKey}</small><strong>{keyNotes.join('  ·  ')}</strong></div>}
-    {showTuningNotes && song.tuning && <div className="key-notes" aria-label={`Notes in ${song.tuning} tuning`}><small>{song.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
+    {showTuningNotes && activeSong.tuning && <div className="key-notes" aria-label={`Notes in ${activeSong.tuning} tuning`}><small>{activeSong.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => { setSteps(x => Math.max(-11, x - 1)); setUsingCapoShapes(false); }}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => { setSteps(x => Math.min(11, x + 1)); setUsingCapoShapes(false); }}>+</button><button className="transpose-reset" onClick={() => { setSteps(0); setUsingCapoShapes(false); }} disabled={steps === 0}>Reset</button></div>
     {capoHint && <div className={`capo-suggestion${usingCapoShapes ? ' active' : ''}`}><span>Target key <strong>{displayedKey}</strong></span><button type="button" aria-pressed={usingCapoShapes} onClick={() => setUsingCapoShapes(value => !value)}>{usingCapoShapes ? `Show ${displayedKey} chords` : `Use ${capoHint.shapeKey} shapes · Capo ${capoHint.capo}`}</button>{usingCapoShapes && <small>These chord shapes sound in {displayedKey} with capo {capoHint.capo}.</small>}</div>}
     {queue.songs.length > 0 && <div className="queue-controls"><button type="button" disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>‹ Previous</button><button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>Queue · {queue.songs.length}</button><button type="button" disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0} onClick={() => onQueueMove(queue.currentIndex + 1)}>Next ›</button></div>}
-    {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
-    <Metronome songId={song.id} songBpm={song.bpm}/>
-    <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={chordSteps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
-    <ArtistScreen artist={song.artist} currentSong={song} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={onRefresh} onError={onError}/>
+    {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || activeSong.title, artist:version.artist_name || activeSong.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
+    <Metronome songId={activeSong.id} songBpm={activeSong.bpm}/>
+    <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{activeSong.sections?.length ? activeSong.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={chordSteps} shapes={activeSong.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={activeSong.raw_content}/>}</div>
+    <ArtistScreen artist={activeSong.artist} currentSong={activeSong} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={onRefresh} onError={onError}/>
+    {editing && <div className="modal-backdrop" onClick={() => setEditing(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="personal-song-title" onClick={event => event.stopPropagation()}><button type="button" className="close" onClick={() => setEditing(false)} aria-label="Close editor">×</button><h2 id="personal-song-title">Edit personal version</h2><label>Title<input value={editTitle} onChange={event => setEditTitle(event.target.value)}/></label><label>Artist<input value={editArtist} onChange={event => setEditArtist(event.target.value)}/></label><label>Song content<textarea rows={18} value={draft} onChange={event => setDraft(event.target.value)}/></label><small>Put chord names on their own lines above lyrics. Use [Section name] to label sections.</small><button type="button" onClick={() => { const edited = { ...song, title: editTitle.trim() || song.title, artist: editArtist.trim() || song.artist, sections: sectionsFromPersonalText(draft), raw_content: undefined }; void onSavePersonal(edited).then(() => { setViewingOriginal(false); setEditing(false); setMessage('Personal version saved.'); }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not save your personal version.')); }}>Save personal version</button></section></div>}
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
     {queueOpen && <QueueSheet queue={queue} move={index => { onQueueMove(index); setQueueOpen(false); }} restore={index => { onQueueHistory(index); setQueueOpen(false); }} remove={onQueueRemove} reorder={onQueueReorder} clear={() => { onQueueClear(); setQueueOpen(false); }} close={() => setQueueOpen(false)}/>}
   </>;

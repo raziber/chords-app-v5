@@ -40,26 +40,6 @@ When choosing work, consider:
 
 ## Song Experience
 
-### F5 — Personal Song Editing
-
-Allow the user to edit their own version of a song.
-
-Editable content may include:
-
-* chords
-* lyrics
-* formatting
-* section labels
-* other song-page content
-
-Requirements:
-
-* the edited version becomes the default version shown to that user
-* the original version remains available
-* the user can switch back to or restore the original
-* personal edits do not automatically affect other users
-* the user can submit their edit as a proposed correction to the canonical song
-
 ---
 
 ## Playlists

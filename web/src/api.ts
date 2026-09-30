@@ -83,6 +83,7 @@ const demoSong: Song = { id:'demo-midnight', title:'Midnight Windows', artist:'T
 const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[],"artists":[]}');
 const ownerQuery = (ownerId?: string, shareId?: string) => { const query = new URLSearchParams(); if (ownerId) query.set('owner_id', ownerId); if (shareId) query.set('share_id', shareId); const value = query.toString(); return value ? `?${value}` : ''; };
 const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));
+const getDemoPersonalSongs = (): Record<string, Song> => JSON.parse(localStorage.getItem('chords.demo.personalSongs') || '{}');
 const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
 export const api = {
   async search(query: string, page=1, next_token?: string, signal?: AbortSignal) {
@@ -125,6 +126,10 @@ export const api = {
     return searchResult(response.song, 'tab4u');
   },
   async song(id: string) { if(isDemo) return demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
+  async personalSong(id: string): Promise<Song | undefined> { if (isDemo) return getDemoPersonalSongs()[id]; return (await request<{song:Song | null}>(`/songs/${encodeURIComponent(id)}/personal`)).song ?? undefined; },
+  async savePersonalSong(id: string, song: Song): Promise<Song> { if (isDemo) { const songs = getDemoPersonalSongs(); songs[id] = song; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return song; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}/personal`, { method:'PUT', body:JSON.stringify({song}) })).song; },
+  async restoreOriginalSong(id: string): Promise<void> { if (isDemo) { const songs = getDemoPersonalSongs(); delete songs[id]; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return; } await request<void>(`/songs/${encodeURIComponent(id)}/personal`, { method:'DELETE' }); },
+  async submitSongCorrection(id: string, song: Song): Promise<{correction_id:string;status:string}> { if (isDemo) throw new Error('Correction submissions are available in the connected app.'); return request<{correction_id:string;status:string}>(`/songs/${encodeURIComponent(id)}/corrections`, { method:'POST', body:JSON.stringify({song}) }); },
   async songFromSource(sourceUrl: string, votes = 0) {
     if (isDemo) return demoSong;
     if (new URL(sourceUrl).hostname === 'www.tab4u.com') return this.songFromTab4u(sourceUrl);

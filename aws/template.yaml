@@ -25,6 +25,7 @@ Globals:
         CATALOG_PLAYLISTS_TABLE: !Ref CatalogPlaylistsTable
         INGESTION_STATE_TABLE: !Ref IngestionStateTable
         ARTISTS_TABLE: !Ref ArtistsTable
+        SONG_CORRECTIONS_TABLE: !Ref SongCorrectionsTable
         CONTENT_BUCKET: !Ref ContentBucket
 
 Resources:
@@ -62,12 +63,17 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref CatalogPlaylistsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref IngestionStateTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ArtistsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SongCorrectionsTable }
         - S3CrudPolicy: { BucketName: !Ref ContentBucket }
       Events:
         SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
         IngestSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/ingest } }
         UpsertStub: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/stubs } }
         GetSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/songs/{songId}' } }
+        GetPersonalSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/songs/{songId}/personal' } }
+        PutPersonalSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/songs/{songId}/personal' } }
+        DeletePersonalSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/songs/{songId}/personal' } }
+        SubmitSongCorrection: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: '/songs/{songId}/corrections' } }
         GetSongBySource: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /songs/by-source } }
         GetArtistSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/artists/{artistKey}/songs' } }
         ChordShapes: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /chord-shapes } }
@@ -122,6 +128,27 @@ Resources:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: artistKey, AttributeType: S }]
       KeySchema: [{ AttributeName: artistKey, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  SongCorrectionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: correctionId, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+        - { AttributeName: submittedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: correctionId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: StatusIndex
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: submittedAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       SSESpecification: { SSEEnabled: true }
 

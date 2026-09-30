@@ -32,6 +32,7 @@ const tables = {
   catalogPlaylists: process.env.CATALOG_PLAYLISTS_TABLE,
   ingestion: process.env.INGESTION_STATE_TABLE,
   artists: process.env.ARTISTS_TABLE,
+  corrections: process.env.SONG_CORRECTIONS_TABLE,
 };
 
 function compact(value) {
