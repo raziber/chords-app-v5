@@ -147,7 +147,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   };
 
   const source = `More from ${artist}`;
-  const songList = useSongListView(songs, artist, 'All sources');
+  const songList = useSongListView(songs, artist, 'Title A–Z', 'title');
   const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
   const visibleSongs = compact ? songList.songs.slice(0, 3) : songList.songs;
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>

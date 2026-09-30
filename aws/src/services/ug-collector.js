@@ -34,7 +34,7 @@ export function validateUgArtistUrl(value) {
 export function parseUgArtistPage(pageData) {
   const artist = pageData?.artist;
   if (!artist || typeof artist !== "object") throw unavailable();
-  const rows = ["top_tabs", "latest_tabs", "album_tabs", "other_tabs", "feat_tabs", "official_tabs", "chord_pro_tabs"]
+  const rows = ["top_tabs", "latest_tabs", "other_tabs", "feat_tabs", "official_tabs", "chord_pro_tabs"]
     .flatMap((key) => Array.isArray(pageData[key]) ? pageData[key] : []);
   const songs = rows.flatMap((item) => {
     const type = typeOf(item);

@@ -107,6 +107,7 @@ Original request:
 Implemented:
 - Artist pages now aggregate catalog, Ultimate Guitar, and Tab4U results with source labels, pagination, and partial-source retry handling.
 - Provider artist identities are discovered and stored by the backend. Alias matching links normalized equivalent names; distinct transliterations or alternate stage names require an explicit association.
+- Follow-up refinement filters Ultimate Guitar album entries, opens provider results through source-aware retrieval, and sorts artist songs by title by default.
 
 Verification:
 - Frontend tests (146) and production build passed.
