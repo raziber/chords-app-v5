@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
+import { groupSongResults, songGroupKey } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { normalizedSourceUrl } from './songIdentity';
@@ -30,7 +31,7 @@ const songIdentity = (song: Song) => {
   return normalizedSourceUrl(song.source_url) ?? `${source}:${song.id}`;
 };
 const sourceNames = { catalog: 'Catalog', 'ultimate-guitar': 'Ultimate Guitar', tab4u: 'Tab4U' };
-export const artistSongSourceLabel = (song: Song) => (song.source_attributions?.length ? song.source_attributions : [sourceOf(song)]).map(source => sourceNames[source]).join(' · ');
+export const artistSongSourceLabel = (song: Song, versions: Song[] = []) => [...new Set([song, ...versions].flatMap(item => item.source_attributions?.length ? item.source_attributions : [sourceOf(item)]))].map(source => sourceNames[source]).join(' · ');
 
 /** Merges repeated source URLs while preferring catalog data and retaining every attribution. */
 export function mergeArtistSongs(current: Song[], incoming: Song[]): Song[] {
@@ -56,8 +57,8 @@ export function preferredArtistSongs(results: Song[]): Song[] { return mergeArti
 /** Includes canonical artist aliases and excludes only the current source-specific song. */
 export function songsByArtist(results: Song[], artist: string, currentSong?: Song, aliases: string[] = []): Song[] {
   const expected = new Set([artist, ...aliases].map(normalizedArtist));
-  const currentIdentity = currentSong ? songIdentity(currentSong) : undefined;
-  return preferredArtistSongs(results.filter(song => expected.has(normalizedArtist(song.artist)) && songIdentity(song) !== currentIdentity));
+  const currentSongKey = currentSong ? songGroupKey(currentSong) : undefined;
+  return preferredArtistSongs(results.filter(song => expected.has(normalizedArtist(song.artist)) && songGroupKey(song) !== currentSongKey));
 }
 
 function partialSources(response?: ArtistSongsResponse) {
@@ -147,9 +148,11 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   };
 
   const source = `More from ${artist}`;
-  const songList = useSongListView(songs, artist, 'Title A–Z', 'title');
+  const songGroups = groupSongResults(songs);
+  const groupsByKey = new Map(songGroups.map(group => [songGroupKey(group.primary), group]));
+  const songList = useSongListView(songGroups.map(group => group.primary), artist, 'Relevance');
   const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
-  const visibleSongs = compact ? songList.songs.slice(0, 3) : songList.songs;
+  const visibleGroups = (compact ? songList.songs.slice(0, 3) : songList.songs).map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
     {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2><button type="button" onClick={() => openArtist(artist)}>See all</button></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
@@ -163,10 +166,10 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
     {!compact && songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
-    <div className="song-list">{visibleSongs.map(song => <div className="song-result" key={songIdentity(song)}>
-      <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={artistSongSourceLabel(song)}/>
-      <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
-    </div>)}</div>
+    <div className="song-list">{visibleGroups.map(group => { const song = group.primary; return <div className="song-result" key={songGroupKey(song)}>
+      <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={artistSongSourceLabel(song, group.variants.slice(1))}/>
+      <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={group.variants.slice(1)} openVersion={version => openSong(version, songList.songs, source)}/>
+    </div>; })}</div>
     {!compact && <InfiniteScrollTrigger hasMore={Boolean(nextToken && !partial)} isLoading={loadingMore || retryingSources} onLoad={() => void loadMore()}/>}
   </section>;
 }
