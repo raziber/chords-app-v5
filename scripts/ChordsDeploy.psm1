@@ -12,9 +12,11 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function deploy-dev {
     [CmdletBinding()]
-    param()
+    param(
+        [string]$ApiBaseUrl = ''
+    )
 
-    & (Join-Path $PSScriptRoot 'deploy-preview.ps1') -RepositoryRoot $repositoryRoot
+    & (Join-Path $PSScriptRoot 'deploy-preview.ps1') -RepositoryRoot $repositoryRoot -ApiBaseUrl $ApiBaseUrl
 }
 
 function deploy-prod {

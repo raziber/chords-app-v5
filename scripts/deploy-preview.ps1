@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$ApiBaseUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,7 +48,13 @@ try {
     }
 
     Write-Host 'Building the GitHub Pages development preview...'
-    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/dev/'
+    $buildScript = Join-Path $webRoot 'scripts\build-live.ps1'
+    if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) {
+        & $buildScript -BasePath '/chords-app-v5/dev/'
+    }
+    else {
+        & $buildScript -BasePath '/chords-app-v5/dev/' -ApiBaseUrl $ApiBaseUrl
+    }
     if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
         throw 'The preview build did not create web/dist/index.html.'
     }

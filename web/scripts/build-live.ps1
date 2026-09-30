@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$BasePath = '/'
+    [string]$BasePath = '/',
+    [string]$ApiBaseUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,7 +33,7 @@ foreach ($line in Get-Content -LiteralPath $propertiesPath) {
     $properties[$trimmed.Substring(0, $separator).Trim()] = $trimmed.Substring($separator + 1).Trim()
 }
 
-$apiBaseUrl = $properties['AWS_API_BASE_URL']
+$apiBaseUrl = if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) { $properties['AWS_API_BASE_URL'] } else { $ApiBaseUrl.Trim() }
 $googleClientId = $properties['GOOGLE_WEB_CLIENT_ID']
 
 if ([string]::IsNullOrWhiteSpace($apiBaseUrl) -or [string]::IsNullOrWhiteSpace($googleClientId)) {

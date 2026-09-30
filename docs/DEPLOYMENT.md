@@ -217,6 +217,10 @@ source ~/.bashrc
 
 Then run `deploy-dev` or `deploy-prod` from any directory. These entrypoints
 call the same PowerShell workflows, so Bash environments also need `pwsh`.
+When validating a feature against an isolated backend, pass its API URL to the
+development deployment, for example `deploy-dev -ApiBaseUrl https://...` in
+PowerShell or `scripts/deploy-dev -ApiBaseUrl https://...` in Bash. Without an
+override, builds continue to use `AWS_API_BASE_URL` from `local.properties`.
 
 For normal PWA work:
 
