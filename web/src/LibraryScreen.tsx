@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
@@ -16,33 +16,46 @@ import './playlist-bulk.css';
 import './playlist-description.css';
 
 type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; openPlaylist: (playlistId: string) => void; closePlaylist: () => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
-export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue, selectedPlaylistId, openPlaylist, closePlaylist }: LibraryScreenProps) {
+export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; playlist: Playlist }>();
+  const [sharing, setSharing] = useState<Playlist>();
+  const [sharedData, setSharedData] = useState<LibraryData>();
+  const [sharedLoading, setSharedLoading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [undo, setUndo] = useState<{ playlistId: string; songId: string; songTitle: string }>();
   const [menuPlaylistId, setMenuPlaylistId] = useState<string>();
 
+  const loadShared = async (signal?: AbortSignal) => {
+    if (!sharedPlaylistId) { setSharedData(undefined); return; }
+    setSharedLoading(true);
+    try { const result = await api.sharedPlaylist(sharedPlaylistId, signal); if (!signal?.aborted) setSharedData({ playlists: [result.playlist], items: result.items, songs: result.songs }); }
+    catch (cause) { if (!signal?.aborted) setError(cause instanceof Error ? cause.message : 'Could not load this shared playlist.'); }
+    finally { if (!signal?.aborted) setSharedLoading(false); }
+  };
+  useEffect(() => { const controller = new AbortController(); void loadShared(controller.signal); return () => controller.abort(); }, [sharedPlaylistId]);
+  const refreshCurrent = async () => { if (sharedPlaylistId) await loadShared(); else await refresh(); };
+
   const playlists = [data.playlists.find(playlist => playlist.id === likedPlaylist.id) ?? likedPlaylist,
     ...data.playlists.filter(playlist => playlist.id !== likedPlaylist.id && playlist.kind !== 'liked')];
-  const selected = playlists.find((playlist) => playlist.id === selectedPlaylistId);
+  const selected = sharedPlaylistId ? sharedData?.playlists[0] : playlists.find((playlist) => playlist.id === selectedPlaylistId);
   const songsFor = (playlistId: string) => {
     const ids = playlistId === 'liked' ? likedSongIds(data.playlists, data.items)
       : new Set(data.items.filter((item) => item.playlist_id === playlistId).map((item) => item.song_id));
     const order = new Map(data.items.filter((item) => item.playlist_id === playlistId).map((item, index) => [item.song_id, item.order ?? index]));
     return data.songs.filter((song) => ids.has(song.id)).sort((left, right) => (order.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.id) ?? Number.MAX_SAFE_INTEGER) || left.id.localeCompare(right.id));
   };
-  const selectedSongs = useMemo(() => selected ? songsFor(selected.id) : [], [data, selected]);
+  const selectedSongs = useMemo(() => sharedPlaylistId ? (sharedData?.songs ?? []) : selected ? songsFor(selected.id) : [], [data, selected, sharedData, sharedPlaylistId]);
 
   const run = async (action: () => Promise<void>): Promise<boolean> => {
     setPending(true);
     setError(undefined);
     try {
       await action();
-      await refresh();
+      await refreshCurrent();
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'That change could not be saved.');
@@ -55,7 +68,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   const removeFromPlaylist = async (playlistId: string, song: Song) => {
     if (playlistId === 'liked') {
       for (const sourceId of likedSourcesForSong(data.playlists, data.items, song.id)) await api.removeSong(sourceId, song.id);
-    } else await api.removeSong(playlistId, song.id);
+    } else await api.removeSong(playlistId, song.id, selected?.owner_id, selected?.share_id ?? undefined);
   };
 
   const removeSong = (playlistId: string, song: Song) => void run(async () => {
@@ -100,12 +113,12 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Choose a JPEG, PNG, or WebP image.');
     if (file.size > 2 * 1024 * 1024) throw new Error('Cover images must be 2 MiB or smaller.');
     const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error('Could not read that image.')); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(file); });
-    await api.uploadPlaylistCover(playlist.id, file.type, dataUrl.split(',', 2)[1] || '');
+      await api.uploadPlaylistCover(playlist.id, file.type, dataUrl.split(',', 2)[1] || '', playlist.owner_id, playlist.share_id ?? undefined);
   });
-  const removeCover = (playlist: Playlist) => void run(async () => { await api.removePlaylistCover(playlist.id); });
+  const removeCover = (playlist: Playlist) => void run(async () => { await api.removePlaylistCover(playlist.id, playlist.owner_id, playlist.share_id ?? undefined); });
 
-  const content = selected ? (
-    <PlaylistDetail key={selected.id} playlist={selected} songs={selectedSongs} close={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} reorder={(songIds) => run(async () => { await api.reorderPlaylist(selected.id, songIds, selected.revision); })} duplicate={duplicate} bulkEdit={bulkEdit} deletePlaylist={deletePlaylist} changeCover={changeCover} removeCover={removeCover} pending={pending} error={error} playlists={playlists} refreshLibrary={refresh} onError={setError} edit={() => setDialog({ mode: 'edit', playlist: selected })} />
+  const content = sharedPlaylistId && !sharedData ? <div className="library-screen">{sharedLoading ? <p role="status">Loading shared playlist…</p> : <div className="screen-error" role="alert">{error || 'This shared playlist could not be loaded.'}</div>}</div> : selected ? (
+    <PlaylistDetail key={`${selected.id}:${sharedPlaylistId ?? ''}`} playlist={selected} songs={selectedSongs} shared={Boolean(sharedPlaylistId)} close={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} reorder={(songIds) => run(async () => { await api.reorderPlaylist(selected.id, songIds, selected.revision, selected.owner_id, selected.share_id ?? undefined); })} duplicate={duplicate} bulkEdit={bulkEdit} deletePlaylist={deletePlaylist} changeCover={changeCover} removeCover={removeCover} pending={pending} error={error} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} edit={() => setDialog({ mode: 'edit', playlist: selected })} share={() => setSharing(selected)} />
   ) : <div className="library-screen">
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
@@ -119,9 +132,10 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     {undo && <div className="undo-bar" role="status"><span>Removed “{undo.songTitle}”</span><button type="button" disabled={pending} onClick={restoreSong}>Undo</button></div>}
     {dialog && <PlaylistMetadataDialog dialog={dialog} close={() => setDialog(undefined)} submit={(name, description) => void run(async () => {
       if (dialog.mode === 'create') await api.createPlaylist(name, 'user', description);
-      else await api.updatePlaylist(dialog.playlist.id, { name, description });
+      else await api.updatePlaylist(dialog.playlist.id, { name, description }, dialog.playlist.owner_id, dialog.playlist.share_id ?? undefined);
       setDialog(undefined);
     })} pending={pending} />}
+    {sharing && <PlaylistSharingDialog playlist={sharing} close={() => setSharing(undefined)} save={async settings => { const updated = await api.updatePlaylistSharing(sharing.id, settings); await refreshCurrent(); return updated; }} openShared={openSharedPlaylist} />}
   </>;
 }
 
@@ -129,7 +143,7 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, edit, delet
   return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong>{playlist.description && <small>{playlist.description}</small>}<small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{playlist.kind === 'user' && <div className="playlist-actions"><button type="button" className="playlist-menu" aria-label={`Actions for ${playlist.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}>•••</button>{menuOpen && <div className="playlist-action-menu" role="menu"><button type="button" role="menuitem" onClick={edit}>Edit playlist</button><button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Delete playlist</button></div>}</div>}</article>;
 }
 
-function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit }: { playlist: Playlist; songs: Song[]; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void }) {
+function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit, share }: { playlist: Playlist; songs: Song[]; shared: boolean; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void; share: () => void }) {
   const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -143,7 +157,9 @@ function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQue
   const queue = songs;
   const selectedSongs = queue.filter(song => selectedIds.has(song.id));
   const narrowed = Boolean(query.trim() || songList.isFiltered);
-  const reorderEnabled = playlist.kind === 'user' && !selecting && !narrowed && songList.isDefault;
+  const canEdit = !shared || Boolean(playlist.can_edit);
+  const isOwner = !shared || Boolean(playlist.is_owner);
+  const reorderEnabled = playlist.kind === 'user' && canEdit && !selecting && !narrowed && songList.isDefault;
   const moveGroup = (from: number, to: number) => {
     if (!reorderEnabled || to < 0 || to >= filteredGroups.length || from === to) return;
     void reorder(reorderPlaylistGroups(songs, filteredGroups.map(group => songGroupKey(group.primary)), from, to));
@@ -161,13 +177,13 @@ function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQue
 
   return <div className="playlist-detail">
     <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p>
-    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1><div className="playlist-detail-actions"><button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>{queue.length > 0 && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}{playlist.kind === 'user' && <button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button>}</div></div>
-    {playlist.kind === 'user' && <div className="playlist-cover-actions"><label className="edit-playlist">Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" className="delete-playlist" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</div>}
+    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1><div className="playlist-detail-actions"><button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>{queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}{playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}</div></div>
+    {playlist.kind === 'user' && canEdit && <div className="playlist-cover-actions"><label className="edit-playlist">Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" className="delete-playlist" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</div>}
     {songs.length > 0 && <label className="search playlist-search" htmlFor="playlist-song-search"><span aria-hidden="true">⌕</span><input id="playlist-song-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search in playlist" />{query && <button type="button" aria-label="Clear playlist search" onClick={() => setQuery('')}>×</button>}</label>}
-    {playlist.kind === 'user' && <button type="button" className="edit-playlist" disabled={pending} onClick={edit}>Edit playlist</button>}
+    {playlist.kind === 'user' && canEdit && <button type="button" className="edit-playlist" disabled={pending} onClick={edit}>Edit playlist</button>}
     {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
     {songList.controls}
-    {selecting && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}
+    {selecting && canEdit && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}
     <div className="section-head"><h2>{countLabel}</h2></div>{error && <div className="screen-error" role="alert">{error}</div>}
     <div className="song-list">{groups.map(({ primary, variants }) => { const index = filteredGroups.findIndex(group => group.primary === primary); return <PlaylistSong key={primary.id} playlist={playlist} song={primary} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} selecting={selecting} selected={selectedIds.has(primary.id)} toggleSelected={() => toggleSong(primary.id)} reorderEnabled={reorderEnabled} index={index} count={filteredGroups.length} moveGroup={moveGroup} />; })}</div>
     {!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && groups.length === 0 && <div className="empty playlist-filter-empty">{query.trim() && !songList.isFiltered ? `No songs match “${query.trim()}”.` : 'No songs match the current filters.'}</div>}
@@ -175,7 +191,25 @@ function PlaylistDetail({ playlist, songs, close, openSong, openArtist, addToQue
 }
 
 function PlaylistSong({ playlist, song, queue, otherVersions, openSong, openArtist, addToQueue, removeSong, pending, playlists, refreshLibrary, onError, selecting, selected, toggleSelected, reorderEnabled, index, count, moveGroup }: { playlist: Playlist; song: Song; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selecting: boolean; selected: boolean; toggleSelected: () => void; reorderEnabled: boolean; index: number; count: number; moveGroup: (from: number, to: number) => void }) {
-  return <div className={`library-song${selecting ? ' selecting' : ''}`} draggable={reorderEnabled && !pending} onDragStart={event => event.dataTransfer.setData('text/plain', String(index))} onDragOver={event => { if (reorderEnabled && !pending) event.preventDefault(); }} onDrop={event => { const from = Number(event.dataTransfer.getData('text/plain')); if (!pending && Number.isInteger(from)) moveGroup(from, index); }}>{reorderEnabled && <div className="playlist-reorder" aria-label={`Reorder ${song.title}`}><span aria-hidden="true" title="Drag to reorder">â‰¡</span><button type="button" disabled={pending || index === 0} onClick={() => moveGroup(index, index - 1)} aria-label={`Move ${song.title} up`}>↑</button><button type="button" disabled={pending || index === count - 1} onClick={() => moveGroup(index, index + 1)} aria-label={`Move ${song.title} down`}>↓</button></div>}{selecting && <input className="bulk-song-select" type="checkbox" checked={selected} onChange={toggleSelected} aria-label={`Select ${song.title}`}/>}<SongCard song={song} openSong={() => selecting ? toggleSelected() : openSong(song, queue, playlist.name)} openArtist={openArtist}/>{!selecting && <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => <button type="button" className="danger" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu>}</div>;
+  return <div className={`library-song${selecting ? ' selecting' : ''}`} draggable={reorderEnabled && !pending} onDragStart={event => event.dataTransfer.setData('text/plain', String(index))} onDragOver={event => { if (reorderEnabled && !pending) event.preventDefault(); }} onDrop={event => { const from = Number(event.dataTransfer.getData('text/plain')); if (!pending && Number.isInteger(from)) moveGroup(from, index); }}>{reorderEnabled && <div className="playlist-reorder" aria-label={`Reorder ${song.title}`}><span aria-hidden="true" title="Drag to reorder">â‰¡</span><button type="button" disabled={pending || index === 0} onClick={() => moveGroup(index, index - 1)} aria-label={`Move ${song.title} up`}>↑</button><button type="button" disabled={pending || index === count - 1} onClick={() => moveGroup(index, index + 1)} aria-label={`Move ${song.title} down`}>↓</button></div>}{selecting && <input className="bulk-song-select" type="checkbox" checked={selected} onChange={toggleSelected} aria-label={`Select ${song.title}`}/>}<SongCard song={song} openSong={() => selecting ? toggleSelected() : openSong(song, queue, playlist.name)} openArtist={openArtist}/>{!selecting && <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => playlist.can_edit === false ? null : <button type="button" className="danger" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu>}</div>;
+}
+
+function PlaylistSharingDialog({ playlist, close, save, openShared }: { playlist: Playlist; close: () => void; save: (settings: { visibility: 'private' | 'link' | 'public'; edit_permission: 'owner' | 'whitelist' | 'link' | 'anyone'; editor_ids?: string[] }) => Promise<Playlist>; openShared: (shareId: string) => void }) {
+  const [visibility, setVisibility] = useState<NonNullable<Playlist['visibility']>>(playlist.visibility ?? 'private');
+  const [permission, setPermission] = useState<NonNullable<Playlist['edit_permission']>>(playlist.edit_permission ?? 'owner');
+  const [editorIds, setEditorIds] = useState((playlist.editor_ids ?? []).join(', '));
+  const [shareId, setShareId] = useState(playlist.share_id ?? '');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const shareUrl = shareId ? `${location.origin}${location.pathname}#shared=${encodeURIComponent(shareId)}` : '';
+  const submit = async (event: FormEvent) => {
+    event.preventDefault(); setPending(true); setError(undefined);
+    try { const updated = await save({ visibility, edit_permission: permission, editor_ids: editorIds.split(',').map(value => value.trim()).filter(Boolean) }); setShareId(updated.share_id ?? shareId); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Sharing settings could not be saved.'); }
+    finally { setPending(false); }
+  };
+  return <div className="dialog-backdrop" role="presentation" onMouseDown={close}><form className="playlist-dialog playlist-sharing-dialog" role="dialog" aria-modal="true" aria-labelledby="sharing-dialog-title" onMouseDown={event => event.stopPropagation()} onSubmit={event => void submit(event)}><h2 id="sharing-dialog-title">Share playlist</h2><label htmlFor="playlist-visibility">Who can open this link?</label><select id="playlist-visibility" value={visibility} onChange={event => setVisibility(event.target.value as typeof visibility)}><option value="private">Private</option><option value="link">Anyone with the link</option><option value="public">Any signed-in account</option></select><label htmlFor="playlist-edit-permission">Who can edit?</label><select id="playlist-edit-permission" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}><option value="owner">Owner only</option><option value="whitelist">Selected accounts</option><option value="link">Anyone with the link</option><option value="anyone">Anyone who can open it</option></select>{permission === 'whitelist' && <><label htmlFor="playlist-editors">Editor account IDs (comma separated)</label><textarea id="playlist-editors" value={editorIds} onChange={event => setEditorIds(event.target.value)} /></>}<div><button className="pill" disabled={pending}>{pending ? 'Saving…' : 'Save settings'}</button></div>{error && <div role="alert" className="screen-error">{error}</div>}{shareUrl && visibility !== 'private' && <><label htmlFor="playlist-share-url">Share URL</label><input id="playlist-share-url" readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} /><div><button type="button" onClick={() => { void navigator.clipboard?.writeText(shareUrl).then(() => setCopied(true)).catch(() => setError('Copy failed. Select and copy the URL above.')); }}>{copied ? 'Copied' : 'Copy URL'}</button><button type="button" onClick={() => { close(); openShared(shareId); }}>Open shared view</button></div></>}<div><button type="button" onClick={close}>Done</button></div></form></div>;
 }
 
 function PlaylistMetadataDialog({ dialog, close, submit, pending }: { dialog: { mode: 'create' } | { mode: 'edit'; playlist: Playlist }; close: () => void; submit: (name: string, description: string) => void; pending: boolean }) {

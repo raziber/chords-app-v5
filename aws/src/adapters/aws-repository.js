@@ -28,6 +28,7 @@ const tables = {
   search: process.env.SONG_SEARCH_TABLE,
   shapes: process.env.CHORD_SHAPES_TABLE,
   library: process.env.USER_LIBRARY_TABLE,
+  shares: process.env.PLAYLIST_SHARES_TABLE,
   catalogPlaylists: process.env.CATALOG_PLAYLISTS_TABLE,
   ingestion: process.env.INGESTION_STATE_TABLE,
 };

@@ -1,6 +1,12 @@
 type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
 
-export type NavigationState = { view?: View; song?: unknown; playlistId?: string; catalogPlaylistId?: string };
+export type NavigationState = { view?: View; song?: unknown; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string };
+
+export const sharedPlaylistIdFromLocation = (hash = location.hash): string | undefined => {
+  const match = /^#shared=(.+)$/.exec(hash);
+  if (!match) return undefined;
+  try { return decodeURIComponent(match[1]); } catch { return undefined; }
+};
 
 export const keepsLibraryMounted = (view: View, returnView: View) =>
   view === 'library' || (view === 'reader' && returnView === 'library');
@@ -10,6 +16,9 @@ export const keepsSearchMounted = (view: View, returnView: View) =>
 
 export const playlistHistoryState = (playlistId: string): NavigationState =>
   ({ view: 'library', playlistId });
+
+export const sharedPlaylistHistoryState = (sharedPlaylistId: string): NavigationState =>
+  ({ view: 'library', sharedPlaylistId });
 
 export const catalogPlaylistHistoryState = (catalogPlaylistId: string): NavigationState =>
   ({ view: 'home', catalogPlaylistId });

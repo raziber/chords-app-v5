@@ -16,6 +16,7 @@ import {
   updatePlaylist,
 } from "./services/library.js";
 import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./services/playlist-covers.js";
+import { getSharedPlaylist, playlistAccess, setPlaylistSharing } from "./services/playlist-sharing.js";
 
 let defaultRepository;
 let defaultHandler;
@@ -126,6 +127,12 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       const body = ["POST", "PUT", "PATCH"].includes(event.requestContext?.http?.method) ? bodyOf(event) : {};
       const userId = userIdOf(event);
       const path = event.pathParameters ?? {};
+      const query = event.queryStringParameters ?? {};
+      const ownerOf = async (playlistId, action = "edit") => {
+        const ownerId = query.owner_id ?? userId;
+        await playlistAccess(repository, userId, ownerId, playlistId, query.share_id, action);
+        return ownerId;
+      };
 
       if (route === "POST /songs/search") {
         if (body.tab4u_only === true) return response(200, await tab4uClient.searchSongs(body.query));
@@ -164,31 +171,35 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "GET /catalog/playlists/{playlistId}") return response(200, await getCatalogPlaylist(repository, path.playlistId, event.queryStringParameters ?? {}));
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
+      if (route === "GET /shared-playlists/{shareId}") return response(200, await getSharedPlaylist(repository, userId, path.shareId));
+      if (route === "PUT /playlists/{playlistId}/sharing") return response(200, await setPlaylistSharing(repository, userId, path.playlistId, body));
       if (route === "GET /playlists/{playlistId}/cover") {
-        const cover = await getPlaylistCover(repository, userId, path.playlistId);
+        const cover = await getPlaylistCover(repository, await ownerOf(path.playlistId, "view"), path.playlistId);
         return { statusCode: 200, headers: { "content-type": cover.contentType, "cache-control": "no-store" }, isBase64Encoded: true, body: cover.bytes.toString("base64") };
       }
       if (route === "POST /playlists") return response(201, await createPlaylist(repository, userId, body));
-      if (route === "PUT /playlists/{playlistId}/cover") return response(200, await putPlaylistCover(repository, userId, path.playlistId, body));
-      if (route === "DELETE /playlists/{playlistId}/cover") { await removePlaylistCover(repository, userId, path.playlistId); return response(204, null); }
-      if (route === "PATCH /playlists/{playlistId}") return response(200, await updatePlaylist(repository, userId, path.playlistId, body));
-      if (route === "PUT /playlists/{playlistId}/order") return response(200, await reorderPlaylistItems(repository, userId, path.playlistId, body));
+      if (route === "PUT /playlists/{playlistId}/cover") return response(200, await putPlaylistCover(repository, await ownerOf(path.playlistId), path.playlistId, body));
+      if (route === "DELETE /playlists/{playlistId}/cover") { await removePlaylistCover(repository, await ownerOf(path.playlistId), path.playlistId); return response(204, null); }
+      if (route === "PATCH /playlists/{playlistId}") return response(200, await updatePlaylist(repository, await ownerOf(path.playlistId), path.playlistId, body));
+      if (route === "PUT /playlists/{playlistId}/order") return response(200, await reorderPlaylistItems(repository, await ownerOf(path.playlistId), path.playlistId, body));
       if (route === "DELETE /playlists/{playlistId}") {
+        await ownerOf(path.playlistId, "owner");
         await deletePlaylist(repository, userId, path.playlistId);
         return response(204, null);
       }
       if (route === "PUT /playlists/{playlistId}/songs/{songId}" || route === "PUT /playlists/{playlistId}/items/{songId}") {
+        const ownerId = await ownerOf(path.playlistId);
         if (body.song) {
           const sourceUrl = validateTab4uSongUrl(body.song.source_url);
           if (deterministicSongId(sourceUrl) !== path.songId) throw Object.assign(new Error("song id does not match source_url"), { statusCode: 400 });
           if (!String(body.song.title ?? "").trim() || !String(body.song.artist ?? "").trim()) throw Object.assign(new Error("song title and artist are required"), { statusCode: 400 });
           await repository.upsertStub({ source_url: sourceUrl, title: body.song.title, artist: body.song.artist });
         }
-        await putPlaylistItem(repository, userId, path.playlistId, path.songId);
+        await putPlaylistItem(repository, ownerId, path.playlistId, path.songId);
         return response(204, null);
       }
       if (route === "DELETE /playlists/{playlistId}/songs/{songId}" || route === "DELETE /playlists/{playlistId}/items/{songId}") {
-        await deletePlaylistItem(repository, userId, path.playlistId, path.songId);
+        await deletePlaylistItem(repository, await ownerOf(path.playlistId), path.playlistId, path.songId);
         return response(204, null);
       }
       return response(404, { error: "route not found" });

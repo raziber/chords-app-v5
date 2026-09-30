@@ -18,9 +18,9 @@ export function PlaylistCover({ playlist, songs, size = 'row' }: { playlist: Pla
     let active = true;
     setCustom(undefined);
     let objectUrl: string | undefined;
-    if (playlist.kind === 'user' && playlist.cover_content_type && playlist.cover_revision) api.playlistCover(playlist.id, playlist.cover_revision).then((blob) => { objectUrl = URL.createObjectURL(blob); if (active) setCustom(objectUrl); else URL.revokeObjectURL(objectUrl); }).catch(() => undefined);
+    if (playlist.kind === 'user' && playlist.cover_content_type && playlist.cover_revision) api.playlistCover(playlist.id, playlist.cover_revision, playlist.owner_id, playlist.share_id ?? undefined).then((blob) => { objectUrl = URL.createObjectURL(blob); if (active) setCustom(objectUrl); else URL.revokeObjectURL(objectUrl); }).catch(() => undefined);
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [playlist.id, playlist.kind, playlist.cover_content_type, playlist.cover_revision]);
+  }, [playlist.id, playlist.kind, playlist.owner_id, playlist.share_id, playlist.cover_content_type, playlist.cover_revision]);
 
   if (custom) return <span className={`playlist-cover playlist-cover-${size}`}><img src={custom} alt="" /></span>;
   if (playlist.kind === 'liked') return <span className={`playlist-cover playlist-cover-${size} playlist-cover-liked`} aria-hidden="true">♥</span>;

@@ -21,6 +21,7 @@ Globals:
         SONG_SEARCH_TABLE: !Ref SongSearchTable
         CHORD_SHAPES_TABLE: !Ref ChordShapesTable
         USER_LIBRARY_TABLE: !Ref UserLibraryTable
+        PLAYLIST_SHARES_TABLE: !Ref PlaylistSharesTable
         CATALOG_PLAYLISTS_TABLE: !Ref CatalogPlaylistsTable
         INGESTION_STATE_TABLE: !Ref IngestionStateTable
         CONTENT_BUCKET: !Ref ContentBucket
@@ -56,6 +57,7 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref SongSearchTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ChordShapesTable }
         - DynamoDBCrudPolicy: { TableName: !Ref UserLibraryTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref PlaylistSharesTable }
         - DynamoDBCrudPolicy: { TableName: !Ref CatalogPlaylistsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref IngestionStateTable }
         - S3CrudPolicy: { BucketName: !Ref ContentBucket }
@@ -71,6 +73,8 @@ Resources:
         CatalogPlaylistQuery: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /catalog/playlist } }
         CatalogPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/catalog/playlists/{playlistId}' } }
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
+        SharedPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/shared-playlists/{shareId}' } }
+        PlaylistSharing: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/sharing' } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }
         RenamePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/playlists/{playlistId}' } }
         ReorderPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/order' } }
@@ -162,6 +166,19 @@ Resources:
       KeySchema:
         - { AttributeName: userId, KeyType: HASH }
         - { AttributeName: libraryKey, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  PlaylistSharesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: shareId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: shareId, KeyType: HASH }
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       SSESpecification: { SSEEnabled: true }
 

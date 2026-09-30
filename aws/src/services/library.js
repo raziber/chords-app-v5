@@ -32,6 +32,13 @@ function playlistDto(item) {
     created_at: item.created_at,
     updated_at: item.updated_at,
     revision: item.revision ?? 0,
+    share_id: item.shareId ?? null,
+    owner_id: item.userId,
+    visibility: item.visibility ?? "private",
+    edit_permission: item.editPermission ?? "owner",
+    editor_ids: item.editorIds ?? [],
+    can_edit: true,
+    is_owner: true,
   };
 }
 
@@ -170,7 +177,14 @@ export async function deletePlaylist(repository, userId, playlistId) {
     }
     cursor = page.LastEvaluatedKey;
   } while (cursor);
-  await repository.documentClient.send(new DeleteCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: playlistKey(playlistId) } }));
+  if (existing.shareId) {
+    await repository.documentClient.send(new TransactWriteCommand({ TransactItems: [
+      { Delete: { TableName: repository.tables.library, Key: { userId, libraryKey: playlistKey(playlistId) }, ConditionExpression: "shareId = :shareId", ExpressionAttributeValues: { ":shareId": existing.shareId } } },
+      { Delete: { TableName: repository.tables.shares, Key: { shareId: existing.shareId }, ConditionExpression: "ownerId = :ownerId AND playlistId = :playlistId", ExpressionAttributeValues: { ":ownerId": userId, ":playlistId": playlistId } } },
+    ] }));
+  } else {
+    await repository.documentClient.send(new DeleteCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: playlistKey(playlistId) } }));
+  }
 }
 
 export async function putPlaylistItem(repository, userId, playlistId, songId) {
