@@ -50,7 +50,7 @@ export function availableSongFilters(songs: Song[]) {
   };
 }
 
-export function SongListControls({ songs, sort, filters, defaultSortLabel, defaultSort = 'default', onSort, onFilters }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; defaultSort?: SongSort; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void }) {
+export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void }) {
   if (songs.length < 2) return null;
   const options = availableSongFilters(songs);
   const bpmCount = new Set(songs.flatMap(song => song.bpm == null ? [] : [song.bpm])).size;
@@ -59,23 +59,22 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, defau
   const filter = (name: keyof SongFilters, value: string) => onFilters({ ...filters, [name]: value });
   const select = (label: string, name: keyof SongFilters, values: string[]): ReactNode => values.length > 1 && <label><span>{label}</span><select aria-label={`Filter by ${label.toLocaleLowerCase()}`} value={filters[name]} onChange={event => filter(name, event.currentTarget.value)}><option value="">All</option>{values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>;
 
-  const sortOptions: [SongSort, string][] = [['title', 'Title A–Z'], ['artist', 'Artist A–Z'], ['key', 'Key A–Z'], ['bpm', 'BPM low–high']];
   return <section className="song-list-controls" aria-label="Song list controls">
-    <label><span>Sort</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value={defaultSort}>{defaultSortLabel}</option>{sortOptions.filter(([value]) => value !== defaultSort && (value !== 'artist' || options.artists.length > 1) && (value !== 'key' || options.keys.length > 1) && (value !== 'bpm' || bpmCount > 1)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    <label><span>Sort</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A–Z</option>{options.artists.length > 1 && <option value="artist">Artist A–Z</option>}{options.keys.length > 1 && <option value="key">Key A–Z</option>}{bpmCount > 1 && <option value="bpm">BPM low–high</option>}</select></label>
     {hasFilters && <div className="song-list-filters" aria-label="Filter songs">{select('Artist', 'artist', options.artists)}{select('Key', 'key', options.keys)}{select('Tuning', 'tuning', options.tunings)}{activeFilters && <button type="button" onClick={() => onFilters(EMPTY_SONG_FILTERS)}>Clear filters</button>}</div>}
   </section>;
 }
 
 /** Owns temporary controls and resets them when the containing search, playlist, or artist changes. */
-export function useSongListView(songs: Song[], resetKey: string, defaultSortLabel: string, defaultSort: SongSort = 'default') {
-  const [sort, setSort] = useState<SongSort>(defaultSort);
+export function useSongListView(songs: Song[], resetKey: string, defaultSortLabel: string) {
+  const [sort, setSort] = useState<SongSort>('default');
   const [filters, setFilters] = useState<SongFilters>(EMPTY_SONG_FILTERS);
-  useEffect(() => { setSort(defaultSort); setFilters(EMPTY_SONG_FILTERS); }, [resetKey, defaultSort]);
+  useEffect(() => { setSort('default'); setFilters(EMPTY_SONG_FILTERS); }, [resetKey]);
   const visibleSongs = useMemo(() => filterAndSortSongs(songs, sort, filters), [songs, sort, filters]);
   return {
     songs: visibleSongs,
-    isDefault: sort === defaultSort && !filters.artist && !filters.key && !filters.tuning,
+    isDefault: sort === 'default' && !filters.artist && !filters.key && !filters.tuning,
     isFiltered: Boolean(filters.artist || filters.key || filters.tuning),
-    controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} defaultSort={defaultSort} onSort={setSort} onFilters={setFilters}/>,
+    controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} onSort={setSort} onFilters={setFilters}/>,
   };
 }
