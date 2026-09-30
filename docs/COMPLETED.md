@@ -112,11 +112,12 @@ Implemented:
 Verification:
 - Frontend tests (146) and production build passed.
 - Backend tests (67), syntax check, and `sam validate --lint` passed.
-- Deployed the isolated `chords-app-dev` backend and version 0.25.0 to the development preview.
+- Deployed the album-filtering backend to `chords-app-dev` and version 0.25.1 to the development preview.
 - Confirmed the preview returns HTTP 200 and the new artist API route is protected by authentication (HTTP 401 without a token).
+- Invoked the dev artist API for Taylor Swift and confirmed known album entries are absent.
 
 Commit:
-- `22802ca`, `69a3782`, `8a1b688`
+- `22802ca`, `69a3782`, `8a1b688`, `f7c5e13`
 
 ---
 
