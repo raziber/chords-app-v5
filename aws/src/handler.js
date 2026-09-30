@@ -18,6 +18,7 @@ import {
   updatePlaylist,
 } from "./services/library.js";
 import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./services/playlist-covers.js";
+import { getPreferences, putPreferences } from "./services/preferences.js";
 import { getSharedPlaylist, playlistAccess, removeSavedPlaylist, saveSharedPlaylist, setPlaylistSharing } from "./services/playlist-sharing.js";
 import { deletePersonalSong, getPersonalSong, putPersonalSong, submitSongCorrection } from "./services/personal-songs.js";
 
@@ -274,6 +275,8 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "DELETE /library/saved-playlists/{shareId}") { await removeSavedPlaylist(repository, userId, path.shareId); return response(204, null); }
       if (route === "PUT /artists/{artistKey}/saved") return response(200, await saveArtist(repository, userId, { key: decodeURIComponent(path.artistKey), name: body.name }));
       if (route === "DELETE /artists/{artistKey}/saved") { await removeSavedArtist(repository, userId, decodeURIComponent(path.artistKey)); return response(204, null); }
+      if (route === "GET /preferences") return response(200, await getPreferences(repository, userId));
+      if (route === "PUT /preferences") return response(200, await putPreferences(repository, userId, body));
       if (route === "GET /shared-playlists/{shareId}") return response(200, await getSharedPlaylist(repository, userId, path.shareId));
       if (route === "PUT /playlists/{playlistId}/sharing") return response(200, await setPlaylistSharing(repository, userId, path.playlistId, body));
       if (route === "GET /playlists/{playlistId}/cover") {

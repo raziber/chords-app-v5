@@ -128,21 +128,6 @@ This may affect:
 
 ## Preferences
 
-### F34 — Sync User Preferences
-
-Synchronize user preferences through the user's account where practical.
-
-Examples:
-
-* font
-* lyrics font size
-* chord size
-* theme
-* recommendation discovery level
-* relevant metronome preferences
-
-Changing devices should not require reconfiguring basic app preferences.
-
 ---
 
 # Bugs
