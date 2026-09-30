@@ -22,7 +22,9 @@ $profilePaths = if ($ProfilePath) {
 else {
     @(
         (Join-Path $documentsRoot 'WindowsPowerShell\profile.ps1'),
-        (Join-Path $documentsRoot 'PowerShell\profile.ps1')
+        (Join-Path $documentsRoot 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'),
+        (Join-Path $documentsRoot 'PowerShell\profile.ps1'),
+        (Join-Path $documentsRoot 'PowerShell\Microsoft.PowerShell_profile.ps1')
     )
 }
 
