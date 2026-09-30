@@ -65,6 +65,9 @@ function partialSources(response?: ArtistSongsResponse) {
   return Object.entries(response?.sources ?? {}).filter(([, source]) => source?.status === 'unavailable').map(([key]) => key === 'ug' ? 'Ultimate Guitar' : key === 'tab4u' ? 'Tab4U' : 'catalog');
 }
 
+/** Older or partial artist responses may omit metadata while still containing useful songs. */
+export function artistAliases(artist?: ArtistSongsResponse['artist']): string[] { return artist?.aliases ?? []; }
+
 /** Displays the backend's stable merged artist pages in both the full page and reader preview. */
 export function ArtistScreen({ artist, currentSong, compact = false, onBack, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: Props) {
   const [songs, setSongs] = useState<Song[]>([]);
@@ -89,8 +92,8 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     api.artistSongs(artist, undefined, controller.signal)
       .then(result => {
         if (serial !== requestSerial.current) return;
-        setArtistData(result.artist);
-        setSongs(songsByArtist(result.results ?? [], artist, currentSong, result.artist.aliases));
+        setArtistData(result.artist ?? { name: artist, aliases: [] });
+        setSongs(songsByArtist(result.results ?? [], artist, currentSong, artistAliases(result.artist)));
         setNextToken(result.next_token);
         setPartial(Boolean(result.partial));
         setFailedSources(partialSources(result));
@@ -115,7 +118,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     try {
       const result = await api.artistSongs(artist, nextToken);
       if (serial !== requestSerial.current) return;
-      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? result.artist.aliases)));
+      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? artistAliases(result.artist))));
       setNextToken(result.next_token);
       setPartial(current => current || Boolean(result.partial));
       setFailedSources(current => [...new Set([...current, ...partialSources(result)])]);
@@ -135,7 +138,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     try {
       const result = await api.artistSongs(artist, nextToken);
       if (serial !== requestSerial.current) return;
-      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? result.artist.aliases)));
+      setSongs(current => mergeArtistSongs(current, songsByArtist(result.results ?? [], artist, currentSong, artistData?.aliases ?? artistAliases(result.artist))));
       setPartial(Boolean(result.partial));
       setFailedSources(partialSources(result));
       setArtistData(result.artist);

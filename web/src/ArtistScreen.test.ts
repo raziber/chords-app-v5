@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { artistSongSourceLabel, mergeArtistSongs, normalizedArtist, preferredArtistSongs, songsByArtist } from './ArtistScreen';
+import { artistAliases, artistSongSourceLabel, mergeArtistSongs, normalizedArtist, preferredArtistSongs, songsByArtist } from './ArtistScreen';
 import type { Song } from './types';
 
 const song = (id: string, artist: string): Song => ({ id, title: `Song ${id}`, artist });
 
 describe('artist song selection', () => {
+  it('uses an empty alias list when an artist response has no metadata', () => {
+    expect(artistAliases(undefined)).toEqual([]);
+  });
+
   it('matches artist names without case or whitespace differences', () => {
     const results = [song('1', '  The   Band '), song('2', 'the band'), song('3', 'The Bandits')];
 
