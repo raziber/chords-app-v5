@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+script_path="$repository_root/scripts/deploy-preview.ps1"
+
+if command -v pwsh >/dev/null 2>&1; then
+  exec pwsh -NoProfile -File "$script_path" -RepositoryRoot "$repository_root" "$@"
+fi
+if command -v powershell.exe >/dev/null 2>&1; then
+  exec powershell.exe -NoProfile -File "$script_path" -RepositoryRoot "$repository_root" "$@"
+fi
+
+echo 'deploy-dev requires PowerShell (pwsh) to run the repository deployment workflow.' >&2
+exit 127

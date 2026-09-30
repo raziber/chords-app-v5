@@ -208,6 +208,16 @@ working directory. `deploy-prod` supports a clean `main` branch as well as the
 feature-branch merge workflow. Both commands use the checked-in deployment
 scripts and retain their validation and production-confirmation safeguards.
 
+For Bash terminals, install the repository's command directory in `PATH`:
+
+```bash
+bash scripts/install-deploy-commands.sh
+source ~/.bashrc
+```
+
+Then run `deploy-dev` or `deploy-prod` from any directory. These entrypoints
+call the same PowerShell workflows, so Bash environments also need `pwsh`.
+
 For normal PWA work:
 
 1. Implement on a feature branch.
