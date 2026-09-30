@@ -16,6 +16,7 @@ import {
   updatePlaylist,
 } from "./services/library.js";
 import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./services/playlist-covers.js";
+import { getPreferences, putPreferences } from "./services/preferences.js";
 import { getSharedPlaylist, playlistAccess, setPlaylistSharing } from "./services/playlist-sharing.js";
 
 let defaultRepository;
@@ -263,6 +264,8 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "GET /catalog/playlists/{playlistId}") return response(200, await getCatalogPlaylist(repository, path.playlistId, event.queryStringParameters ?? {}));
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
+      if (route === "GET /preferences") return response(200, await getPreferences(repository, userId));
+      if (route === "PUT /preferences") return response(200, await putPreferences(repository, userId, body));
       if (route === "GET /shared-playlists/{shareId}") return response(200, await getSharedPlaylist(repository, userId, path.shareId));
       if (route === "PUT /playlists/{playlistId}/sharing") return response(200, await setPlaylistSharing(repository, userId, path.playlistId, body));
       if (route === "GET /playlists/{playlistId}/cover") {

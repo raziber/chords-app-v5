@@ -134,6 +134,20 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-30 — F34 — Sync User Preferences
+
+Implemented:
+- Connected accounts now load and save Hebrew/Latin fonts and lyric/chord sizes through authenticated account preferences. Existing local preferences seed a new account record; demo mode stays browser-local.
+- Preferences use the existing per-user library partition and validate every stored value.
+
+Verification:
+- Added backend coverage for account scoped reads, supported values, and invalid preferences.
+- Frontend tests (151), production build, backend tests (69), syntax check, and `sam validate --lint` passed.
+- Development deployment is pending sequential integration by the owner.
+
+Commit:
+- `9de54a6`
+
 ## 2026-09-30 — F35 — Provider Artist Pages
 
 Original request:

@@ -29,7 +29,7 @@ type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[] };
 declare global { interface Window { google?: { accounts: { id: { initialize: (config: unknown) => void; renderButton: (element: HTMLElement, config: unknown) => void; prompt: () => void; disableAutoSelect: () => void } } } } }
 
 function App() {
-  const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [returnView, setReturnView] = useState<View>('home'); const [song, setSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [signedIn, setSignedIn] = useState(Boolean(getToken())); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
+  const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [returnView, setReturnView] = useState<View>('home'); const [song, setSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [signedIn, setSignedIn] = useState(Boolean(getToken())); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
   useScreenWakeLock(view === 'reader' || view === 'tuner');
   const refresh = useCallback(async () => { if (!isDemo && !getToken()) return; try { setLibrary(await api.library()); } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load your library.'); } }, []);
   useEffect(() => { const initialSharedId = sharedPlaylistIdFromLocation(); history.replaceState(initialSharedId ? sharedPlaylistHistoryState(initialSharedId) : { view: 'home' }, '', location.pathname + location.search + location.hash); const pop = (event: PopStateEvent) => { const state = event.state as { view?: View; song?: Song; artist?: string; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string } | null; setView(state?.view ?? 'home'); setSong(state?.song); setArtist(state?.artist); setLibraryPlaylistId(state?.playlistId); setSharedPlaylistId(state?.sharedPlaylistId); setCatalogPlaylistId(state?.catalogPlaylistId); }; window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop); }, []);
@@ -42,6 +42,27 @@ function App() {
     window.scrollTo({ top: restoredReaderScrollY(snapshot, { viewportHeight: window.innerHeight, sheetTop, sheetHeight: sheet.scrollHeight }), behavior: 'auto' });
     pendingReaderPosition.current = undefined;
   }, [fontPreferences, displayPreferences]);
+  useEffect(() => {
+    if (isDemo || !signedIn) { setPreferencesReady(false); return; }
+    let active = true;
+    setPreferencesReady(false);
+    void api.preferences().then(async ({ preferences }) => {
+      if (!active) return;
+      if (preferences) {
+        const fonts = preferences.fonts as FontPreferences;
+        const display = preferences.display as ReaderDisplayPreferences;
+        setFontPreferences(fonts); setDisplayPreferences(display);
+        saveFontPreference('hebrew', fonts.hebrew); saveFontPreference('latin', fonts.latin); saveReaderDisplayPreferences(display);
+      } else {
+        await api.savePreferences({ fonts: fontPreferences, display: displayPreferences });
+      }
+      if (active) setPreferencesReady(true);
+    }).catch(error => { if (active) { setPreferencesReady(true); setNotice(error instanceof Error ? `Preferences could not sync: ${error.message}` : 'Preferences could not sync.'); } });
+    return () => { active = false; };
+  }, [signedIn]);
+  useEffect(() => {
+    if (!isDemo && signedIn && preferencesReady) void api.savePreferences({ fonts: fontPreferences, display: displayPreferences }).catch(() => setNotice('Preferences could not sync.'));
+  }, [signedIn, preferencesReady, fontPreferences, displayPreferences]);
   useEffect(() => {
     void refresh();
     let pendingRefresh: ((credential?: string) => void) | undefined;

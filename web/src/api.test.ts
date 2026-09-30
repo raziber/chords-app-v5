@@ -6,6 +6,17 @@ let isDemo: typeof import('./api').isDemo;
 beforeEach(async () => { vi.stubEnv('VITE_AWS_API_BASE_URL', 'https://api.example'); vi.stubEnv('VITE_GOOGLE_WEB_CLIENT_ID', 'test-client'); vi.resetModules(); ({ api, isDemo } = await import('./api')); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('AWS API contracts', () => {
+  it('loads and saves account preferences through authenticated endpoints', async () => {
+    const preferences = { fonts: { hebrew: 'open-sans', latin: 'inter' }, display: { lyrics: 18, chords: 21 } };
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ preferences })).mockResolvedValueOnce(response({ preferences }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.preferences()).resolves.toEqual({ preferences });
+    await expect(api.savePreferences(preferences)).resolves.toEqual({ preferences });
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ['https://api.example/preferences', undefined], ['https://api.example/preferences', 'PUT'],
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(preferences);
+  });
   it('restores a valid token across browser sessions and clears it on sign-out', async () => {
     const saved = new Map<string, string>();
     const local = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) };

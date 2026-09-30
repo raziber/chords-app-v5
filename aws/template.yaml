@@ -75,6 +75,8 @@ Resources:
         CatalogPlaylistQuery: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /catalog/playlist } }
         CatalogPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/catalog/playlists/{playlistId}' } }
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
+        GetPreferences: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /preferences } }
+        PutPreferences: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /preferences } }
         SharedPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/shared-playlists/{shareId}' } }
         PlaylistSharing: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/sharing' } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }

@@ -85,6 +85,8 @@ const ownerQuery = (ownerId?: string, shareId?: string) => { const query = new U
 const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));
 const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
 export const api = {
+  async preferences() { return request<{ preferences: { fonts: { hebrew: string; latin: string }; display: { lyrics: number; chords: number } } | null }>('/preferences'); },
+  async savePreferences(preferences: { fonts: { hebrew: string; latin: string }; display: { lyrics: number; chords: number } }) { return request<{ preferences: typeof preferences }>('/preferences', { method: 'PUT', body: JSON.stringify(preferences) }); },
   async search(query: string, page=1, next_token?: string, signal?: AbortSignal) {
     if (isDemo) return { results: (query.trim() ? [demoSong].filter(x => `${x.title} ${x.artist}`.toLowerCase().includes(query.toLowerCase())) : [demoSong]).map(song => searchResult(song, 'catalog')), next_token: undefined };
     const response = await request<{results: Song[]; next_token?:string}>('/songs/search',{method:'POST',body:JSON.stringify({query,page,next_token,limit:20}), signal});
