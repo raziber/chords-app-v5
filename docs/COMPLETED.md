@@ -23,6 +23,17 @@ Add newest completed work first.
 
 Keep entries concise.
 
+## 2026-09-30 — AF5 — Alternate Reference Tuning
+
+Implemented:
+- Added an A4 reference frequency control to the browser tuner, with a 400–480 Hz range, a 440 Hz default, and a saved per-browser preference. Changing it updates note and cents readings immediately.
+
+Verification:
+- Not run in this implementation session.
+
+Commit:
+- Pending
+
 Do not duplicate detailed implementation information that is already clear from the code.
 
 ---

@@ -479,14 +479,6 @@ Example:
 
 ---
 
-### AF5 — Alternate Reference Tuning
-
-Allow advanced users to change the tuner's reference frequency.
-
-Default:
-
-`A4 = 440 Hz`
-
 ---
 
 ## Search

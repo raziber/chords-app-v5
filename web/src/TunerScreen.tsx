@@ -5,6 +5,14 @@ import './tuner.css';
 
 type HistoryPoint = { time: number; cents: number | null };
 const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
+const REFERENCE_STORAGE_KEY = 'chords.tuner.reference-frequency';
+const DEFAULT_REFERENCE_FREQUENCY = 440;
+function loadReferenceFrequency() {
+  try {
+    const parsed = Number(typeof localStorage === 'undefined' ? null : localStorage.getItem(REFERENCE_STORAGE_KEY));
+    return Number.isFinite(parsed) && parsed >= 400 && parsed <= 480 ? parsed : DEFAULT_REFERENCE_FREQUENCY;
+  } catch { return DEFAULT_REFERENCE_FREQUENCY; }
+}
 
 function pointOnDial(cents: number, radius: number) {
   const angle = (-125 + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * 250 - 90) * Math.PI / 180;
@@ -55,7 +63,9 @@ export function TunerScreen() {
   const [message, setMessage] = useState('Starting microphone…');
   const [active, setActive] = useState(false);
   const [starting, setStarting] = useState(true);
+  const [referenceFrequency, setReferenceFrequency] = useState(loadReferenceFrequency);
   const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number } | null>(null);
+  const processorRef = useRef<TunerProcessor | null>(null);
   const lifecycle = useRef(0);
   const stop = useCallback((updateUi = true) => {
     lifecycle.current += 1;
@@ -79,7 +89,7 @@ export function TunerScreen() {
       const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
       const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
       context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
-      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate); let lastAnalysis = 0;
+      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate, referenceFrequency); processorRef.current = processor; let lastAnalysis = 0;
       const tick = (now: number) => { if (now - lastAnalysis >= 33) { lastAnalysis = now; analyser.getFloatTimeDomainData(samples); const next = processor.process(samples, now); setReading(next); setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120)); } if (resource.current) resource.current.frame = requestAnimationFrame(tick); };
       resource.current = { stream, context, frame: requestAnimationFrame(tick) }; setActive(true); setStarting(false); setMessage('Listening');
     } catch {
@@ -89,9 +99,17 @@ export function TunerScreen() {
   }, [stop]);
   useEffect(() => { void start(); return () => stop(false); }, [start, stop]);
 
+  const changeReferenceFrequency = (value: number) => {
+    if (!Number.isFinite(value) || value < 400 || value > 480) return;
+    setReferenceFrequency(value);
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(REFERENCE_STORAGE_KEY, String(value)); } catch { /* Storage may be disabled by the browser. */ }
+    if (processorRef.current) processorRef.current.referenceFrequency = value;
+  };
+
   const status: Record<TunerState, string> = { silence: active ? 'Play one string' : message, acquiring: 'Finding the note…', locked: reading.cents! < -5 ? 'Tune up' : reading.cents! > 5 ? 'Tune down' : 'Hold steady', 'in-tune': 'In tune', unstable: 'Signal fading…' };
   return <div className="tuner tuner-page"><div className="tuner-heading"><div><p>CHROMATIC TUNER</p><h1>Stay in tune.</h1></div><span className={`listening-indicator ${active ? 'active' : ''}`}><i />{active ? 'Mic on' : 'Mic off'}</span></div>
     <div className="tuner-layout"><section><TunerDial reading={reading} /><div className={`tuner-status ${reading.state}`} aria-live="polite"><strong>{status[reading.state]}</strong><span>{reading.frequencyHz && reading.note ? `${reading.note}${reading.octave}  ·  ${reading.frequencyHz.toFixed(1)} Hz` : active ? 'Pluck a single string and let it ring.' : 'Your audio stays on this device.'}</span></div></section><ToneHistory points={history} /></div>
+    <label className="tuner-reference" htmlFor="tuner-reference-frequency"><span>A4 reference</span><span><input id="tuner-reference-frequency" type="number" min="400" max="480" step="1" inputMode="decimal" value={referenceFrequency} onChange={event => changeReferenceFrequency(event.currentTarget.valueAsNumber)} /> Hz</span><small>Standard tuning uses 440 Hz.</small></label>
     <button className={`tuner-action ${active ? 'stop' : ''}`} onClick={active ? () => stop() : start} disabled={starting}><span>{active ? '■' : <TuningForkIcon />}</span>{active ? 'Stop tuner' : starting ? 'Starting tuner…' : 'Try microphone again'}</button>
   </div>;
 }

@@ -1,3 +1,4 @@
+/** Browser-side pitch detection and note mapping; A4 reference is supplied by the local tuner preference. */
 export type TunerState = 'silence' | 'acquiring' | 'locked' | 'in-tune' | 'unstable';
 export type TunerReading = { frequencyHz: number | null; note: string | null; octave: number | null; cents: number | null; confidence: number; state: TunerState };
 export type PitchCandidate = { frequencyHz: number; confidence: number; periodicityError: number; spectralSupport: number };
@@ -7,9 +8,9 @@ const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A'
 const centsBetween = (frequency: number, reference: number) => 1200 * Math.log2(frequency / reference);
 const samePitch = (frequency: number, reference: number | null, tolerance = 35) => reference !== null && Math.abs(centsBetween(frequency, reference)) <= tolerance;
 
-export function mapFrequency(frequency: number) {
+export function mapFrequency(frequency: number, referenceFrequency = 440) {
   if (!Number.isFinite(frequency) || frequency <= 0) return null;
-  const midiReal = 69 + 12 * Math.log2(frequency / 440), midi = Math.round(midiReal);
+  const midiReal = 69 + 12 * Math.log2(frequency / referenceFrequency), midi = Math.round(midiReal);
   return { midi, name: NOTE_NAMES[(midi % 12 + 12) % 12], octave: Math.floor(midi / 12) - 1, cents: (midiReal - midi) * 100 };
 }
 
@@ -68,7 +69,7 @@ export class TunerProcessor {
   private lockedFrequency: number | null = null; private pendingFrequency: number | null = null; private pendingNote = ''; private pendingFrames = 0; private inTuneFrames = 0; private lastReliable = 0;
   private octaveChallengeFrequency: number | null = null; private octaveChallengeFrames = 0;
   private last: TunerReading = this.empty('silence'); private filter = new OneEuroFilter();
-  constructor(private sampleRate: number) {}
+  constructor(private sampleRate: number, public referenceFrequency = 440) {}
   process(audio: Float32Array, timestamp: number): TunerReading {
     let energy = 0; for (const sample of audio) energy += sample * sample;
     if (Math.sqrt(energy / audio.length) < 0.004) return this.dropout(timestamp, 'silence');
@@ -76,7 +77,7 @@ export class TunerProcessor {
     this.updateOctaveChallenge(candidates);
     const corrected = this.chooseCandidate(candidates);
     if (!corrected || corrected.confidence < 0.74) return this.dropout(timestamp, 'acquiring');
-    const mapped = mapFrequency(corrected.frequencyHz); if (!mapped) return this.dropout(timestamp, 'acquiring');
+    const mapped = mapFrequency(corrected.frequencyHz, this.referenceFrequency); if (!mapped) return this.dropout(timestamp, 'acquiring');
     const key = `${mapped.name}${mapped.octave}`;
     if (this.lockedFrequency === null) { if (!this.updatePending(corrected.frequencyHz, key)) return this.remember({ ...this.empty('acquiring'), confidence: corrected.confidence }); this.filter.reset(mapped.cents, timestamp); }
     else if (Math.abs(centsBetween(corrected.frequencyHz, this.lockedFrequency)) > 80) { if (!this.updatePending(corrected.frequencyHz, key)) return this.freeze('unstable', corrected.confidence * 0.65); this.filter.reset(mapped.cents, timestamp); }
