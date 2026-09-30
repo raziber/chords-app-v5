@@ -134,6 +134,25 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-30 — F27 — Save / Follow Artist
+
+Original request:
+- Allow an artist to be saved to the user's library.
+- Purpose: quick access to artists the user cares about; show saved artists in the library; optionally use this as a recommendation signal.
+- This does not imply notifications or social-network-style following.
+
+Implemented:
+- Artist pages can save or remove artists. Saved artists appear in the library and can be opened from there.
+- Demo saves remain browser-local; signed-in saves use the authenticated user's existing library partition.
+
+Verification:
+- Frontend tests and production build passed; focused API tests cover authenticated saves and browser-local demo persistence.
+- Backend tests (70), syntax check, and `sam validate --lint` passed.
+- Preview deployment is pending integration; deploy the backend routes first, then publish frontend version 0.30.0 to `/dev/` configured with the dev stack's `ApiUrl`.
+
+Commit:
+- Pending
+
 ## 2026-09-30 — F35 — Provider Artist Pages
 
 Original request:

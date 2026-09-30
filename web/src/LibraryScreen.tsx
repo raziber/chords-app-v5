@@ -10,12 +10,12 @@ import { movePlaylistGroupKey, serializePlaylistGroupOrder } from './playlistOrd
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { useSongListView } from './songListView';
-import type { Playlist, PlaylistItem, Song } from './types';
+import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import './search-library.css';
 import './playlist-bulk.css';
 import './playlist-description.css';
 
-type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[] };
+type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
 type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
@@ -128,6 +128,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   ) : <div className="library-screen">
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
+    {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><h2 id="saved-artists-title">Saved artists</h2><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
     <div className="playlist-grid">
       {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={playlist.id} playlist={playlist} songs={songs} open={() => openPlaylist(playlist.id)} menuOpen={menuPlaylistId === playlist.id} toggleMenu={() => setMenuPlaylistId(menuPlaylistId === playlist.id ? undefined : playlist.id)} edit={() => { setMenuPlaylistId(undefined); setDialog({ mode: 'edit', playlist }); }} deletePlaylist={() => deletePlaylist(playlist)} pending={pending} />; })}
     </div>

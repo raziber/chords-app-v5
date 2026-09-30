@@ -28,4 +28,19 @@ describe('playlist management controls', () => {
     expect(markup).toContain('A focused rehearsal set.');
     expect(markup).toContain('>Edit playlist</button>');
   });
+
+  it('lists saved artists in the library overview', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: { playlists: [], items: [], songs: [], artists: [{ key: 'artist-key', name: 'Artist Name' }] },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    expect(markup).toContain('Saved artists');
+    expect(markup).toContain('Artist Name');
+    expect(markup).toContain('Remove Artist Name from saved artists');
+  });
 });

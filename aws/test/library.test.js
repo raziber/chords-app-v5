@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPlaylist, deletePlaylist, deletePlaylistItem, getLibrary, putPlaylistItem, reorderPlaylistItems, updatePlaylist } from '../src/services/library.js';
+import { createPlaylist, deletePlaylist, deletePlaylistItem, getLibrary, putPlaylistItem, removeSavedArtist, reorderPlaylistItems, saveArtist, updatePlaylist } from '../src/services/library.js';
+
+test('saved artists are scoped to the authenticated user library and can be removed', async () => {
+  const commands = [];
+  const repository = { tables: { library: 'Library' }, documentClient: { send: async command => { commands.push(command); return {}; } } };
+  await saveArtist(repository, 'subject-1', { key: 'artist-key', name: 'Artist Name' });
+  await removeSavedArtist(repository, 'subject-1', 'artist-key');
+  assert.equal(commands[0].input.Item.userId, 'subject-1');
+  assert.equal(commands[0].input.Item.libraryKey, 'ARTIST#artist-key');
+  assert.equal(commands[0].input.Item.entityType, 'SAVED_ARTIST');
+  assert.deepEqual(commands[1].input.Key, { userId: 'subject-1', libraryKey: 'ARTIST#artist-key' });
+  await assert.rejects(saveArtist(repository, 'subject-1', { key: '', name: 'Artist Name' }), error => error.statusCode === 400);
+});
 
 test('a user playlist cannot claim the reserved liked id', async () => {
   const repository = { documentClient: { send: () => { throw new Error('DynamoDB must not be called'); } } };
@@ -46,6 +58,13 @@ async function expectDescriptionClear(repository) {
   const playlist = await updatePlaylist(repository, 'account', 'practice', { description: '   ' });
   assert.equal(playlist.description, '');
 }
+
+test('library returns saved artists alongside playlist data', async () => {
+  const repository = { tables: { library: 'Library', songs: 'Songs' }, documentClient: { send: async command => command.constructor.name === 'QueryCommand' ? { Items: [
+    { entityType: 'SAVED_ARTIST', artistKey: 'artist-key', name: 'Artist Name' },
+  ] } : { Responses: { Songs: [] } } } };
+  assert.deepEqual((await getLibrary(repository, 'subject-1')).artists, [{ key: 'artist-key', name: 'Artist Name' }]);
+});
 
 test('library emits explicit deterministic membership order, including legacy unranked items', async () => {
   const repository = { tables: { library: 'Library', songs: 'Songs' }, documentClient: { send: async (command) => {

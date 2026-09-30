@@ -183,18 +183,6 @@ This may affect:
 
 ## Artists
 
-### F27 — Save / Follow Artist
-
-Allow an artist to be saved to the user's library.
-
-Purpose:
-
-* quick access to artists the user cares about
-* show saved artists in the library
-* optionally use this as a recommendation signal
-
-This does not imply notifications or social-network-style following.
-
 ## Search
 
 ## Tuner

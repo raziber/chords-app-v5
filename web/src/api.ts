@@ -1,4 +1,4 @@
-import type { ArtistSongsResponse, CatalogPlaylist, Playlist, PlaylistItem, Song, Tab4uResult } from './types';
+import type { ArtistSongsResponse, CatalogPlaylist, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
 const key = 'chords.id-token';
@@ -80,7 +80,7 @@ const demoSong: Song = { id:'demo-midnight', title:'Midnight Windows', artist:'T
   { name:'Verse', lines:[{type:'chords',chords:[{chord:'Am7',position:0},{chord:'F',position:12}]},{type:'lyrics',text:'Paper moons above the street'},{type:'empty'},{type:'chords',chords:[{chord:'C',position:0},{chord:'G',position:15}]},{type:'lyrics',text:'A quiet rhythm finds its feet'}]},
   { name:'Chorus', lines:[{type:'chords',chords:[{chord:'F',position:0},{chord:'C',position:9},{chord:'G',position:16},{chord:'Am7',position:24}]},{type:'lyrics',text:'We turn the room into a song'}]}
 ] };
-const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[]}');
+const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[],"artists":[]}');
 const ownerQuery = (ownerId?: string, shareId?: string) => { const query = new URLSearchParams(); if (ownerId) query.set('owner_id', ownerId); if (shareId) query.set('share_id', shareId); const value = query.toString(); return value ? `?${value}` : ''; };
 const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));
 const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
@@ -132,7 +132,9 @@ export const api = {
   },
   async catalogPlaylists() { if (isDemo) return { playlists: [] as CatalogPlaylist[] }; return request<{playlists:CatalogPlaylist[]}>('/catalog/playlists'); },
   async catalogPlaylist(id:string, nextToken?:string, signal?:AbortSignal) { if (isDemo) throw new Error('Curated playlists are available in the connected app.'); const query = new URLSearchParams({ playlist_id: id }); if (nextToken) query.set('next_token', nextToken); return request<{playlist:CatalogPlaylist;songs:Song[];next_token?:string}>(`/catalog/playlist?${query}`, { signal }); },
-  async library() { if(isDemo) return getDemoLibrary(); return request<{playlists:Playlist[];items:PlaylistItem[];songs:Song[]}>('/library'); },
+  async library() { if(isDemo) return { artists: [], ...getDemoLibrary() }; return request<{playlists:Playlist[];items:PlaylistItem[];songs:Song[];artists:SavedArtist[]}>('/library'); },
+  async saveArtist(key:string, name:string) { if (isDemo) { const data = getDemoLibrary(); data.artists ??= []; if (!data.artists.some((artist:SavedArtist) => artist.key === key)) data.artists.push({ key, name }); saveDemoLibrary(data); return { key, name }; } return request<SavedArtist>(`/artists/${encodeURIComponent(key)}/saved`, { method:'PUT', body:JSON.stringify({ name }) }); },
+  async removeSavedArtist(key:string) { if (isDemo) { const data = getDemoLibrary(); data.artists = (data.artists ?? []).filter((artist:SavedArtist) => artist.key !== key); saveDemoLibrary(data); return; } return request<void>(`/artists/${encodeURIComponent(key)}/saved`, { method:'DELETE' }); },
   async sharedPlaylist(shareId:string, signal?:AbortSignal) { if (isDemo) throw new Error('Shared playlists are available in the connected app.'); return request<{playlist:Playlist;items:PlaylistItem[];songs:Song[]}>(`/shared-playlists/${encodeURIComponent(shareId)}`, { signal }); },
   async updatePlaylistSharing(id:string, settings:Pick<Playlist,'visibility'|'edit_permission'> & {editor_ids?:string[]}) { if (isDemo) throw new Error('Sharing is available in the connected app.'); return request<Playlist>(`/playlists/${encodeURIComponent(id)}/sharing`, { method:'PUT', body:JSON.stringify(settings) }); },
   async createPlaylist(name:string, kind:'user'|'liked'='user', description='') { if(isDemo){const d=getDemoLibrary();const p={id:kind==='liked'?'liked':crypto.randomUUID(),name,description,kind};if(!d.playlists.some((x:Playlist)=>x.id===p.id))d.playlists.push(p);saveDemoLibrary(d);return p;} return request<Playlist>('/playlists',{method:'POST',body:JSON.stringify({id:kind==='liked'?'liked':undefined,name,description,kind})}); },

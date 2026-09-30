@@ -6,13 +6,13 @@ import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
 import { PlaylistPicker } from './PlaylistPicker';
-import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
+import type { ChordShape, Line, Playlist, SavedArtist, Song, SongVersion } from './types';
 import type { SongQueue } from './songQueue';
 import type { ReaderDisplayPreferences } from './readerDisplayPreferences';
 import './reader.css';
 import './hebrew-font.css';
 
-type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[] };
+type Library = { playlists: Playlist[]; items: { playlist_id: string; song_id: string }[]; artists?: SavedArtist[] };
 type Props = { song: Song; library: Library; songFont: SongFont; displayPreferences: ReaderDisplayPreferences; queue: SongQueue; onBack: () => void; onSong: (song: Song, fallback?: Song[], source?: string) => void; onArtist: (artist: string) => void; onAddToQueue: (song: Song) => void; onQueueMove: (index: number) => void; onQueueHistory: (index: number) => void; onQueueRemove: (index: number) => void; onQueueReorder: (from: number, to: number) => void; onQueueClear: () => void; onRefresh: () => void; onError: (message: string) => void };
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
@@ -119,7 +119,7 @@ export function ReaderScreen({ song, library, songFont, displayPreferences, queu
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <Metronome songId={song.id} songBpm={song.bpm}/>
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{song.sections?.length ? song.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={chordSteps} shapes={song.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={song.raw_content}/>}</div>
-    <ArtistScreen artist={song.artist} currentSong={song} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} refreshLibrary={onRefresh} onError={onError}/>
+    <ArtistScreen artist={song.artist} currentSong={song} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={onRefresh} onError={onError}/>
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
     {queueOpen && <QueueSheet queue={queue} move={index => { onQueueMove(index); setQueueOpen(false); }} restore={index => { onQueueHistory(index); setQueueOpen(false); }} remove={onQueueRemove} reorder={onQueueReorder} clear={() => { onQueueClear(); setQueueOpen(false); }} close={() => setQueueOpen(false)}/>}
   </>;
