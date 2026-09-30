@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
 import type { ChordShape } from './types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -52,6 +52,17 @@ describe('embeddedShapesForChord', () => {
     const cShape = { frets: [-1, 3, 2, 0, 1, 0] } as ChordShape;
 
     expect(embeddedShapesForChord({ C: [cShape] }, 'C', 2)).toEqual([]);
+  });
+});
+
+describe('capo suggestions', () => {
+  it('finds an open chord shape near the third fret for a transposed key', () => {
+    expect(capoSuggestion('Bb')).toEqual({ capo: 3, shapeKey: 'G' });
+  });
+
+  it('prefers playable open minor shapes and skips unsupported keys', () => {
+    expect(capoSuggestion('Am')).toEqual({ capo: 5, shapeKey: 'Em' });
+    expect(capoSuggestion('not a key')).toBeUndefined();
   });
 });
 

@@ -39,6 +39,18 @@ export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | un
   return shapes?.[transposeChord(chord, steps)] ?? [];
 }
 
+/** Finds a low-fret open chord shape and capo that sound in the requested key. */
+export function capoSuggestion(key: string): { capo: number; shapeKey: string } | undefined {
+  const mode = /(?:minor|min|m)\s*$/i.test(key) ? 'minor' : 'major';
+  const candidates = Array.from({ length: 7 }, (_, index) => index + 1).flatMap(capo => {
+    const shapeKey = transposeChord(key, -capo);
+    const root = shapeKey.match(/^([A-G](?:#|b)?)/i)?.[1];
+    const allowedRoots = mode === 'minor' ? ['A', 'D', 'E'] : ['C', 'D', 'E', 'G', 'A'];
+    return root && allowedRoots.includes(root) ? [{ capo, shapeKey }] : [];
+  });
+  return candidates.sort((left, right) => Math.abs(left.capo - 3) - Math.abs(right.capo - 3) || left.capo - right.capo)[0];
+}
+
 export function songDirection(song: Song): 'rtl' | 'ltr' {
   const text = [song.title, song.artist, ...(song.sections ?? []).flatMap(section => section.lines.filter(line => line.type === 'lyrics').map(line => line.text ?? ''))].join(' ');
   const hebrew = text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
@@ -89,6 +101,7 @@ export function ReaderScreen({ song, library, songFont, displayPreferences, queu
   const sourceLink = safeSourceLink(song.source_url);
   const direction = songDirection(song);
   const displayedKey = song.tonality ? transposeChord(song.tonality, steps) : undefined;
+  const capoHint = steps !== 0 && displayedKey ? capoSuggestion(displayedKey) : undefined;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const songTuningNotes = song.tuning ? tuningNotes(song.tuning) : [];
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id, song); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
@@ -99,6 +112,7 @@ export function ReaderScreen({ song, library, songFont, displayPreferences, queu
     {showKeyNotes && keyNotes.length > 0 && <div className="key-notes" aria-label={`Notes in ${displayedKey}`}><small>Notes in {displayedKey}</small><strong>{keyNotes.join('  ·  ')}</strong></div>}
     {showTuningNotes && song.tuning && <div className="key-notes" aria-label={`Notes in ${song.tuning} tuning`}><small>{song.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => setSteps(x => Math.max(-11, x - 1))}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => setSteps(x => Math.min(11, x + 1))}>+</button><button className="transpose-reset" onClick={() => setSteps(0)} disabled={steps === 0}>Reset</button></div>
+    {capoHint && <p className="capo-suggestion" aria-live="polite">Display in {displayedKey} using <strong>{capoHint.shapeKey} shapes</strong> — Capo {capoHint.capo}</p>}
     {queue.songs.length > 0 && <div className="queue-controls"><button type="button" disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>‹ Previous</button><button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>Queue · {queue.songs.length}</button><button type="button" disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0} onClick={() => onQueueMove(queue.currentIndex + 1)}>Next ›</button></div>}
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || song.title, artist:version.artist_name || song.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <Metronome songId={song.id} songBpm={song.bpm}/>

@@ -31,10 +31,25 @@ Implemented:
 Verification:
 - Frontend tests: 146 passed; production build succeeded.
 - Published to the development preview. The deployment commit is `2462e8b`.
-- A direct request to the preview URL still returned the previous cached app shell at the time of verification.
+- The preview initially served a cached app shell, then updated to the new bundle.
 
 Commit:
 - `3afdf9c`
+
+## 2026-09-30 — AF4 — Capo Suggestions
+
+Original request:
+- Optionally suggest useful capo positions after transposition.
+
+Implemented:
+- After transposition, the reader suggests a familiar open chord shape and capo position for the displayed key when a practical match is available.
+
+Verification:
+- Focused reader tests: 12 passed; production build succeeded.
+- Full frontend suite and development preview deployment pending.
+
+Commit:
+- Pending
 
 Do not duplicate detailed implementation information that is already clear from the code.
 

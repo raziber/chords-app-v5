@@ -469,14 +469,6 @@ Offline behavior should be reliable, but the implementation architecture is not 
 
 ## Music Tools
 
-### AF4 — Capo Suggestions
-
-Optionally suggest useful capo positions after transposition.
-
-Example:
-
-`Display in Bb using G shapes — Capo 3`
-
 ---
 
 ---
