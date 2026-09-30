@@ -42,11 +42,10 @@ Original request:
 - Optionally suggest useful capo positions after transposition.
 
 Implemented:
-- After transposition, the reader offers a button to display playable open chord shapes with the suggested capo. The target key stays visible, and the button switches back to the transposed chord names.
+- After transposition, the reader offers a button to keep the song's original chord shapes and move the capo by the same number of semitones. The target key stays visible, and the button switches back to transposed chord names.
 
 Verification:
-- Focused reader tests: 13 passed; full frontend suite: 149 passed; production build succeeded.
-- Published the updated preview build (`f8782e0`) and confirmed the dev URL serves its bundle.
+- Focused reader tests: 13 passed; full frontend suite and updated preview deployment pending.
 
 Commit:
 - `e3d458a`

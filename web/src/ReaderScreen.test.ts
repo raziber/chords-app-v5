@@ -57,20 +57,21 @@ describe('embeddedShapesForChord', () => {
 });
 
 describe('capo suggestions', () => {
-  it('finds an open chord shape near the third fret for a transposed key', () => {
-    expect(capoSuggestion('Bb')).toEqual({ capo: 3, shapeKey: 'G' });
+  it('preserves original shapes and moves the capo by the transpose amount', () => {
+    expect(capoSuggestion('E', 4)).toEqual({ capo: 4, capoShift: 4, shapeKey: 'E' });
+    expect(capoSuggestion('G#', -2, 4)).toEqual({ capo: 2, capoShift: -2, shapeKey: 'G#' });
   });
 
-  it('prefers playable open minor shapes and skips unsupported keys', () => {
-    expect(capoSuggestion('Am')).toEqual({ capo: 5, shapeKey: 'Em' });
-    expect(capoSuggestion('not a key')).toBeUndefined();
+  it('skips invalid keys and capo positions outside the usable range', () => {
+    expect(capoSuggestion('not a key', 2)).toBeUndefined();
+    expect(capoSuggestion('E', -1)).toBeUndefined();
+    expect(capoSuggestion('E', 1, 7)).toBeUndefined();
   });
 
-  it('switches between transposed chord names and capo chord shapes', () => {
-    const capo = capoSuggestion('G#')!;
-    expect(capo).toEqual({ capo: 4, shapeKey: 'E' });
-    expect(transposeChord('E', capoChordSteps(4, capo.capo, true))).toBe('E');
-    expect(transposeChord('E', capoChordSteps(4, capo.capo, false))).toBe('G#');
+  it('switches between transposed chord names and the original chord shapes', () => {
+    const capo = capoSuggestion('E', 4)!;
+    expect(transposeChord('E', capoChordSteps(4, capo.capoShift, true))).toBe('E');
+    expect(transposeChord('E', capoChordSteps(4, capo.capoShift, false))).toBe('G#');
   });
 });
 

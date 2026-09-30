@@ -39,16 +39,12 @@ export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | un
   return shapes?.[transposeChord(chord, steps)] ?? [];
 }
 
-/** Finds a low-fret open chord shape and capo that sound in the requested key. */
-export function capoSuggestion(key: string): { capo: number; shapeKey: string } | undefined {
-  const mode = /(?:minor|min|m)\s*$/i.test(key) ? 'minor' : 'major';
-  const candidates = Array.from({ length: 7 }, (_, index) => index + 1).flatMap(capo => {
-    const shapeKey = transposeChord(key, -capo);
-    const root = shapeKey.match(/^([A-G](?:#|b)?)/i)?.[1];
-    const allowedRoots = mode === 'minor' ? ['A', 'D', 'E'] : ['C', 'D', 'E', 'G', 'A'];
-    return root && allowedRoots.includes(root) ? [{ capo, shapeKey }] : [];
-  });
-  return candidates.sort((left, right) => Math.abs(left.capo - 3) - Math.abs(right.capo - 3) || left.capo - right.capo)[0];
+/** Keeps the song's original chord shapes and calculates the capo for its transposed key. */
+export function capoSuggestion(shapeKey: string, transposeSteps: number, originalCapo = 0): { capo: number; capoShift: number; shapeKey: string } | undefined {
+  if (!notesInKey(shapeKey).length || !Number.isInteger(originalCapo) || originalCapo < 0 || originalCapo > 7) return undefined;
+  const capo = originalCapo + transposeSteps;
+  if (capo < 0 || capo > 7) return undefined;
+  return { capo, capoShift: transposeSteps, shapeKey };
 }
 
 /** Maps sounding-key transposition to the chord names used with a capo. */
@@ -106,8 +102,8 @@ export function ReaderScreen({ song, library, songFont, displayPreferences, queu
   const sourceLink = safeSourceLink(song.source_url);
   const direction = songDirection(song);
   const displayedKey = song.tonality ? transposeChord(song.tonality, steps) : undefined;
-  const capoHint = steps !== 0 && displayedKey ? capoSuggestion(displayedKey) : undefined;
-  const chordSteps = capoChordSteps(steps, capoHint?.capo ?? 0, usingCapoShapes);
+  const capoHint = steps !== 0 && displayedKey && song.tonality ? capoSuggestion(song.tonality, steps, song.capo ?? 0) : undefined;
+  const chordSteps = capoChordSteps(steps, capoHint?.capoShift ?? 0, usingCapoShapes);
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const songTuningNotes = song.tuning ? tuningNotes(song.tuning) : [];
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, song.id)) await api.removeSong(sourceId, song.id); } else await api.addSong('liked', song.id, song); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
