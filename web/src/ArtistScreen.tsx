@@ -57,8 +57,8 @@ export function preferredArtistSongs(results: Song[]): Song[] { return mergeArti
 /** Includes canonical artist aliases and excludes only the current source-specific song. */
 export function songsByArtist(results: Song[], artist: string, currentSong?: Song, aliases: string[] = []): Song[] {
   const expected = new Set([artist, ...aliases].map(normalizedArtist));
-  const currentSongKey = currentSong ? songGroupKey(currentSong) : undefined;
-  return preferredArtistSongs(results.filter(song => expected.has(normalizedArtist(song.artist)) && songGroupKey(song) !== currentSongKey));
+  const currentIdentity = currentSong ? songIdentity(currentSong) : undefined;
+  return preferredArtistSongs(results.filter(song => expected.has(normalizedArtist(song.artist)) && songIdentity(song) !== currentIdentity));
 }
 
 function partialSources(response?: ArtistSongsResponse) {
