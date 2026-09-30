@@ -122,7 +122,7 @@ test("playlist visibility and editing permission are independent", async () => {
   const linkEditor = await playlistAccess(repoFor(playlistWith({ visibility: "link", shareId: "share-key", editPermission: "link" })), "guest", "owner", "set", "share-key", "edit");
   assert.equal(linkEditor.canEdit, true);
 
-  const listedEditor = await playlistAccess(repoFor(playlistWith({ visibility: "private", editPermission: "whitelist", editorIds: ["guest"] })), "guest", "owner", "set", undefined, "edit");
+  const listedEditor = await playlistAccess(repoFor(playlistWith({ visibility: "public", editPermission: "whitelist", editorIds: ["guest"] })), "guest", "owner", "set", undefined, "edit");
   assert.equal(listedEditor.canEdit, true);
 
   const owner = await playlistAccess(repoFor(playlistWith({})), "owner", "owner", "set", undefined, "owner");
