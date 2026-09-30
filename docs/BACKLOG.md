@@ -104,13 +104,7 @@ Viewing a playlist does not automatically grant editing rights.
 
 ---
 
-### F23 — Save Shared Playlist to Library
 
-Allow a user to add someone else's accessible playlist to their library.
-
-This should normally reference the original rather than duplicate it.
-
-Changes to the original should remain visible.
 
 ---
 

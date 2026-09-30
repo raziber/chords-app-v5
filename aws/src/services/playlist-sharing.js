@@ -1,11 +1,12 @@
 /** Resolves playlist access from authenticated identity and persisted sharing rules. */
 import { randomUUID } from "node:crypto";
-import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { batchGetSongs, songDto } from "../adapters/aws-repository.js";
 
 const missing = () => Object.assign(new Error("playlist not found"), { statusCode: 404 });
 const invalid = (message) => Object.assign(new Error(message), { statusCode: 400 });
 const key = (id) => `PLAYLIST#${id}`;
+const savedKey = (shareId) => `SAVED#${shareId}`;
 
 export async function playlistAccess(repository, viewerId, ownerId, playlistId, shareId, action = "view") {
   const result = await repository.documentClient.send(new GetCommand({ TableName: repository.tables.library, Key: { userId: ownerId, libraryKey: key(playlistId) }, ConsistentRead: true }));
@@ -62,4 +63,30 @@ export async function getSharedPlaylist(repository, viewerId, shareId) {
   const items = records.map((item, order) => ({ playlist_id: playlistId, song_id: item.songId, added_at: item.added_at, order }));
   const songs = await batchGetSongs(repository, items.map((item) => item.song_id));
   return { playlist: sharingDto(playlist, viewerId, canEdit), items, songs: songs.map(songDto) };
+}
+
+/** Saves a live reference to a playlist after verifying the viewer can access it. */
+export async function saveSharedPlaylist(repository, viewerId, shareId) {
+  if (typeof shareId !== "string" || !shareId.trim()) throw invalid("share_id is required");
+  const shared = await getSharedPlaylist(repository, viewerId, shareId);
+  if (shared.playlist.is_owner) throw invalid("You already own this playlist");
+  const libraryKey = savedKey(shareId);
+  const saved = { userId: viewerId, libraryKey, entityType: "SAVED_PLAYLIST", shareId,
+    ownerId: shared.playlist.owner_id, playlistId: shared.playlist.id,
+    snapshot: { name: shared.playlist.name, description: shared.playlist.description ?? "" },
+    created_at: new Date().toISOString() };
+  try {
+    await repository.documentClient.send(new PutCommand({ TableName: repository.tables.library, Item: saved, ConditionExpression: "attribute_not_exists(libraryKey)" }));
+  } catch (error) {
+    if (error.name !== "ConditionalCheckFailedException") throw error;
+  }
+  return { saved: true };
+}
+
+/** Removes only the viewer's reference; the source playlist remains untouched. */
+export async function removeSavedPlaylist(repository, viewerId, shareId) {
+  if (typeof shareId !== "string" || !shareId.trim()) throw invalid("share_id is required");
+  await repository.documentClient.send(new DeleteCommand({ TableName: repository.tables.library,
+    Key: { userId: viewerId, libraryKey: savedKey(shareId) },
+    ConditionExpression: "attribute_exists(libraryKey)" }));
 }

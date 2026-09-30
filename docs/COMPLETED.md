@@ -67,6 +67,18 @@ Commit:
 
 Keep entries concise.
 
+## 2026-09-30 — F23 — Save Shared Playlist to Library
+
+Implemented:
+- Added authenticated save and remove actions that store references to accessible shared playlists. Library reads resolve current source metadata and songs, so source edits remain visible; revoked links remain removable.
+
+Verification:
+- Backend: 73 tests passed, `npm run check`, and `sam validate --lint` passed.
+- Frontend: 153 tests passed and production build passed.
+
+Commit:
+- `d5136de`
+
 ## 2026-09-30 — AF5 — Alternate Reference Tuning
 
 Implemented:
