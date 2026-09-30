@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, usesLoadedSong } from './navigation';
+import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -28,6 +28,19 @@ describe('reader back navigation', () => {
 
   it('represents a curated playlist as a home history entry', () => {
     expect(catalogPlaylistHistoryState('decades')).toEqual({ view: 'home', catalogPlaylistId: 'decades' });
+  });
+
+  it('preserves the exact shared playlist identifier in a share URL and history entry', () => {
+    const shareId = 'share/id?edition=1';
+    const hash = `#shared=${encodeURIComponent(shareId)}`;
+
+    expect(sharedPlaylistIdFromLocation(hash)).toBe(shareId);
+    expect(sharedPlaylistHistoryState(shareId)).toEqual({ view: 'library', sharedPlaylistId: shareId });
+  });
+
+  it('ignores malformed shared playlist URLs', () => {
+    expect(sharedPlaylistIdFromLocation('#shared=%E0%A4%A')).toBeUndefined();
+    expect(sharedPlaylistIdFromLocation('#library')).toBeUndefined();
   });
 
   it('resets the page viewport for a newly opened song', () => {
