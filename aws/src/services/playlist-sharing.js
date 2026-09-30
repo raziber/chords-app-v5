@@ -10,18 +10,20 @@ const key = (id) => `PLAYLIST#${id}`;
 export async function playlistAccess(repository, viewerId, ownerId, playlistId, shareId, action = "view") {
   const result = await repository.documentClient.send(new GetCommand({ TableName: repository.tables.library, Key: { userId: ownerId, libraryKey: key(playlistId) }, ConsistentRead: true }));
   const playlist = result.Item;
-  if (!playlist || playlist.kind !== "user") throw missing();
+  if (!playlist || !["user", "liked"].includes(playlist.kind)) throw missing();
   const isOwner = ownerId === viewerId;
+  if (playlist.kind === "liked" && !isOwner) throw missing();
   const listed = playlist.editPermission === "whitelist" && Array.isArray(playlist.editorIds) && playlist.editorIds.includes(viewerId);
   const link = Boolean(shareId && playlist.shareId && shareId === playlist.shareId);
-  const canView = isOwner || listed || playlist.visibility === "public" || (link && playlist.visibility === "link");
-  const canEdit = canView && (isOwner || listed || (link && playlist.editPermission === "link") || playlist.editPermission === "anyone");
+  const canView = isOwner || (playlist.kind === "user" && (listed || playlist.visibility === "public" || (link && playlist.visibility === "link")));
+  const canEdit = canView && (isOwner || (playlist.kind === "user" && (listed || (link && playlist.editPermission === "link") || playlist.editPermission === "anyone")));
   if (action === "owner" ? !isOwner : action === "edit" ? !canEdit : !canView) throw missing();
   return { playlist, isOwner, canEdit };
 }
 
 export async function setPlaylistSharing(repository, viewerId, playlistId, input) {
   const { playlist } = await playlistAccess(repository, viewerId, viewerId, playlistId);
+  if (playlist.kind === "liked") throw invalid("Liked Songs cannot be shared");
   if (!["private", "link", "public"].includes(input.visibility)) throw invalid("invalid playlist visibility");
   if (!["owner", "whitelist", "link", "anyone"].includes(input.edit_permission)) throw invalid("invalid playlist editing permission");
   if (input.editor_ids != null && (!Array.isArray(input.editor_ids) || input.editor_ids.length > 100 || input.editor_ids.some((id) => typeof id !== "string" || !id || id.length > 255))) throw invalid("editor_ids must be Google subject IDs");

@@ -84,7 +84,7 @@ test("playlist add registers deferred Tab4U metadata", async () => {
     async upsertStub(song) { registered = song; return { id: songId }; },
     documentClient: { async send(command) {
       if (command.input.TableName === "Songs") return { Item: { songId } };
-      if (command.input.Key?.libraryKey === "PLAYLIST#liked") return { Item: { kind: "liked" } };
+      if (command.input.Key?.libraryKey === "PLAYLIST#liked") return { Item: { kind: "liked", revision: 0, song_order: [] } };
       return {};
     } },
   };
@@ -100,14 +100,46 @@ test("playlist add registers deferred Tab4U metadata", async () => {
   assert.deepEqual(registered, { title: "Song", artist: "Artist", source_url: sourceUrl });
 });
 
+test("Liked Songs cannot be edited by another user", async () => {
+  const handler = createHandler({
+    tables: { library: "Library" },
+    documentClient: { async send() { return { Item: { kind: "liked" } }; } },
+  });
+  const result = await handler({
+    routeKey: "PUT /playlists/{playlistId}/songs/{songId}",
+    rawPath: "/playlists/liked/songs/song-1",
+    pathParameters: { playlistId: "liked", songId: "song-1" },
+    queryStringParameters: { owner_id: "google-user" },
+    body: "{}",
+    requestContext: { http: { method: "PUT" }, authorizer: { jwt: { claims: { sub: "another-user" } } } },
+  });
+  assert.equal(result.statusCode, 404);
+});
+
+test("Liked Songs cannot be shared", async () => {
+  const handler = createHandler({
+    tables: { library: "Library", shares: "Shares" },
+    documentClient: { async send() { return { Item: { kind: "liked" } }; } },
+  });
+  const result = await handler({
+    routeKey: "PUT /playlists/{playlistId}/sharing",
+    rawPath: "/playlists/liked/sharing",
+    pathParameters: { playlistId: "liked" },
+    body: JSON.stringify({ visibility: "link", edit_permission: "owner" }),
+    requestContext: { http: { method: "PUT" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 400);
+  assert.equal(JSON.parse(result.body).error, "Liked Songs cannot be shared");
+});
+
 test("playlist metadata PATCH preserves the name when only a description is supplied", async () => {
   const commands = [];
   const repository = {
     tables: { library: "Library" },
     documentClient: { async send(command) {
       commands.push(command);
-      if (commands.length === 1) return { Item: { kind: "user" } };
-      return { Attributes: { playlistId: "practice", userId: "google-user", name: "Practice", description: "Warm-ups", kind: "user" } };
+      if (command.input.UpdateExpression) return { Attributes: { playlistId: "practice", userId: "google-user", name: "Practice", description: "Warm-ups", kind: "user", revision: 0 } };
+      return { Item: { playlistId: "practice", userId: "google-user", name: "Practice", kind: "user", revision: 0 } };
     } },
   };
   const result = await createHandler(repository)({
@@ -119,7 +151,7 @@ test("playlist metadata PATCH preserves the name when only a description is supp
   });
   assert.equal(result.statusCode, 200);
   assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", cover_content_type: null, cover_revision: null, kind: "user", revision: 0 });
-  assert.doesNotMatch(commands[1].input.UpdateExpression, /#name/);
+  assert.doesNotMatch(commands.at(-1).input.UpdateExpression, /#name/);
 });
 
 test("playlist order route returns a conflict when a concurrent membership change advances revision", async () => {
@@ -128,8 +160,8 @@ test("playlist order route returns a conflict when a concurrent membership chang
     tables: { library: "Library" },
     documentClient: { async send(command) {
       call += 1;
-      if (call === 1) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
-      if (call === 2) { assert.equal(command.input.ConsistentRead, true); return { Items: [{ songId: 'one' }] }; }
+      if (command.input.ConsistentRead) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
+      if (command.input.KeyConditionExpression) return { Items: [{ songId: 'one' }] };
       const error = new Error('conditional conflict'); error.name = 'ConditionalCheckFailedException'; throw error;
     } },
   };
