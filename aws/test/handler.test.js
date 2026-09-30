@@ -160,9 +160,12 @@ test("playlist order route returns a conflict when a concurrent membership chang
     tables: { library: "Library" },
     documentClient: { async send(command) {
       call += 1;
+      if (command.input.UpdateExpression) {
+        const error = new Error("conditional conflict"); error.name = "ConditionalCheckFailedException"; throw error;
+      }
       if (command.input.Key) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
       if (command.input.KeyConditionExpression) return { Items: [{ songId: 'one' }] };
-      const error = new Error('conditional conflict'); error.name = 'ConditionalCheckFailedException'; throw error;
+      throw new Error(`unexpected command ${call}`);
     } },
   };
   const result = await createHandler(repository)({
