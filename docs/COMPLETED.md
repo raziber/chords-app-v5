@@ -32,7 +32,7 @@ Verification:
 - Not run in this implementation session.
 
 Commit:
-- Pending
+- `3afdf9c`
 
 Do not duplicate detailed implementation information that is already clear from the code.
 
