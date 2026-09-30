@@ -149,6 +149,15 @@ describe('AWS API contracts', () => {
   it('encodes curated playlist ids in detail query parameters', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ playlist: { id: 'Top / songs', name: 'Top songs' }, songs: [] })); vi.stubGlobal('fetch', fetchMock); await api.catalogPlaylist('Top / songs'); expect(fetchMock).toHaveBeenCalledWith('https://api.example/catalog/playlist?playlist_id=Top+%2F+songs', expect.any(Object)); });
   it('passes pagination tokens and cancellation through curated playlist requests', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ playlist: { id: 'mix', name: 'Mix' }, songs: [] })); vi.stubGlobal('fetch', fetchMock); const controller = new AbortController(); await api.catalogPlaylist('mix', 'next page', controller.signal); expect(fetchMock).toHaveBeenCalledWith('https://api.example/catalog/playlist?playlist_id=mix&next_token=next+page', expect.objectContaining({ signal: controller.signal })); });
   it('preserves authorization status for shared playlist access changes', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ message: 'Access revoked' }, 403))); await expect(api.sharedPlaylist('share-id')).rejects.toMatchObject({ name: 'ApiError', status: 403 }); });
+  it('saves and removes a shared playlist reference through the library endpoints', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ saved: true }, 201)).mockResolvedValueOnce(response(undefined, 204));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.saveSharedPlaylist('share / id')).resolves.toEqual({ saved: true });
+    await api.removeSavedPlaylist('share / id');
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://api.example/library/saved-playlists', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ share_id: 'share / id' });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'https://api.example/library/saved-playlists/share%20%2F%20id', expect.objectContaining({ method: 'DELETE' }));
+  });
   it('accepts successful empty playlist item responses', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(undefined, 204))); await expect(api.addSong('liked', 'abc')).resolves.toBeUndefined(); await expect(api.removeSong('liked', 'abc')).resolves.toBeUndefined(); });
   it('defers Tab4U catalog registration until a library action', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204));

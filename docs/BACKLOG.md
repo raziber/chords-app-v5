@@ -139,16 +139,6 @@ Access remains subject to the playlist's permissions.
 
 ---
 
-### F23 — Save Shared Playlist to Library
-
-Allow a user to add someone else's accessible playlist to their library.
-
-This should normally reference the original rather than duplicate it.
-
-Changes to the original should remain visible.
-
----
-
 ## Discovery & Recommendations
 
 ### F24 — Song Suggestions on Song Pages

@@ -28,4 +28,26 @@ describe('playlist management controls', () => {
     expect(markup).toContain('A focused rehearsal set.');
     expect(markup).toContain('>Edit playlist</button>');
   });
+
+  it('shows saved shared playlists as library references without owned playlist controls', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: {
+        playlists: [{ id: 'source-set', name: 'Shared set', description: 'Kept in sync', kind: 'saved' as const, owner_id: 'owner', share_id: 'share-id', can_edit: false }],
+        items: [{ playlist_id: 'source-set', song_id: 'song-one' }],
+        songs: [{ id: 'song-one', title: 'Song one', artist: 'Artist' }],
+      },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      openPlaylist: () => undefined,
+      openSharedPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+
+    expect(markup).toContain('Shared set');
+    expect(markup).toContain('Saved shared playlist');
+    expect(markup).not.toContain('>Edit playlist</button>');
+    expect(markup).not.toContain('>Delete playlist</button>');
+  });
 });

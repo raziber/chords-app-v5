@@ -33,6 +33,24 @@ test("HTTP cache miss is a machine-readable 409", async () => {
   assert.equal(JSON.parse(result.body).code, "CACHE_MISS");
 });
 
+test("save shared playlist route uses the validated caller identity for its library reference", async () => {
+  let savedReference;
+  const repository = { tables: { library: "Library", shares: "Shares", songs: "Songs" }, documentClient: { async send(command) {
+    if (command.constructor.name === "GetCommand" && command.input.TableName === "Shares") return { Item: { ownerId: "owner", playlistId: "set" } };
+    if (command.constructor.name === "GetCommand" && command.input.TableName === "Library") return { Item: { userId: "owner", playlistId: "set", name: "Set", kind: "user", shareId: "share-1", visibility: "link", editPermission: "owner" } };
+    if (command.constructor.name === "QueryCommand") return { Items: [] };
+    if (command.constructor.name === "BatchGetCommand") return { Responses: { Songs: [] } };
+    if (command.constructor.name === "PutCommand") { savedReference = command.input.Item; return {}; }
+    throw new Error(`Unexpected ${command.constructor.name}`);
+  } } };
+  const result = await createHandler(repository)({
+    routeKey: "POST /library/saved-playlists", rawPath: "/library/saved-playlists", body: JSON.stringify({ share_id: "share-1", user_id: "attacker" }),
+    requestContext: { http: { method: "POST" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
+  });
+  assert.equal(result.statusCode, 201);
+  assert.equal(savedReference.userId, "google-user");
+});
+
 test("catalog search aliases DynamoDB's reserved bucket key", async () => {
   const commands = [];
   const repository = {

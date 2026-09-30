@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { batchGetSongs, songDto } from "../adapters/aws-repository.js";
+import { getSharedPlaylist } from "./playlist-sharing.js";
 
 const playlistKey = (id) => `PLAYLIST#${id}`;
 const itemPrefix = (playlistId) => `ITEM#${playlistId}#`;
@@ -90,10 +91,25 @@ export async function getLibrary(repository, userId) {
     records.push(...(result.Items ?? []));
     cursor = result.LastEvaluatedKey;
   } while (cursor);
-  const playlists = records.filter((item) => item.entityType === "PLAYLIST").map(playlistDto);
-  const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), records.filter((item) => item.entityType === "PLAYLIST"));
-  const songs = await batchGetSongs(repository, items.map((item) => item.song_id));
-  return { playlists, items, songs: songs.map(songDto) };
+  const ownedPlaylists = records.filter((item) => item.entityType === "PLAYLIST");
+  const playlists = ownedPlaylists.map(playlistDto);
+  const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), ownedPlaylists);
+  const songs = (await batchGetSongs(repository, items.map((item) => item.song_id))).map(songDto);
+  const saved = records.filter((item) => item.entityType === "SAVED_PLAYLIST");
+  for (const reference of saved) {
+    try {
+      const shared = await getSharedPlaylist(repository, userId, reference.shareId);
+      playlists.push({ ...shared.playlist, kind: "saved" });
+      items.push(...shared.items);
+      for (const song of shared.songs) if (!songs.some((existing) => existing.id === song.id)) songs.push(song);
+    } catch (error) {
+      if (error.statusCode !== 404) throw error;
+      playlists.push({ id: reference.playlistId, owner_id: reference.ownerId, share_id: reference.shareId,
+        name: reference.snapshot?.name ?? "Unavailable playlist", description: reference.snapshot?.description ?? "",
+        kind: "saved", visibility: "private", edit_permission: "owner", can_edit: false, is_owner: false });
+    }
+  }
+  return { playlists, items, songs };
 }
 
 export async function createPlaylist(repository, userId, input) {
