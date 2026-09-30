@@ -64,6 +64,18 @@ test("catalog search aliases DynamoDB's reserved bucket key", async () => {
   assert.deepEqual(commands[0].input.ExpressionAttributeNames, { "#bucket": "bucket" });
 });
 
+test("saved artist routes use validated claims and reject unauthenticated requests", async () => {
+  const commands = [];
+  const handler = createHandler({ tables: { library: "Library" }, documentClient: { async send(command) { commands.push(command); return {}; } } });
+  const put = await handler({ ...request({ name: "Artist" }), routeKey: "PUT /artists/{artistKey}/saved", rawPath: "/artists/artist/saved", pathParameters: { artistKey: "artist" }, body: JSON.stringify({ name: "Artist", user_id: "attacker" }) });
+  assert.equal(put.statusCode, 200);
+  assert.equal(commands[0].input.Item.userId, "google-user");
+  const remove = await handler({ ...request({}), routeKey: "DELETE /artists/{artistKey}/saved", rawPath: "/artists/artist/saved", pathParameters: { artistKey: "artist" } });
+  assert.equal(remove.statusCode, 204);
+  const unauthenticated = await handler({ ...request({ name: "Artist" }), requestContext: { http: { method: "PUT" } }, routeKey: "PUT /artists/{artistKey}/saved", pathParameters: { artistKey: "artist" } });
+  assert.equal(unauthenticated.statusCode, 401);
+});
+
 test("artist endpoint merges catalog and provider pages with a unified continuation cursor", async () => {
   const ugArtistUrl = "https://www.ultimate-guitar.com/artist/artist_42";
   const tab4uArtistUrl = "https://www.tab4u.com/tabs/artists/12_artist.html";

@@ -7,6 +7,7 @@ import { getSharedPlaylist } from "./playlist-sharing.js";
 const playlistKey = (id) => `PLAYLIST#${id}`;
 const itemPrefix = (playlistId) => `ITEM#${playlistId}#`;
 const itemKey = (playlistId, songId) => `${itemPrefix(playlistId)}${songId}`;
+const savedArtistKey = (artistKey) => `ARTIST#${artistKey}`;
 const MAX_DESCRIPTION_LENGTH = 500;
 // DynamoDB items are limited to 400 KiB; reserve headroom for playlist metadata.
 const MAX_PLAYLIST_ORDER_BYTES = 300 * 1024;
@@ -93,6 +94,7 @@ export async function getLibrary(repository, userId) {
   } while (cursor);
   const ownedPlaylists = records.filter((item) => item.entityType === "PLAYLIST");
   const playlists = ownedPlaylists.map(playlistDto);
+  const artists = records.filter((item) => item.entityType === "SAVED_ARTIST").map((item) => ({ key: item.artistKey, name: item.name }));
   const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), ownedPlaylists);
   const songs = (await batchGetSongs(repository, items.map((item) => item.song_id))).map(songDto);
   const saved = records.filter((item) => item.entityType === "SAVED_PLAYLIST");
@@ -109,9 +111,25 @@ export async function getLibrary(repository, userId) {
         kind: "saved", visibility: "private", edit_permission: "owner", can_edit: false, is_owner: false });
     }
   }
-  return { playlists, items, songs };
+  return { playlists, items, songs, artists };
 }
 
+/** Stores a canonical artist reference in the authenticated user's library. */
+export async function saveArtist(repository, userId, input) {
+  const key = String(input?.key ?? "").trim();
+  const name = String(input?.name ?? "").trim();
+  if (!key || key.length > 200 || !name || name.length > 200) throw Object.assign(new Error("artist key and name are required"), { statusCode: 400 });
+  const item = { userId, libraryKey: savedArtistKey(key), entityType: "SAVED_ARTIST", artistKey: key, name, added_at: new Date().toISOString() };
+  await repository.documentClient.send(new PutCommand({ TableName: repository.tables.library, Item: item }));
+  return { key, name };
+}
+
+/** Removes one saved artist from the authenticated user's library. */
+export async function removeSavedArtist(repository, userId, artistKey) {
+  const key = String(artistKey ?? "").trim();
+  if (!key || key.length > 200) throw Object.assign(new Error("artist key is invalid"), { statusCode: 400 });
+  await repository.documentClient.send(new DeleteCommand({ TableName: repository.tables.library, Key: { userId, libraryKey: savedArtistKey(key) } }));
+}
 export async function createPlaylist(repository, userId, input) {
   const kind = input.kind === "liked" ? "liked" : "user";
   const playlistId = kind === "liked" ? "liked" : (input.id || randomUUID());

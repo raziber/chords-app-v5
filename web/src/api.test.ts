@@ -21,6 +21,28 @@ describe('AWS API contracts', () => {
     reopened.setToken('');
     expect(saved.has('chords.id-token')).toBe(false);
   });
+  it('saves and removes canonical artists through the authenticated artist routes', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ key: 'artist-key', name: 'Artist' })).mockResolvedValueOnce(response(null, 204));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.saveArtist('artist key', 'Artist');
+    await api.removeSavedArtist('artist key');
+    expect(fetchMock.mock.calls[0][0]).toContain('/artists/artist%20key/saved');
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ name: 'Artist' }) });
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'DELETE' });
+  });
+  it('keeps demo artist saves in browser-local library data', async () => {
+    const values = new Map<string, string>();
+    vi.stubEnv('VITE_AWS_API_BASE_URL', '');
+    vi.stubEnv('VITE_GOOGLE_WEB_CLIENT_ID', '');
+    vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) });
+    vi.resetModules();
+    const demoApi = (await import('./api')).api;
+    await demoApi.saveArtist('artist-key', 'Artist');
+    expect((await demoApi.library()).artists).toEqual([{ key: 'artist-key', name: 'Artist' }]);
+    await demoApi.removeSavedArtist('artist-key');
+    expect((await demoApi.library()).artists).toEqual([]);
+    expect(values.has('chords.demo.library')).toBe(true);
+  });
   it('discards an expired saved token before making API requests', async () => {
     const saved = new Map([['chords.id-token', `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1 }))}.signature`]]);
     vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) });

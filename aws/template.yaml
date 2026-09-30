@@ -77,6 +77,8 @@ Resources:
         Library: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /library } }
         SaveSharedPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /library/saved-playlists } }
         RemoveSavedPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/library/saved-playlists/{shareId}' } }
+        SaveArtist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/artists/{artistKey}/saved' } }
+        RemoveSavedArtist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/artists/{artistKey}/saved' } }
         SharedPlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/shared-playlists/{shareId}' } }
         PlaylistSharing: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/playlists/{playlistId}/sharing' } }
         CreatePlaylist: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /playlists } }

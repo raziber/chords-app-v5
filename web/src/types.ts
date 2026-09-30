@@ -9,5 +9,6 @@ export type ArtistSourceStatus = { status: 'ok' | 'not_found' | 'unavailable' | 
 export type ArtistSongsResponse = { artist: { key?: string; name: string; aliases?: string[] }; results: Song[]; next_token?: string; sources?: { catalog?: ArtistSourceStatus; ug?: ArtistSourceStatus; tab4u?: ArtistSourceStatus }; partial?: boolean };
 export type Playlist = { id: string; name: string; description?: string; kind: 'user' | 'liked' | 'saved'; revision?: number; cover_content_type?: string | null; cover_revision?: string | null; share_id?: string | null; owner_id?: string; can_edit?: boolean; is_owner?: boolean; visibility?: 'private' | 'link' | 'public'; edit_permission?: 'owner' | 'whitelist' | 'link' | 'anyone'; editor_ids?: string[] };
 export type PlaylistItem = { playlist_id: string; song_id: string; added_at?: string; order?: number };
+export type SavedArtist = { key: string; name: string };
 export type CatalogPlaylist = { id: string; name: string; preview_songs?: Song[] };
 export type Tab4uResult = { id: string; title: string; artist: string; source_url: string };

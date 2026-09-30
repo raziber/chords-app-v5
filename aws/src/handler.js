@@ -11,6 +11,8 @@ import {
   deletePlaylist,
   deletePlaylistItem,
   getLibrary,
+  removeSavedArtist,
+  saveArtist,
   putPlaylistItem,
   reorderPlaylistItems,
   updatePlaylist,
@@ -265,6 +267,8 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       if (route === "GET /library") return response(200, await getLibrary(repository, userId));
       if (route === "POST /library/saved-playlists") return response(201, await saveSharedPlaylist(repository, userId, body.share_id));
       if (route === "DELETE /library/saved-playlists/{shareId}") { await removeSavedPlaylist(repository, userId, path.shareId); return response(204, null); }
+      if (route === "PUT /artists/{artistKey}/saved") return response(200, await saveArtist(repository, userId, { key: decodeURIComponent(path.artistKey), name: body.name }));
+      if (route === "DELETE /artists/{artistKey}/saved") { await removeSavedArtist(repository, userId, decodeURIComponent(path.artistKey)); return response(204, null); }
       if (route === "GET /shared-playlists/{shareId}") return response(200, await getSharedPlaylist(repository, userId, path.shareId));
       if (route === "PUT /playlists/{playlistId}/sharing") return response(200, await setPlaylistSharing(repository, userId, path.playlistId, body));
       if (route === "GET /playlists/{playlistId}/cover") {

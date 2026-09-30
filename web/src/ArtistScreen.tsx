@@ -6,7 +6,7 @@ import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { normalizedSourceUrl } from './songIdentity';
 import { useSongListView } from './songListView';
-import type { ArtistSongsResponse, Playlist, Song } from './types';
+import type { ArtistSongsResponse, Playlist, SavedArtist, Song } from './types';
 import './artist.css';
 
 type Props = {
@@ -18,6 +18,7 @@ type Props = {
   openArtist: (artist: string) => void;
   addToQueue: (song: Song) => void;
   playlists: Playlist[];
+  savedArtists: SavedArtist[];
   refreshLibrary: () => void | Promise<void>;
   onError: (message: string) => void;
 };
@@ -69,7 +70,7 @@ function partialSources(response?: ArtistSongsResponse) {
 export function artistAliases(artist?: ArtistSongsResponse['artist']): string[] { return artist?.aliases ?? []; }
 
 /** Displays the backend's stable merged artist pages in both the full page and reader preview. */
-export function ArtistScreen({ artist, currentSong, compact = false, onBack, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: Props) {
+export function ArtistScreen({ artist, currentSong, compact = false, onBack, openSong, openArtist, addToQueue, playlists, savedArtists, refreshLibrary, onError }: Props) {
   const [songs, setSongs] = useState<Song[]>([]);
   const [artistData, setArtistData] = useState<ArtistSongsResponse['artist']>();
   const [nextToken, setNextToken] = useState<string>();
@@ -82,6 +83,15 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   const [error, setError] = useState<string>();
   const [moreError, setMoreError] = useState<string>();
   const requestSerial = useRef(0);
+  const savedKey = artistData?.key ?? normalizedArtist(artist);
+  const isSaved = savedArtists.some(item => item.key === savedKey);
+  const toggleSaved = async () => {
+    try {
+      if (isSaved) await api.removeSavedArtist(savedKey);
+      else await api.saveArtist(savedKey, artistData?.name || artist);
+      await refreshLibrary();
+    } catch (cause) { onError(cause instanceof Error ? cause.message : 'Could not update saved artists.'); }
+  };
 
   const loadFirstPage = () => {
     const controller = new AbortController();
@@ -159,7 +169,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
     {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2><button type="button" onClick={() => openArtist(artist)}>See all</button></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
-      <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1></div>
+      <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
     </>}
     {partial && !error && <div className="artist-source-status" role="status"><span>Some sources are unavailable{failedSources.length ? ` (${failedSources.join(', ')})` : ''}. Results from available sources are shown.</span><button type="button" disabled={retryingSources} onClick={() => void retryUnavailableSources()}>{retryingSources ? 'Retrying…' : 'Retry unavailable sources'}</button></div>}
     {retryError && <div className="screen-error" role="alert"><span>{retryError}</span><button type="button" onClick={() => void retryUnavailableSources()}>Retry</button></div>}

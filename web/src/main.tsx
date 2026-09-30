@@ -14,7 +14,7 @@ import { TuningForkIcon } from './TuningForkIcon';
 import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop, usesLoadedSong } from './navigation';
 import { captureReaderPosition, getReaderDisplayPreferences, READER_SIZE_RANGE, restoredReaderScrollY, saveReaderDisplayPreferences, type ReaderDisplayPreferences, type ReaderPositionSnapshot } from './readerDisplayPreferences';
 import { useScreenWakeLock } from './useScreenWakeLock';
-import type { Playlist, PlaylistItem, Song } from './types';
+import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import packageInfo from '../package.json';
 import './styles.css';
 import './containment.css';
@@ -25,7 +25,7 @@ import './reader-settings.css';
 import './history.css';
 
 type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
-type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[] };
+type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
 declare global { interface Window { google?: { accounts: { id: { initialize: (config: unknown) => void; renderButton: (element: HTMLElement, config: unknown) => void; prompt: () => void; disableAutoSelect: () => void } } } } }
 
 function App() {
@@ -103,7 +103,7 @@ function App() {
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{needsAuth ? <AuthGate configured={Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       {keepsSearchMounted(view, returnView) && <div hidden={view !== 'home'}><SearchScreen key={searchSession} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>} {keepsLibraryMounted(view, returnView) && <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} selectedPlaylistId={libraryPlaylistId} sharedPlaylistId={sharedPlaylistId} openPlaylist={openPlaylist} openSharedPlaylist={openSharedPlaylist} closePlaylist={() => history.back()}/></div>}
-      {view === 'reader' && song && <ReaderScreen song={song} library={library} songFont={fontPreferences[songScript]} displayPreferences={displayPreferences} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {view === 'artist' && artist && <ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice}/>} {view === 'tuner' && <TunerScreen/>}
+      {view === 'reader' && song && <ReaderScreen song={song} library={library} songFont={fontPreferences[songScript]} displayPreferences={displayPreferences} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {view === 'artist' && artist && <ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/>} {view === 'tuner' && <TunerScreen/>}
       {view === 'settings' && <Settings signedIn={signedIn} fontPreferences={fontPreferences} displayPreferences={displayPreferences} history={songHistory} onClearHistory={() => setSongHistory([])} onSong={openSong} onFont={changeFont} onDisplaySize={changeDisplaySize} onSignOut={() => { window.google?.accounts.id.disableAutoSelect(); setToken(''); setSignedIn(false); setNotice('Signed out.'); }}/>}</>}
     </section>
     {queueOpen && <QueueSheet queue={queue} move={index => { openQueueIndex(index); setQueueOpen(false); }} restore={index => { openQueueHistoryIndex(index); setQueueOpen(false); }} remove={removeQueueIndex} reorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} clear={() => setQueue(current => clearQueue(current))} close={() => setQueueOpen(false)}/>}
