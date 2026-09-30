@@ -115,6 +115,7 @@ Verification:
 - Deployed the album-filtering backend to `chords-app-dev` and version 0.25.1 to the development preview.
 - Confirmed the preview returns HTTP 200 and the new artist API route is protected by authentication (HTTP 401 without a token).
 - Invoked the dev artist API for Taylor Swift and confirmed known album entries are absent.
+- Confirmed the dev backend collects and returns a UG artist song by source URL.
 
 Commit:
 - `22802ca`, `69a3782`, `8a1b688`, `f7c5e13`
