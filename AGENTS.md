@@ -178,7 +178,7 @@ Production:
 
 `https://raziber.github.io/chords-app-v5/`
 
-After validating a PWA change, deploy it to `/dev/` by default so the owner can review and test it there. Treat this development-preview deployment as part of completing the task; do not ask for separate approval first. Report the preview URL and any verification limits.
+The owner is the only developer, and `/dev/` is their personal preview. After implementing and validating a PWA change, deploy it to `/dev/` promptly as part of completing the task; do not wait for a separate deploy request or ask for approval. Report the preview URL and any verification limits.
 
 The `/dev/` frontend uses the isolated `chords-app-dev` AWS stack in `eu-north-1`; the production frontend uses the live `chords-app` stack. Keep development and production data separate.
 
