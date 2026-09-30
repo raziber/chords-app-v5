@@ -753,3 +753,20 @@ Verification:
 
 Commit:
 - `9fed831`
+
+## 2026-09-30 — F12 — Playlist Management
+
+Original request:
+- Playlist management should include rename, delete, change cover, edit description, privacy settings, and editing permissions.
+- Only authorized users should see or use these controls.
+
+Implemented:
+- Verified playlist metadata, cover, privacy, and editing-permission controls in the library. Shared-playlist edits follow `can_edit`; deletion and sharing controls require ownership.
+
+Verification:
+- Frontend tests: 153 passed; production build succeeded.
+- Backend tests: 70 passed; `npm run check` and `sam validate --lint` passed.
+- Added regression coverage for control visibility and independent playlist visibility/edit permissions.
+
+Commit:
+- `bf95dc9`

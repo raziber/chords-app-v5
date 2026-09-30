@@ -19,6 +19,14 @@ type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]
 type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
+/** Resolves which playlist management controls are available in a personal or shared view. */
+export function playlistManagementAccess(playlist: Playlist, shared: boolean) {
+  return {
+    canEdit: !shared || Boolean(playlist.can_edit),
+    isOwner: !shared || Boolean(playlist.is_owner),
+  };
+}
+
 export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; playlist: Playlist }>();
   const [sharing, setSharing] = useState<Playlist>();
@@ -168,8 +176,7 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const queue = songs;
   const selectedSongs = queue.filter(song => selectedIds.has(song.id));
   const narrowed = Boolean(query.trim() || songList.isFiltered);
-  const canEdit = !shared || Boolean(playlist.can_edit);
-  const isOwner = !shared || Boolean(playlist.is_owner);
+  const { canEdit, isOwner } = playlistManagementAccess(playlist, shared);
   const reorderEnabled = playlist.kind === 'user' && canEdit && !selecting && !narrowed && songList.isDefault;
   const groupKeys = filteredGroups.map(group => songGroupKey(group.primary));
   const displayedGroups = reordering ? draftGroupKeys.map(key => filteredGroups.find(group => songGroupKey(group.primary) === key)).filter((group): group is typeof filteredGroups[number] => Boolean(group)) : groups;

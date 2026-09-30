@@ -87,3 +87,47 @@ test("a share identifier cannot grant access to a different playlist", async () 
 
   await assert.rejects(playlistAccess(repo, "visitor", "owner", "set", "other-token"), error => error.statusCode === 404);
 });
+
+test("playlist visibility and editing permission are independent", async () => {
+  const repoFor = playlist => ({
+    tables: { library: "Library" },
+    documentClient: { async send(command) {
+      assert.equal(command.input.Key.userId, "owner");
+      assert.equal(command.input.Key.libraryKey, "PLAYLIST#set");
+      return { Item: playlist };
+    } },
+  });
+  const playlistWith = overrides => ({ kind: "user", playlistId: "set", userId: "owner", visibility: "private", editPermission: "owner", ...overrides });
+
+  await assert.rejects(
+    playlistAccess(repoFor(playlistWith({ visibility: "private", editPermission: "anyone" })), "guest", "owner", "set", "share-key", "view"),
+    error => error.statusCode === 404,
+  );
+
+  const publicReadOnly = await playlistAccess(repoFor(playlistWith({ visibility: "public", editPermission: "owner" })), "guest", "owner", "set", undefined, "view");
+  assert.equal(publicReadOnly.canEdit, false);
+  await assert.rejects(
+    playlistAccess(repoFor(playlistWith({ visibility: "public", editPermission: "owner" })), "guest", "owner", "set", undefined, "edit"),
+    error => error.statusCode === 404,
+  );
+
+  const publicEditable = await playlistAccess(repoFor(playlistWith({ visibility: "public", editPermission: "anyone" })), "guest", "owner", "set", undefined, "edit");
+  assert.equal(publicEditable.canEdit, true);
+
+  await assert.rejects(
+    playlistAccess(repoFor(playlistWith({ visibility: "link", editPermission: "link" })), "guest", "owner", "set", "wrong-key", "edit"),
+    error => error.statusCode === 404,
+  );
+  const linkEditor = await playlistAccess(repoFor(playlistWith({ visibility: "link", shareId: "share-key", editPermission: "link" })), "guest", "owner", "set", "share-key", "edit");
+  assert.equal(linkEditor.canEdit, true);
+
+  const listedEditor = await playlistAccess(repoFor(playlistWith({ visibility: "private", editPermission: "whitelist", editorIds: ["guest"] })), "guest", "owner", "set", undefined, "edit");
+  assert.equal(listedEditor.canEdit, true);
+
+  const owner = await playlistAccess(repoFor(playlistWith({})), "owner", "owner", "set", undefined, "owner");
+  assert.equal(owner.isOwner, true);
+  await assert.rejects(
+    playlistAccess(repoFor(playlistWith({})), "guest", "owner", "set", "share-key", "owner"),
+    error => error.statusCode === 404,
+  );
+});
