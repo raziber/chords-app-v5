@@ -54,9 +54,11 @@ The app version must remain visible.
 
 Versioning:
 
-* major — standout/substantial releases
-* minor — ordinary improvements
-* patch — fixes and small corrections
+* Increment the app version for every product change, and keep `web/package-lock.json` synchronized.
+* major — substantial changes that feel like a standout release
+* minor — worthwhile improvements that are meaningful but not a major release
+* patch — small fixes and refinements
+* Choose the smallest version level that fairly describes the change; this is a scope scale, not a quality judgment.
 
 ---
 

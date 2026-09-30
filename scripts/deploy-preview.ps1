@@ -67,6 +67,8 @@ try {
 
         Push-Location $publishWorktree
         try {
+            Invoke-Git config user.name 'Chords App deployment'
+            Invoke-Git config user.email 'chords-app-deployment@users.noreply.github.com'
             Invoke-Git add --all
             $publishedChanges = & git status --porcelain
             if ($publishedChanges) {
