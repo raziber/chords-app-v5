@@ -45,7 +45,8 @@ Implemented:
 - After transposition, the reader offers a button to keep the song's original chord shapes and move the capo by the same number of semitones. The target key stays visible, and the button switches back to transposed chord names.
 
 Verification:
-- Focused reader tests: 13 passed; full frontend suite and updated preview deployment pending.
+- Focused reader tests: 13 passed; full frontend suite: 149 passed; production build succeeded.
+- Published to the development preview (`a5cad85`).
 
 Commit:
 - `e3d458a`
