@@ -56,7 +56,9 @@ For a combined frontend merge and production deployment, the production script p
 
 Safely update `main`.
 
-Rebase the approved feature branch onto current `main`.
+When releasing a feature branch, rebase the approved feature branch onto current
+`main`. When releasing directly from `main`, update it with a fast-forward-only
+pull.
 
 Resolve conflicts carefully without discarding unrelated work.
 
@@ -88,7 +90,9 @@ Use:
 
 Deploy only the production targets explicitly approved.
 
-When the owner has explicitly approved both the merge and frontend production deployment, run this from the repository root while checked out on the approved, clean feature branch:
+When the owner has explicitly approved frontend production deployment, run this
+from the repository root while checked out on the approved, clean source branch.
+The source may be `main` or a feature branch:
 
 ```powershell
 .\scripts\deploy-production.ps1 -ConfirmProduction
@@ -96,10 +100,10 @@ When the owner has explicitly approved both the merge and frontend production de
 
 The script:
 
-* refuses to run from `main` or a dirty working tree,
-* updates `main` and rebases the feature branch,
+* refuses to run from a dirty working tree,
+* updates `main` directly or rebases a feature branch onto it,
 * runs frontend tests and the production build,
-* fast-forward merges and pushes `main`,
+* fast-forward merges when needed and pushes `main`,
 * publishes the production build to `gh-pages`, preserving `/dev/`.
 
 Do not use this script when approval covers only a merge or only part of that combined operation.

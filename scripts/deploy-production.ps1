@@ -26,12 +26,9 @@ function Invoke-Git {
 
 Push-Location $repositoryRoot
 try {
-    $featureBranch = (& git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" branch --show-current).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($featureBranch)) {
+    $sourceBranch = (& git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" branch --show-current).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceBranch)) {
         throw 'Could not determine the current Git branch.'
-    }
-    if ($featureBranch -eq 'main') {
-        throw 'Run production deployment from the approved feature branch, not main.'
     }
 
     $status = & git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" status --porcelain
@@ -42,16 +39,22 @@ try {
         throw 'The working tree is not clean. Commit or stash all changes before deploying.'
     }
 
-    Write-Host "Updating main and rebasing $featureBranch..."
     Invoke-Git fetch origin main gh-pages
-    Invoke-Git switch main
-    Invoke-Git pull --ff-only origin main
-    Invoke-Git switch $featureBranch
-    Invoke-Git rebase main
+    if ($sourceBranch -eq 'main') {
+        Write-Host 'Updating main...'
+        Invoke-Git pull --ff-only origin main
+    }
+    else {
+        Write-Host "Updating main and rebasing $sourceBranch..."
+        Invoke-Git switch main
+        Invoke-Git pull --ff-only origin main
+        Invoke-Git switch $sourceBranch
+        Invoke-Git rebase main
 
-    $commitsAhead = (& git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" rev-list --count "main..$featureBranch").Trim()
-    if ($LASTEXITCODE -ne 0 -or [int]$commitsAhead -lt 1) {
-        throw "$featureBranch has no commits to release after rebasing onto main."
+        $commitsAhead = (& git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" rev-list --count "main..$sourceBranch").Trim()
+        if ($LASTEXITCODE -ne 0 -or [int]$commitsAhead -lt 1) {
+            throw "$sourceBranch has no commits to release after rebasing onto main."
+        }
     }
 
     Write-Host 'Running PWA tests...'
@@ -72,9 +75,13 @@ try {
         throw 'The production build did not create web/dist/index.html.'
     }
 
-    Write-Host 'Fast-forwarding main and pushing it...'
-    Invoke-Git switch main
-    Invoke-Git merge --ff-only $featureBranch
+    if ($sourceBranch -ne 'main') {
+        Write-Host 'Fast-forwarding main...'
+        Invoke-Git switch main
+        Invoke-Git merge --ff-only $sourceBranch
+    }
+
+    Write-Host 'Pushing main...'
     Invoke-Git push origin main
 
     Write-Host 'Publishing the production build to gh-pages...'
@@ -93,7 +100,7 @@ try {
             Invoke-Git add --all
             $publishedChanges = & git -c "safe.directory=$($repositoryRoot.Replace('\', '/'))" status --porcelain
             if ($publishedChanges) {
-                Invoke-Git commit -m "Deploy $featureBranch to production"
+                Invoke-Git commit -m "Deploy $sourceBranch to production"
                 Invoke-Git push origin HEAD:gh-pages
             }
             else {

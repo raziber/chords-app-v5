@@ -197,6 +197,17 @@ Schema or persistent-data changes should be:
 
 # Frontend Preview Workflow
 
+Install the local PowerShell convenience commands once:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-deploy-commands.ps1
+```
+
+New PowerShell sessions can then run `deploy-dev` or `deploy-prod` from any
+working directory. `deploy-prod` supports a clean `main` branch as well as the
+feature-branch merge workflow. Both commands use the checked-in deployment
+scripts and retain their validation and production-confirmation safeguards.
+
 For normal PWA work:
 
 1. Implement on a feature branch.
