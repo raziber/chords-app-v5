@@ -15,7 +15,7 @@ export async function playlistAccess(repository, viewerId, ownerId, playlistId, 
   if (playlist.kind === "liked" && !isOwner) throw missing();
   const listed = playlist.editPermission === "whitelist" && Array.isArray(playlist.editorIds) && playlist.editorIds.includes(viewerId);
   const link = Boolean(shareId && playlist.shareId && shareId === playlist.shareId);
-  const canView = isOwner || (playlist.kind === "user" && (listed || playlist.visibility === "public" || (link && playlist.visibility === "link")));
+  const canView = isOwner || (playlist.kind === "user" && (playlist.visibility === "public" || (link && playlist.visibility === "link")));
   const canEdit = canView && (isOwner || (playlist.kind === "user" && (listed || (link && playlist.editPermission === "link") || playlist.editPermission === "anyone")));
   if (action === "owner" ? !isOwner : action === "edit" ? !canEdit : !canView) throw missing();
   return { playlist, isOwner, canEdit };

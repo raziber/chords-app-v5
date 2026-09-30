@@ -21,6 +21,18 @@ When a backlog requirement is fully implemented and verified:
 
 Add newest completed work first.
 
+## 2026-09-30 — F20 — Playlist Visibility
+
+Implemented:
+- Private, public, and link visibility already existed; visibility now determines viewing independently from editor permissions.
+
+Verification:
+- Backend tests: 70 passed; `npm run check` passed.
+- Development preview not deployed from this worktree.
+
+Commit:
+- `9912ca0`
+
 ## 2026-09-30 — Q5 — Permission Changes Must Be Handled Gracefully
 
 Original request:

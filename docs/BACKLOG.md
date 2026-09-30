@@ -104,18 +104,6 @@ Recommendations should include useful discovery rather than only songs the user 
 
 ## Playlist Sharing & Permissions
 
-### F20 — Playlist Visibility
-
-Support:
-
-* private
-* public
-* anyone with the link
-
-The data model should allow additional modes later.
-
----
-
 ### F21 — Playlist Editing Permissions
 
 Editing permissions must be independent from visibility.
