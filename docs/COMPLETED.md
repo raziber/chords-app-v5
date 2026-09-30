@@ -45,11 +45,11 @@ Implemented:
 - After transposition, the reader suggests a familiar open chord shape and capo position for the displayed key when a practical match is available.
 
 Verification:
-- Focused reader tests: 12 passed; production build succeeded.
-- Full frontend suite and development preview deployment pending.
+- Focused reader tests: 12 passed; full frontend suite: 148 passed; production build succeeded.
+- Published and verified the development preview bundle (`d2e2151`).
 
 Commit:
-- Pending
+- `e3d458a`
 
 Do not duplicate detailed implementation information that is already clear from the code.
 
