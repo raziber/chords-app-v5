@@ -111,10 +111,11 @@ Implemented:
 Verification:
 - Frontend tests (146) and production build passed.
 - Backend tests (67), syntax check, and `sam validate --lint` passed.
-- Not deployed; the backend is shared with production.
+- Deployed the isolated `chords-app-dev` backend and version 0.25.0 to the development preview.
+- Confirmed the preview returns HTTP 200 and the new artist API route is protected by authentication (HTTP 401 without a token).
 
 Commit:
-- `22802ca`
+- `22802ca`, `69a3782`, `8a1b688`
 
 ---
 

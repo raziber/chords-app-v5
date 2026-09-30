@@ -6,7 +6,7 @@ Chords is the supported app for phones, tablets, and desktop browsers. It is a s
 
 Edit `web/`, run the tests, then publish a build to the public GitHub Pages development path. Check the candidate at `https://raziber.github.io/chords-app-v5/dev/`. When that candidate is approved, publish the same source to the production path at `https://raziber.github.io/chords-app-v5/`. A request to "deploy" means the development path; production is updated only when explicitly requested.
 
-The preview and production frontends use the same live AWS API and library. Playlist changes made on the preview are real account changes.
+The development preview uses the isolated `chords-app-dev` AWS API and data in `eu-north-1`. Production continues to use the live `chords-app` API and data. Preview data is separate from production data.
 
 The header shows the version from `web/package.json` on every screen. Keep `package-lock.json` in sync when changing it. Use the first number for releases worth celebrating, the second for ordinary improvements, and the third for bug fixes or small corrections. Preview and production each show the version of the build deployed there.
 

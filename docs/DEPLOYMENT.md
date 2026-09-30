@@ -29,17 +29,11 @@ The exact frontend build and publishing procedure is documented in:
 
 `web/README.md`
 
-### Important Environment Limitation
+### Development Backend
 
-The `/dev/` frontend and production frontend both use the live AWS backend.
+The `/dev/` frontend uses the isolated SAM stack `chords-app-dev` in `eu-north-1`. It has its own API, Lambda, DynamoDB tables, and S3 bucket. Its data is separate from production. The production frontend continues to use the live `chords-app` backend.
 
-Therefore `/dev/` is:
-
-* a frontend preview environment,
-* not a fully isolated development environment,
-* not a separate backend/database environment.
-
-Be careful with operations that mutate backend data.
+When a change includes backend work, deploy and verify it on `chords-app-dev` before publishing the frontend. Use that stack's `ApiUrl` output when running the preview deployment. Never deploy backend changes to the live `chords-app` stack without explicit approval.
 
 ---
 
@@ -221,6 +215,22 @@ When validating a feature against an isolated backend, pass its API URL to the
 development deployment, for example `deploy-dev -ApiBaseUrl https://...` in
 PowerShell or `scripts/deploy-dev -ApiBaseUrl https://...` in Bash. Without an
 override, builds continue to use `AWS_API_BASE_URL` from `local.properties`.
+
+For a backend change, use the existing `chords-app-dev` stack and the Google
+web client ID from ignored `local.properties`. Review the SAM change set before
+applying it, then retrieve its API URL with:
+
+```bash
+aws cloudformation describe-stacks \
+  --stack-name chords-app-dev \
+  --region eu-north-1 \
+  --profile chords-app \
+  --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue | [0]' \
+  --output text
+```
+
+Pass that URL to the preview deployment so the published frontend and backend
+stay on the same development stack.
 
 For normal PWA work:
 

@@ -180,9 +180,9 @@ Production:
 
 After validating a PWA change, deploy it to `/dev/` by default so the owner can review and test it there. Treat this development-preview deployment as part of completing the task; do not ask for separate approval first. Report the preview URL and any verification limits.
 
-Both frontends use the live AWS backend.
+The `/dev/` frontend uses the isolated `chords-app-dev` AWS stack in `eu-north-1`; the production frontend uses the live `chords-app` stack. Keep development and production data separate.
 
-Backend changes may affect production because the development frontend uses the live AWS backend. Do not deploy backend changes unless an isolated development backend is available; otherwise, finish validation and explain that the backend change is not represented in the preview. Production frontend deployment remains approval-gated.
+When a feature changes both frontend and backend, validate and deploy the backend to `chords-app-dev` first, then deploy `/dev/` configured with that stack's `ApiUrl` output. Never deploy backend changes to the live `chords-app` stack without explicit approval. Production frontend deployment remains approval-gated.
 
 Never publish production without explicit approval.
 
