@@ -20,3 +20,15 @@ export function serializePlaylistGroupOrder(songs: Song[], visibleGroupKeys: str
   const hidden = [...byKey.keys()].filter(key => !visible.has(key));
   return [...visibleGroupKeys, ...hidden].flatMap(key => byKey.get(key) ?? []).map(song => song.id);
 }
+
+/** Places the dragged group before or after the row currently under the pointer. */
+export function movePlaylistGroupKey(groupKeys: string[], draggedKey: string, targetKey: string, after: boolean): string[] {
+  const from = groupKeys.indexOf(draggedKey);
+  const target = groupKeys.indexOf(targetKey);
+  if (from < 0 || target < 0 || draggedKey === targetKey) return groupKeys;
+  const next = [...groupKeys];
+  next.splice(from, 1);
+  const targetAfterRemoval = next.indexOf(targetKey);
+  next.splice(targetAfterRemoval + (after ? 1 : 0), 0, draggedKey);
+  return next;
+}

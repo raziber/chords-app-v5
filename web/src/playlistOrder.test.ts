@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reorderPlaylistGroups, serializePlaylistGroupOrder } from './playlistOrder';
+import { movePlaylistGroupKey, reorderPlaylistGroups, serializePlaylistGroupOrder } from './playlistOrder';
 
 describe('playlist group reorder serialization', () => {
   it('moves every raw membership once while retaining variant order hidden by presentation', () => {
@@ -19,5 +19,12 @@ describe('playlist group reorder serialization', () => {
       { id: 'two-b', title: 'Two', artist: 'Artist', search_source: 'ultimate-guitar' as const },
     ];
     expect(serializePlaylistGroupOrder(songs, ['song:artist|two', 'song:artist|one'])).toEqual(['two-a', 'two-b', 'one']);
+  });
+
+  it('moves a dragged group live before or after the hovered row', () => {
+    const keys = ['one', 'two', 'three'];
+    expect(movePlaylistGroupKey(keys, 'one', 'three', true)).toEqual(['two', 'three', 'one']);
+    expect(movePlaylistGroupKey(keys, 'three', 'one', false)).toEqual(['three', 'one', 'two']);
+    expect(movePlaylistGroupKey(keys, 'missing', 'two', false)).toBe(keys);
   });
 });
