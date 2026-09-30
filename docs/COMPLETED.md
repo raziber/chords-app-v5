@@ -91,6 +91,41 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-09-30 — F13 — Playlist Song Ordering
+
+Implemented:
+- Authorized playlist collaborators can reorder songs; changes preview live, save as one operation, persist, and are reflected in the queue.
+
+Verification:
+- Frontend suite (137 tests) and production build passed.
+- Development preview deployed at version 0.24.4.
+
+Commits:
+- `dda9a0c`, `96ecd8a`, `be62ed8`, `ae0393c`, `e3bcbfd`, `2559599`
+
+## 2026-09-30 — F17 — Playlist Description
+
+Implemented:
+- Playlist descriptions can be created, edited, and displayed for personal and shared playlists; edits follow playlist permissions.
+
+Verification:
+- Frontend and backend validation passed for the feature and shared-playlist changes.
+
+Commits:
+- `09a4d47`, `a1dea1a`
+
+## 2026-09-30 — F11 — Playlist Cover Images
+
+Implemented:
+- Authorized users can upload, replace, and remove JPEG, PNG, or WebP covers, which appear on personal and shared playlists.
+
+Verification:
+- Frontend and backend validation passed for cover storage, validation, cleanup, and shared-playlist access.
+- Development preview deployed at version 0.24.4.
+
+Commits:
+- `33a191a`, `09c8544`, `a1dea1a`
+
 ## 2026-09-22 — F16 — Bulk Playlist Editing
 
 Original request:

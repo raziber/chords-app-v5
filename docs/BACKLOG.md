@@ -64,29 +64,6 @@ Requirements:
 
 ## Playlists
 
-### F11 — Playlist Cover Images
-
-Allow authorized users to:
-
-* upload a playlist cover
-* replace it
-* remove it
-
-Display the cover wherever playlists are visually represented where appropriate.
-
-Status: **Half complete.**
-
-Completed so far:
-
-* playlist owners can upload, replace, and remove private JPEG, PNG, or WebP covers
-* custom covers are displayed in place of generated playlist artwork
-
-Remaining work:
-
-* extend cover visibility and permission-aware controls to shared playlists once playlist sharing and editing permissions are implemented
-
----
-
 ### F12 — Playlist Management
 
 Playlist management should include:
@@ -99,46 +76,6 @@ Playlist management should include:
 * editing permissions
 
 Only authorized users should see or use these controls.
-
----
-
-### F13 — Playlist Song Ordering
-
-Allow authorized users to manually reorder songs.
-
-Requirements:
-
-* reordering persists
-* playlist order is respected by the queue
-* drag-and-drop is preferred where practical
-
-Status: **Half complete.**
-
-Completed so far:
-
-* playlist owners can reorder songs using drag-and-drop or accessible move controls
-* ordering persists and is respected by the queue
-
-Remaining work:
-
-* extend permission-aware ordering to shared playlists once playlist editing permissions are implemented
-
----
-
-### F17 — Playlist Description
-
-Allow playlists to have a description.
-
-Status: **Half complete.**
-
-Completed so far:
-
-* playlist owners can create and edit descriptions
-* descriptions are displayed for personal playlists in authenticated and demo modes
-
-Remaining work:
-
-* support description display and permission-aware editing for shared playlists once playlist sharing is implemented
 
 ---
 
