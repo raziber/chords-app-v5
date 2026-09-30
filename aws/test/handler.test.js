@@ -150,7 +150,7 @@ test("playlist metadata PATCH preserves the name when only a description is supp
     requestContext: { http: { method: "PATCH" }, authorizer: { jwt: { claims: { sub: "google-user" } } } },
   });
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", cover_content_type: null, cover_revision: null, kind: "user", revision: 0 });
+  assert.deepEqual(JSON.parse(result.body), { id: "practice", user_id: "google-user", name: "Practice", description: "Warm-ups", cover_content_type: null, cover_revision: null, kind: "user", revision: 0, share_id: null, owner_id: "google-user", visibility: "private", edit_permission: "owner", editor_ids: [], can_edit: true, is_owner: true });
   assert.doesNotMatch(commands.at(-1).input.UpdateExpression, /#name/);
 });
 
@@ -160,7 +160,7 @@ test("playlist order route returns a conflict when a concurrent membership chang
     tables: { library: "Library" },
     documentClient: { async send(command) {
       call += 1;
-      if (command.input.ConsistentRead) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
+      if (command.input.Key) return { Item: { kind: 'user', revision: 3, playlistId: 'set', userId: 'google-user' } };
       if (command.input.KeyConditionExpression) return { Items: [{ songId: 'one' }] };
       const error = new Error('conditional conflict'); error.name = 'ConditionalCheckFailedException'; throw error;
     } },
