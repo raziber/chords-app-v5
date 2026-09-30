@@ -15,6 +15,7 @@ Every route requires `Authorization: Bearer <Google ID token>`. API Gateway vali
 - `POST /songs/search` searches the catalog. With `ug_only: true`, it invokes the collector search.
 - `POST /songs/ingest` accepts a validated `tab_url`; with `collect: true`, it collects and caches an available source on a cache miss.
 - `POST /songs/stubs`, `GET /songs/{songId}`, and `GET /songs/by-source` manage song records.
+- `GET|PUT|DELETE /songs/{songId}/personal` stores a song version in the authenticated user's private library partition; `POST /songs/{songId}/corrections` submits that version to the pending correction table.
 - `GET /artists/{artistKey}/songs` and `GET /chord-shapes` retrieve related data.
 - `GET /library`, `POST /playlists`, `PATCH|DELETE /playlists/{playlistId}`, and `PUT|DELETE /playlists/{playlistId}/songs/{songId}` manage the signed-in library. The `/items/{songId}` spelling remains supported for compatibility.
 

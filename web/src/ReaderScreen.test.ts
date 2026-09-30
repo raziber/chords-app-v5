@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, songDirection } from './ReaderScreen';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection } from './ReaderScreen';
 import { transposeChord } from './music';
 import type { ChordShape } from './types';
 
@@ -24,6 +24,15 @@ describe('songDirection', () => {
   it('detects Hebrew songs as RTL and English songs as LTR', () => {
     expect(songDirection({ id: '1', title: 'אקדח', artist: 'אביתר בנאי', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'מילים לשיר' }] }] })).toBe('rtl');
     expect(songDirection({ id: '2', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'English lyrics' }] }] })).toBe('ltr');
+  });
+});
+
+describe('personal song text', () => {
+  it('keeps chord positions and section labels when converting edited text to reader lines', () => {
+    expect(sectionsFromPersonalText('[Verse]\nAm7       F\nWords here\n\n[Chorus]\nC  G\nSing')).toEqual([
+      { name: 'Verse', lines: [{ type: 'chords', chords: [{ chord: 'Am7', position: 0 }, { chord: 'F', position: 10 }] }, { type: 'lyrics', text: 'Words here' }, { type: 'empty' }] },
+      { name: 'Chorus', lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'G', position: 3 }] }, { type: 'lyrics', text: 'Sing' }] },
+    ]);
   });
 });
 
@@ -96,6 +105,7 @@ describe('reader display sizing', () => {
   it('applies independent lyric and chord sizes to the song sheet', () => {
     const markup = renderToStaticMarkup(createElement(ReaderScreen, {
       song: { id: '1', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'Words' }, { type: 'chords', chords: [{ chord: 'C', position: 0 }] }] }] },
+      originalSong: { id: '1', title: 'Song', artist: 'Artist' },
       library: { playlists: [], items: [] },
       songFont: 'roboto-mono',
       displayPreferences: { lyrics: 18, chords: 22 },
@@ -111,12 +121,17 @@ describe('reader display sizing', () => {
       onQueueClear: () => undefined,
       onRefresh: () => undefined,
       onError: () => undefined,
+      onSavePersonal: async () => undefined,
+      onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined,
     }));
 
     expect(markup).toContain('--lyrics-font-size:18px');
     expect(markup).toContain('--chord-font-size:22px');
     expect(markup).toContain('class="reader-artist"');
     expect(markup).toContain('More from Artist');
+    expect(markup).toContain('Personal version');
+    expect(markup).toContain('Edit my version');
   });
 });
 
@@ -124,6 +139,7 @@ describe('queue history controls', () => {
   it('enables Previous when the queue has a recently played song', () => {
     const markup = renderToStaticMarkup(createElement(ReaderScreen, {
       song: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
+      originalSong: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
       library: { playlists: [], items: [] },
       songFont: 'roboto-mono',
       displayPreferences: { lyrics: 18, chords: 22 },
@@ -145,6 +161,9 @@ describe('queue history controls', () => {
       onQueueClear: () => undefined,
       onRefresh: () => undefined,
       onError: () => undefined,
+      onSavePersonal: async () => undefined,
+      onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined,
     }));
 
     expect(markup).toContain('>‹ Previous</button>');

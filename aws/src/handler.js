@@ -17,6 +17,7 @@ import {
 } from "./services/library.js";
 import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./services/playlist-covers.js";
 import { getSharedPlaylist, playlistAccess, setPlaylistSharing } from "./services/playlist-sharing.js";
+import { deletePersonalSong, getPersonalSong, putPersonalSong, submitSongCorrection } from "./services/personal-songs.js";
 
 let defaultRepository;
 let defaultHandler;
@@ -253,6 +254,10 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         if (!found) throw Object.assign(new Error("song not found"), { statusCode: 404 });
         return response(200, { song: publicSong(found) });
       }
+      if (route === "GET /songs/{songId}/personal") return response(200, { song: await getPersonalSong(repository, userId, path.songId) });
+      if (route === "PUT /songs/{songId}/personal") return response(200, { song: await putPersonalSong(repository, userId, path.songId, body.song) });
+      if (route === "DELETE /songs/{songId}/personal") { await deletePersonalSong(repository, userId, path.songId); return response(204, null); }
+      if (route === "POST /songs/{songId}/corrections") return response(201, await submitSongCorrection(repository, userId, path.songId, body.song));
       if (route === "GET /artists/{artistKey}/songs") return response(200, await getArtistSongs(repository, path.artistKey, event.queryStringParameters ?? {}, ugCollector, tab4uClient));
       if (route === "GET /chord-shapes") return response(200, await getChordShapes(repository, event.queryStringParameters ?? {}));
       if (route === "GET /catalog/playlists") return response(200, await listCatalogPlaylists(repository));
