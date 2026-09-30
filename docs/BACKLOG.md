@@ -64,21 +64,6 @@ Requirements:
 
 ## Playlists
 
-### F12 — Playlist Management
-
-Playlist management should include:
-
-* rename
-* delete
-* change cover
-* edit description
-* privacy settings
-* editing permissions
-
-Only authorized users should see or use these controls.
-
----
-
 ### F19 — Playlist Song Suggestions
 
 Show songs that are likely to fit the playlist.
