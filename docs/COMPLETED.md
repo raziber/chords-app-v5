@@ -21,6 +21,23 @@ When a backlog requirement is fully implemented and verified:
 
 Add newest completed work first.
 
+## 2026-09-30 — F22 — Share Playlist
+
+Original request:
+- Allow sharing a URL pointing to the exact playlist.
+- Access remains subject to the playlist's permissions.
+
+Implemented:
+- Playlist sharing produces a URL with the playlist's share identifier; resolving it loads the exact playlist and checks its current viewing permissions.
+
+Verification:
+- Frontend tests: 153 passed; production build passed.
+- Backend tests: 69 passed; handler syntax check passed.
+- Regression coverage verifies encoded share URLs, exact playlist resolution, non-editor viewing, mismatched-token denial, and access revocation after visibility changes.
+
+Commit:
+- `12b68eb`
+
 ## 2026-09-30 — Q5 — Permission Changes Must Be Handled Gracefully
 
 Original request:

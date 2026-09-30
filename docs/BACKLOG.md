@@ -131,14 +131,6 @@ Viewing a playlist does not automatically grant editing rights.
 
 ---
 
-### F22 — Share Playlist
-
-Allow sharing a URL pointing to the exact playlist.
-
-Access remains subject to the playlist's permissions.
-
----
-
 ### F23 — Save Shared Playlist to Library
 
 Allow a user to add someone else's accessible playlist to their library.
