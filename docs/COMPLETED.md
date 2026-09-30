@@ -21,6 +21,23 @@ When a backlog requirement is fully implemented and verified:
 
 Add newest completed work first.
 
+## 2026-09-30 — F5 — Personal Song Editing
+
+Original request:
+- Let each user make and use a private song version while keeping the original available and allowing correction proposals.
+
+Implemented:
+- Users can save private song versions, switch to the original, restore it, and submit a version to the pending correction queue.
+- Demo edits stay in browser storage; signed-in edits and correction ownership use validated account identity.
+
+Verification:
+- Frontend: 155 tests and production build passed.
+- Backend: 71 tests, syntax check, and SAM lint passed.
+- Development preview deployment deferred for coordinated sequencing.
+
+Commit:
+- `a3de986`
+
 ## 2026-09-30 — Q5 — Permission Changes Must Be Handled Gracefully
 
 Original request:
