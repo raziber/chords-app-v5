@@ -21,6 +21,21 @@ When a backlog requirement is fully implemented and verified:
 
 Add newest completed work first.
 
+## 2026-09-30 — Q5 — Permission Changes Must Be Handled Gracefully
+
+Original request:
+- If playlist permissions change while another user has the playlist open, unauthorized actions should fail cleanly, the UI should eventually reflect the new permissions, and existing state should not corrupt or break the playlist view.
+
+Implemented:
+- Open shared playlists refresh their permission state every 30 seconds and stop displaying stale content after access is revoked.
+
+Verification:
+- Frontend tests and production build.
+- Development preview deployed.
+
+Commit:
+- Pending
+
 Keep entries concise.
 
 ## 2026-09-30 — AF5 — Alternate Reference Tuning

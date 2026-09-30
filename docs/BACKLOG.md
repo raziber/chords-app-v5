@@ -224,14 +224,6 @@ Changing devices should not require reconfiguring basic app preferences.
 
 These are not confirmed bugs.
 
-### Q5 — Permission Changes Must Be Handled Gracefully
-
-If playlist permissions change while another user has the playlist open:
-
-* unauthorized actions should fail cleanly
-* the UI should eventually reflect the new permissions
-* existing state should not corrupt or break the playlist view
-
 ---
 
 # Styling / UX

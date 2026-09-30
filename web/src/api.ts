@@ -49,9 +49,13 @@ async function request<T>(path: string, init: RequestInit = {}, mayRefresh = tru
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:session-expired'));
       throw new Error('Your session expired. Please sign in again.');
     }
-    throw new Error(await response.text() || 'Request failed');
+    throw new ApiError(response.status, await response.text() || 'Request failed');
   }
   return response.status === 204 ? undefined as T : response.json();
+}
+/** Carries the HTTP status so callers can respond to access changes without parsing server text. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); this.name = 'ApiError'; }
 }
 const coverRequests = new Map<string, Promise<Blob>>();
 async function requestCover(path: string, mayRefresh = true): Promise<Blob> {
@@ -67,7 +71,7 @@ async function requestCover(path: string, mayRefresh = true): Promise<Blob> {
       } catch { /* The shared expired-session path below handles refresh failures. */ }
     }
     if (response.status === 401) { setToken(''); if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:session-expired')); throw new Error('Your session expired. Please sign in again.'); }
-    throw new Error(await response.text() || 'Request failed');
+    throw new ApiError(response.status, await response.text() || 'Request failed');
   }
   return response.blob();
 }

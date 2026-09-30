@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { api } from './api';
+import { ApiError, api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
@@ -32,11 +32,17 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   const loadShared = async (signal?: AbortSignal) => {
     if (!sharedPlaylistId) { setSharedData(undefined); return; }
     setSharedLoading(true);
-    try { const result = await api.sharedPlaylist(sharedPlaylistId, signal); if (!signal?.aborted) setSharedData({ playlists: [result.playlist], items: result.items, songs: result.songs }); }
-    catch (cause) { if (!signal?.aborted) setError(cause instanceof Error ? cause.message : 'Could not load this shared playlist.'); }
+    try { const result = await api.sharedPlaylist(sharedPlaylistId, signal); if (!signal?.aborted) { setSharedData({ playlists: [result.playlist], items: result.items, songs: result.songs }); setError(undefined); } }
+    catch (cause) { if (!signal?.aborted) { if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) setSharedData(undefined); setError(cause instanceof Error ? cause.message : 'Could not load this shared playlist.'); } }
     finally { if (!signal?.aborted) setSharedLoading(false); }
   };
-  useEffect(() => { const controller = new AbortController(); void loadShared(controller.signal); return () => controller.abort(); }, [sharedPlaylistId]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadShared(controller.signal);
+    if (!sharedPlaylistId) return () => controller.abort();
+    const refreshTimer = window.setInterval(() => void loadShared(controller.signal), 30_000);
+    return () => { window.clearInterval(refreshTimer); controller.abort(); };
+  }, [sharedPlaylistId]);
   const refreshCurrent = async () => { if (sharedPlaylistId) await loadShared(); else await refresh(); };
 
   const playlists = [data.playlists.find(playlist => playlist.id === likedPlaylist.id) ?? likedPlaylist,
