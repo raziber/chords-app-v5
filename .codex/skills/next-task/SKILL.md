@@ -2,7 +2,7 @@
 
 name: next-task
 description: Select and implement one sensible item from docs/BACKLOG.md end-to-end. Use when the user asks to choose the next backlog item, continue through the backlog, or independently decide what should be implemented next. Do not use when the user explicitly selects a specific requirement, asks only for analysis/planning, or asks for merge/release work.
-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+---
 
 # Next Backlog Task
 
