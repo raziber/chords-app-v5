@@ -163,7 +163,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   const source = `More from ${artist}`;
   const songGroups = groupSongResults(songs);
   const groupsByKey = new Map(songGroups.map(group => [songGroupKey(group.primary), group]));
-  const songList = useSongListView(songGroups.map(group => group.primary), artist, 'Relevance');
+  const songList = useSongListView(songGroups.map(group => group.primary), artist, 'Relevance', { showEmptyFilters: true });
   const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
   const visibleGroups = (compact ? songList.songs.slice(0, 3) : songList.songs).map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>

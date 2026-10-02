@@ -1,1 +1,18 @@
-.song-list-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin:16px 0 10px}.song-list-controls label{display:grid;gap:4px;color:#aeb5a5;font-size:11px;font-weight:750}.song-list-controls select,.song-list-controls input{min-height:40px;max-width:min(210px,72vw);padding:7px 10px;border:1px solid #454a3c;border-radius:10px;background:#242720;color:#f4f3ec}.song-list-search{display:flex;width:min(240px,72vw)}.song-list-search input{width:100%;min-width:0}.song-list-search button{flex:none;color:#d9ff68;font-size:20px;padding:0 8px}.song-list-filters{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.song-list-filters button{min-height:40px;padding:8px 10px;color:#d9ff68;font-size:12px;font-weight:750}@media(max-width:520px){.song-list-controls{display:grid}.song-list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.song-list-controls select,.song-list-search{width:100%;max-width:none}.song-list-search input{width:100%;max-width:none}.song-list-filters button{align-self:end}}
+.song-list-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin:16px 0 10px}
+.song-list-controls label{display:grid;gap:4px;color:#aeb5a5;font-size:11px;font-weight:750}
+.song-list-controls select,.song-list-controls input{min-height:40px;max-width:min(210px,72vw);padding:7px 10px;border:1px solid #454a3c;border-radius:10px;background:#242720;color:#f4f3ec}
+.song-list-search{display:flex;width:min(240px,72vw)}
+.song-list-search input{width:100%;min-width:0}
+.song-list-search button{flex:none;color:#d9ff68;font-size:20px;padding:0 8px}
+.song-list-filters{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.song-list-filter-title{flex-basis:100%;color:#aeb5a5;font-size:11px;font-weight:750}
+.song-list-filter-empty{color:#aeb5a5;font-size:12px}
+.song-list-filters button{min-height:40px;padding:8px 10px;color:#d9ff68;font-size:12px;font-weight:750}
+@media(max-width:520px){
+  .song-list-controls{display:grid}
+  .song-list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .song-list-filter-title,.song-list-filter-empty{grid-column:1/-1}
+  .song-list-controls select,.song-list-search{width:100%;max-width:none}
+  .song-list-search input{width:100%;max-width:none}
+  .song-list-filters button{align-self:end}
+}

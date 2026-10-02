@@ -152,7 +152,7 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
   };
 
   const groupedResults = groupSongResults(results);
-  const songList = useSongListView(groupedResults.map(group => group.primary), query, 'Relevance', false);
+  const songList = useSongListView(groupedResults.map(group => group.primary), query, 'Relevance', { searchable: false });
   const visibleGroups = songList.songs.map(song => groupedResults.find(group => group.primary === song)!);
   const artists = matchingArtists(results, query);
 

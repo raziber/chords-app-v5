@@ -29,7 +29,7 @@ describe('song list view', () => {
   });
 
   it('offers only populated metadata and renders sorting plus useful filters', () => {
-    expect(availableSongFilters(songs)).toEqual({ artists: ['Alpha', 'Beta'], keys: ['C', 'G'], tunings: ['Drop D', 'Standard'] });
+    expect(availableSongFilters(songs)).toEqual({ artists: ['Alpha', 'Beta'], keys: ['C', 'G'], tunings: ['Drop D', 'Standard'], sources: ['catalog'], types: [] });
     const markup = renderToStaticMarkup(createElement(SongListControls, { songs, sort: 'default', filters: EMPTY_SONG_FILTERS, defaultSortLabel: 'Playlist order', onSort: () => undefined, onFilters: () => undefined }));
     expect(markup).toContain('Playlist order');
     expect(markup).toContain('aria-label="Search in songs"');
@@ -41,10 +41,27 @@ describe('song list view', () => {
     expect(markup).toContain('aria-label="Filter by tuning"');
   });
 
-  it('keeps search available on a one-artist list when metadata filters cannot narrow it', () => {
+  it('shows the filter section on an artist list with no useful metadata facets', () => {
     const artistSongs = [{ id: '1', title: 'One', artist: 'Artist' }, { id: '2', title: 'Two', artist: 'Artist' }];
-    const markup = renderToStaticMarkup(createElement(SongListControls, { songs: artistSongs, sort: 'default', filters: EMPTY_SONG_FILTERS, defaultSortLabel: 'Relevance', onSort: () => undefined, onFilters: () => undefined }));
+    const markup = renderToStaticMarkup(createElement(SongListControls, { songs: artistSongs, sort: 'default', filters: EMPTY_SONG_FILTERS, defaultSortLabel: 'Relevance', onSort: () => undefined, onFilters: () => undefined, showEmptyFilters: true }));
     expect(markup).toContain('aria-label="Search in songs"');
+    expect(markup).toContain('aria-label="Filter songs"');
+    expect(markup).toContain('No filters available for these songs.');
+    expect(markup).not.toContain('aria-label="Filter by artist"');
+  });
+
+  it('filters a single artist by provider and song type', () => {
+    const artistSongs: Song[] = [
+      { id: '1', title: 'Perfect', artist: 'Ed Sheeran', search_source: 'ultimate-guitar', type: 'Chords' },
+      { id: '2', title: 'Shape of You', artist: 'Ed Sheeran', search_source: 'tab4u', type: 'Tab' },
+      { id: '3', title: 'Photograph', artist: 'Ed Sheeran', search_source: 'catalog', source_attributions: ['catalog', 'ultimate-guitar'], type: 'Chords' },
+    ];
+    expect(filterAndSortSongs(artistSongs, 'default', { ...EMPTY_SONG_FILTERS, source: 'ultimate-guitar' }).map(song => song.id)).toEqual(['1', '3']);
+    expect(filterAndSortSongs(artistSongs, 'default', { ...EMPTY_SONG_FILTERS, source: 'tab4u', type: 'Tab' }).map(song => song.id)).toEqual(['2']);
+    const markup = renderToStaticMarkup(createElement(SongListControls, { songs: artistSongs, sort: 'default', filters: EMPTY_SONG_FILTERS, defaultSortLabel: 'Relevance', onSort: () => undefined, onFilters: () => undefined, showEmptyFilters: true }));
+    expect(markup).toContain('aria-label="Filter by source"');
+    expect(markup).toContain('Ultimate Guitar');
+    expect(markup).toContain('aria-label="Filter by type"');
     expect(markup).not.toContain('aria-label="Filter by artist"');
   });
 });
