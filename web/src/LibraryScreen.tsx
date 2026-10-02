@@ -4,7 +4,6 @@ import { ApiError, api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
-import { filterPlaylistSongs } from './playlistSearch';
 import { groupSongResults, songGroupKey } from './SearchScreen';
 import { movePlaylistGroupKey, serializePlaylistGroupOrder } from './playlistOrder';
 import { SongActionsMenu } from './SongActionsMenu';
@@ -164,7 +163,6 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, edit, delet
 }
 
 function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit, share, saveShared }: { playlist: Playlist; songs: Song[]; shared: boolean; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void; share: () => void; saveShared: () => void }) {
-  const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [draftGroupKeys, setDraftGroupKeys] = useState<string[]>([]);
@@ -174,19 +172,18 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const targets = playlists.filter(candidate => candidate.id !== playlist.id && candidate.kind !== 'saved');
   const [targetId, setTargetId] = useState(targets[0]?.id ?? '');
-  const filteredSongs = filterPlaylistSongs(songs, query);
-  const filteredGroups = groupSongResults(filteredSongs);
-  const songList = useSongListView(filteredGroups.map(group => group.primary), playlist.id, 'Playlist order');
-  const groups = songList.songs.map(song => filteredGroups.find(group => group.primary === song)!);
+  const allGroups = groupSongResults(songs);
+  const songList = useSongListView(allGroups.map(group => group.primary), playlist.id, 'Playlist order');
+  const groups = songList.songs.map(song => allGroups.find(group => group.primary === song)!);
   // The reader receives every membership in persisted playlist order, including versions hidden under a result group.
   const queue = songs;
   const selectedSongs = queue.filter(song => selectedIds.has(song.id));
-  const narrowed = Boolean(query.trim() || songList.isFiltered);
+  const narrowed = songList.isFiltered;
   const { canEdit, isOwner } = playlistManagementAccess(playlist, shared);
   const alreadySaved = Boolean(playlist.share_id && playlists.some(item => item.kind === 'saved' && item.share_id === playlist.share_id));
   const reorderEnabled = playlist.kind === 'user' && canEdit && !selecting && !narrowed && songList.isDefault;
-  const groupKeys = filteredGroups.map(group => songGroupKey(group.primary));
-  const displayedGroups = reordering ? draftGroupKeys.map(key => filteredGroups.find(group => songGroupKey(group.primary) === key)).filter((group): group is typeof filteredGroups[number] => Boolean(group)) : groups;
+  const groupKeys = allGroups.map(group => songGroupKey(group.primary));
+  const displayedGroups = reordering ? draftGroupKeys.map(key => allGroups.find(group => songGroupKey(group.primary) === key)).filter((group): group is typeof allGroups[number] => Boolean(group)) : groups;
   const startReordering = () => { setDraftGroupKeys(groupKeys); setReordering(true); };
   const cancelReordering = () => { setDraftGroupKeys([]); setDraggedGroupKey(undefined); setDragTargetKey(undefined); setDragTargetAfter(false); setReordering(false); };
   const moveGroup = (from: number, to: number) => {
@@ -214,7 +211,6 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
     <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1>{!reordering && <div className="playlist-detail-actions">{shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}{groups.length > 1 && reorderEnabled && <button type="button" className="playlist-reorder-launch" onClick={startReordering}><span aria-hidden="true">⠿</span> Reorder songs</button>}<button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>{queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}{playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}</div>}</div>
     {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><span aria-hidden="true">⠿</span><div><strong>Reorder songs</strong><small>Drag a song to preview its new position. Save when you’re done.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving…' : 'Save order'}</button></div></div>}
     {!reordering && playlist.kind === 'user' && canEdit && <div className="playlist-cover-actions"><label className="edit-playlist">Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" className="delete-playlist" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</div>}
-    {!reordering && songs.length > 0 && <label className="search playlist-search" htmlFor="playlist-song-search"><span aria-hidden="true">⌕</span><input id="playlist-song-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search in playlist" />{query && <button type="button" aria-label="Clear playlist search" onClick={() => setQuery('')}>×</button>}</label>}
     {!reordering && playlist.kind === 'user' && canEdit && <button type="button" className="edit-playlist" onClick={edit}>Edit playlist</button>}
     {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
     {!reordering && songList.controls}
@@ -224,7 +220,7 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
       const groupKey = songGroupKey(primary);
       return <PlaylistSong key={primary.id} playlist={playlist} song={primary} groupKey={groupKey} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} selecting={selecting} selected={selectedIds.has(primary.id)} toggleSelected={() => toggleSong(primary.id)} reorderEnabled={reordering} dragSource={draggedGroupKey === groupKey} dragTarget={dragTargetKey === groupKey && draggedGroupKey !== groupKey} dragTargetAfter={dragTargetAfter} onDragStart={() => { setDraggedGroupKey(groupKey); setDragTargetKey(undefined); setDragTargetAfter(false); }} onDragEnd={() => { setDraggedGroupKey(undefined); setDragTargetKey(undefined); }} onDragOver={(after) => { setDragTargetKey(groupKey); setDragTargetAfter(after); moveDraggedGroup(groupKey, after); }} index={index} count={displayedGroups.length} moveGroup={moveGroup} />;
     })}</div>
-    {!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && groups.length === 0 && <div className="empty playlist-filter-empty">{query.trim() && !songList.isFiltered ? `No songs match “${query.trim()}”.` : 'No songs match the current filters.'}</div>}
+    {!songs.length && <div className="empty">This playlist is ready for songs.</div>}{songs.length > 0 && groups.length === 0 && <div className="empty playlist-filter-empty">No songs match the current search or filters.</div>}
   </div>;
 }
 

@@ -4,9 +4,9 @@ import type { Song } from './types';
 import './song-list-view.css';
 
 export type SongSort = 'default' | 'title' | 'artist' | 'key' | 'bpm';
-export type SongFilters = { artist: string; key: string; tuning: string };
+export type SongFilters = { search: string; artist: string; key: string; tuning: string };
 
-export const EMPTY_SONG_FILTERS: SongFilters = { artist: '', key: '', tuning: '' };
+export const EMPTY_SONG_FILTERS: SongFilters = { search: '', artist: '', key: '', tuning: '' };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const normalized = (value?: string) => value?.trim().replace(/\s+/g, ' ').toLocaleLowerCase() ?? '';
@@ -20,7 +20,8 @@ function compareOptional(left: string | number | undefined, right: string | numb
 /** Returns a new visible list when controls are active and the original array for the default view. */
 export function filterAndSortSongs(songs: Song[], sort: SongSort, filters: SongFilters): Song[] {
   const filtered = songs.filter(song =>
-    (!filters.artist || normalized(song.artist) === normalized(filters.artist))
+    (!filters.search || normalized(`${song.title} ${song.artist}`).includes(normalized(filters.search)))
+    && (!filters.artist || normalized(song.artist) === normalized(filters.artist))
     && (!filters.key || normalized(song.tonality) === normalized(filters.key))
     && (!filters.tuning || normalized(song.tuning) === normalized(filters.tuning)));
   if (sort === 'default') return filtered.length === songs.length ? songs : filtered;
@@ -50,31 +51,32 @@ export function availableSongFilters(songs: Song[]) {
   };
 }
 
-export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void }) {
-  if (songs.length < 2) return null;
+export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters, searchable = true }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void; searchable?: boolean }) {
+  if (!songs.length) return null;
   const options = availableSongFilters(songs);
   const bpmCount = new Set(songs.flatMap(song => song.bpm == null ? [] : [song.bpm])).size;
   const hasFilters = options.artists.length > 1 || options.keys.length > 1 || options.tunings.length > 1;
-  const activeFilters = Boolean(filters.artist || filters.key || filters.tuning);
+  const activeFilters = Boolean(filters.search || filters.artist || filters.key || filters.tuning);
   const filter = (name: keyof SongFilters, value: string) => onFilters({ ...filters, [name]: value });
   const select = (label: string, name: keyof SongFilters, values: string[]): ReactNode => values.length > 1 && <label><span>{label}</span><select aria-label={`Filter by ${label.toLocaleLowerCase()}`} value={filters[name]} onChange={event => filter(name, event.currentTarget.value)}><option value="">All</option>{values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>;
 
   return <section className="song-list-controls" aria-label="Song list controls">
+    {searchable && <label><span>Search in songs</span><span className="song-list-search"><input type="search" aria-label="Search in songs" value={filters.search} onChange={event => filter('search', event.currentTarget.value)} placeholder="Title or artist" />{filters.search && <button type="button" aria-label="Clear song search" onClick={() => filter('search', '')}>×</button>}</span></label>}
     <label><span>Sort</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A–Z</option>{options.artists.length > 1 && <option value="artist">Artist A–Z</option>}{options.keys.length > 1 && <option value="key">Key A–Z</option>}{bpmCount > 1 && <option value="bpm">BPM low–high</option>}</select></label>
     {hasFilters && <div className="song-list-filters" aria-label="Filter songs">{select('Artist', 'artist', options.artists)}{select('Key', 'key', options.keys)}{select('Tuning', 'tuning', options.tunings)}{activeFilters && <button type="button" onClick={() => onFilters(EMPTY_SONG_FILTERS)}>Clear filters</button>}</div>}
   </section>;
 }
 
 /** Owns temporary controls and resets them when the containing search, playlist, or artist changes. */
-export function useSongListView(songs: Song[], resetKey: string, defaultSortLabel: string) {
+export function useSongListView(songs: Song[], resetKey: string, defaultSortLabel: string, searchable = true) {
   const [sort, setSort] = useState<SongSort>('default');
   const [filters, setFilters] = useState<SongFilters>(EMPTY_SONG_FILTERS);
   useEffect(() => { setSort('default'); setFilters(EMPTY_SONG_FILTERS); }, [resetKey]);
   const visibleSongs = useMemo(() => filterAndSortSongs(songs, sort, filters), [songs, sort, filters]);
   return {
     songs: visibleSongs,
-    isDefault: sort === 'default' && !filters.artist && !filters.key && !filters.tuning,
-    isFiltered: Boolean(filters.artist || filters.key || filters.tuning),
-    controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} onSort={setSort} onFilters={setFilters}/>,
+    isDefault: sort === 'default' && !filters.search && !filters.artist && !filters.key && !filters.tuning,
+    isFiltered: Boolean(filters.search || filters.artist || filters.key || filters.tuning),
+    controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} onSort={setSort} onFilters={setFilters} searchable={searchable}/>,
   };
 }
