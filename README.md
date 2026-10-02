@@ -70,7 +70,7 @@ The production site is:
 
 Production publishing requires explicit approval.
 
-Both sites use the live AWS backend, so the `/dev/` path is a frontend preview rather than a separate backend/data environment.
+The sites use separate API and Lambda stacks, but share the production catalog and library DynamoDB tables and content bucket. Changes made in `/dev/` can affect the shared data. Correction submissions remain separate until the production correction table is deployed.
 
 ---
 

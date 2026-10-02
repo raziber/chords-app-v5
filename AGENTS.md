@@ -180,7 +180,7 @@ Production:
 
 The owner is the only developer, and `/dev/` is their personal preview. After implementing and validating a PWA change, deploy it to `/dev/` promptly as part of completing the task; do not wait for a separate deploy request or ask for approval. Report the preview URL and any verification limits.
 
-The `/dev/` frontend uses the isolated `chords-app-dev` AWS stack in `eu-north-1`; the production frontend uses the live `chords-app` stack. Keep development and production data separate.
+The `/dev/` frontend uses the `chords-app-dev` API and Lambda in `eu-north-1`; production uses `chords-app`. Both backends use the production catalog, library, playlist, search, and related DynamoDB tables and content bucket so data stays in sync. The dev correction table remains separate until the production correction table is deployed. Keep the API stacks separate and deploy dev backend changes with `scripts/review-dev-backend.ps1` so its data references remain shared.
 
 When a feature changes both frontend and backend, validate and deploy the backend to `chords-app-dev` first, then deploy `/dev/` configured with that stack's `ApiUrl` output. Never deploy backend changes to the live `chords-app` stack without explicit approval. Production frontend deployment remains approval-gated.
 

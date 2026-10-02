@@ -138,9 +138,9 @@ Production:
 
 `https://raziber.github.io/chords-app-v5/`
 
-Both frontends currently use the live AWS backend.
+The `/dev/` frontend uses the `chords-app-dev` API and Lambda, while production uses `chords-app`. Both backends use the production catalog and library DynamoDB tables and content bucket. Dev correction submissions use a separate table until the production correction table is deployed.
 
-Therefore `/dev/` is a frontend preview, not a fully isolated development/data environment.
+Therefore `/dev/` previews backend changes while showing the same catalog and library data as production.
 
 ---
 

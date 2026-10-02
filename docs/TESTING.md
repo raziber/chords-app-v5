@@ -240,7 +240,7 @@ For PWA changes, after automated validation succeeds, deploy to:
 
 Then verify the actual changed behavior.
 
-The preview uses the live AWS backend, so avoid careless destructive operations against real data.
+The preview uses a separate API and Lambda with the production catalog and library DynamoDB tables and content bucket, so changes to that data appear on both sites. Correction submissions remain separate until the production correction table is deployed.
 
 ---
 

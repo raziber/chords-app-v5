@@ -6,7 +6,7 @@ Chords is the supported app for phones, tablets, and desktop browsers. It is a s
 
 Edit `web/`, run the tests, then publish a build to the public GitHub Pages development path. Check the candidate at `https://raziber.github.io/chords-app-v5/dev/`. When that candidate is approved, publish the same source to the production path at `https://raziber.github.io/chords-app-v5/`. A request to "deploy" means the development path; production is updated only when explicitly requested.
 
-The development preview uses the isolated `chords-app-dev` AWS API and data in `eu-north-1`. Production continues to use the live `chords-app` API and data. Preview data is separate from production data.
+The development preview uses the `chords-app-dev` AWS API and Lambda in `eu-north-1`; production uses `chords-app`. Both backends use the production catalog and library DynamoDB tables and content bucket, so changes to those data appear on both sites. Dev correction submissions remain separate until the production correction table is deployed.
 
 The header shows the version from `web/package.json` on every screen. Keep `package-lock.json` in sync when changing it. Use the first number for releases worth celebrating, the second for ordinary improvements, and the third for bug fixes or small corrections. Preview and production each show the version of the build deployed there.
 
@@ -22,7 +22,7 @@ Without both public `VITE_` values, the app deliberately runs in **Demo mode**. 
 
 ## Build for the live service
 
-The ignored root `local.properties` holds the public production AWS API URL and Google OAuth web client ID. Deploy the development preview with `scripts/deploy-preview.ps1` from the repository root. It reads the isolated `chords-app-dev` stack's `ApiUrl` and rejects any different API URL. For a local build of the GitHub Pages development path, pass that dev `ApiUrl` explicitly:
+The ignored root `local.properties` holds the public production AWS API URL and Google OAuth web client ID. Deploy the development preview with `scripts/deploy-preview.ps1` from the repository root. It reads the `chords-app-dev` stack's `ApiUrl`, verifies that its Lambda uses the shared production data mode, and rejects any different API URL. For a local build of the GitHub Pages development path, pass that dev `ApiUrl` explicitly:
 
 ```powershell
 cd web

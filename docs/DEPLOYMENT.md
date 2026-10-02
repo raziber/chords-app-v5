@@ -31,9 +31,9 @@ The exact frontend build and publishing procedure is documented in:
 
 ### Development Backend
 
-The `/dev/` frontend uses the isolated SAM stack `chords-app-dev` in `eu-north-1`. It has its own API, Lambda, DynamoDB tables, and S3 bucket. Its data is separate from production. The production frontend continues to use the live `chords-app` backend.
+The `/dev/` frontend uses the `chords-app-dev` API and Lambda in `eu-north-1`. Its Lambda uses the production catalog, library, playlist, search, and related DynamoDB tables and content bucket, so preview and production show the same data. The production frontend uses the live `chords-app` API and Lambda. The dev stack still owns older local data resources; only its correction table remains selected until the production correction table is deployed.
 
-When a change includes backend work, deploy and verify it on `chords-app-dev` before publishing the frontend. Use that stack's `ApiUrl` output when running the preview deployment. Never deploy backend changes to the live `chords-app` stack without explicit approval.
+When a change includes backend work, run `scripts/review-dev-backend.ps1` from the repository root to build a dev change set with the current production resource names. Review and execute that change set, then verify `chords-app-dev` before publishing the frontend. Use that stack's `ApiUrl` output when running the preview deployment. Dev API writes affect the shared production data. Never deploy backend changes to the live `chords-app` stack without explicit approval.
 
 ---
 
@@ -211,14 +211,13 @@ source ~/.bashrc
 
 Then run `deploy-dev` or `deploy-prod` from any directory. These entrypoints
 call the same PowerShell workflows, so Bash environments also need `pwsh`.
-When validating a feature against an isolated backend, pass its API URL to the
-development deployment, for example `deploy-dev -ApiBaseUrl https://...` in
-PowerShell or `scripts/deploy-dev -ApiBaseUrl https://...` in Bash. Without an
-override, builds continue to use `AWS_API_BASE_URL` from `local.properties`.
+The development deployment reads the `chords-app-dev` API URL and checks that
+the stack uses shared production data. It does not use the production API URL
+from `local.properties` for `/dev/`.
 
-For a backend change, use the existing `chords-app-dev` stack and the Google
-web client ID from ignored `local.properties`. Review the SAM change set before
-applying it, then retrieve its API URL with:
+For a backend change, run `scripts/review-dev-backend.ps1` to build a change
+set for `chords-app-dev` using the current production table and bucket names.
+Review the change set before applying it, then retrieve its API URL with:
 
 ```bash
 aws cloudformation describe-stacks \

@@ -6,6 +6,28 @@ Parameters:
   GoogleClientId:
     Type: String
     Description: OAuth web client ID accepted in Google ID-token aud claims
+  DataEnvironmentMode:
+    Type: String
+    Default: isolated
+    AllowedValues: [isolated, production]
+    Description: Selects this stack's data resources or the shared production data resources
+  SharedSongsTableName: { Type: String, Default: '' }
+  SharedSongAliasesTableName: { Type: String, Default: '' }
+  SharedSongSearchTableName: { Type: String, Default: '' }
+  SharedChordShapesTableName: { Type: String, Default: '' }
+  SharedUserLibraryTableName: { Type: String, Default: '' }
+  SharedPlaylistSharesTableName: { Type: String, Default: '' }
+  SharedCatalogPlaylistsTableName: { Type: String, Default: '' }
+  SharedIngestionStateTableName: { Type: String, Default: '' }
+  SharedArtistsTableName: { Type: String, Default: '' }
+  SharedSongCorrectionsTableName: { Type: String, Default: '' }
+  SharedContentBucketName: { Type: String, Default: '' }
+
+Conditions:
+  UseProductionData: !Equals [!Ref DataEnvironmentMode, production]
+  UseSharedCorrections: !And
+    - !Condition UseProductionData
+    - !Not [!Equals [!Ref SharedSongCorrectionsTableName, '']]
 
 Globals:
   Function:
@@ -16,17 +38,17 @@ Globals:
     Tracing: Active
     Environment:
       Variables:
-        SONGS_TABLE: !Ref SongsTable
-        SONG_ALIASES_TABLE: !Ref SongAliasesTable
-        SONG_SEARCH_TABLE: !Ref SongSearchTable
-        CHORD_SHAPES_TABLE: !Ref ChordShapesTable
-        USER_LIBRARY_TABLE: !Ref UserLibraryTable
-        PLAYLIST_SHARES_TABLE: !Ref PlaylistSharesTable
-        CATALOG_PLAYLISTS_TABLE: !Ref CatalogPlaylistsTable
-        INGESTION_STATE_TABLE: !Ref IngestionStateTable
-        ARTISTS_TABLE: !Ref ArtistsTable
-        SONG_CORRECTIONS_TABLE: !Ref SongCorrectionsTable
-        CONTENT_BUCKET: !Ref ContentBucket
+        SONGS_TABLE: !If [UseProductionData, !Ref SharedSongsTableName, !Ref SongsTable]
+        SONG_ALIASES_TABLE: !If [UseProductionData, !Ref SharedSongAliasesTableName, !Ref SongAliasesTable]
+        SONG_SEARCH_TABLE: !If [UseProductionData, !Ref SharedSongSearchTableName, !Ref SongSearchTable]
+        CHORD_SHAPES_TABLE: !If [UseProductionData, !Ref SharedChordShapesTableName, !Ref ChordShapesTable]
+        USER_LIBRARY_TABLE: !If [UseProductionData, !Ref SharedUserLibraryTableName, !Ref UserLibraryTable]
+        PLAYLIST_SHARES_TABLE: !If [UseProductionData, !Ref SharedPlaylistSharesTableName, !Ref PlaylistSharesTable]
+        CATALOG_PLAYLISTS_TABLE: !If [UseProductionData, !Ref SharedCatalogPlaylistsTableName, !Ref CatalogPlaylistsTable]
+        INGESTION_STATE_TABLE: !If [UseProductionData, !Ref SharedIngestionStateTableName, !Ref IngestionStateTable]
+        ARTISTS_TABLE: !If [UseProductionData, !Ref SharedArtistsTableName, !Ref ArtistsTable]
+        SONG_CORRECTIONS_TABLE: !If [UseSharedCorrections, !Ref SharedSongCorrectionsTableName, !Ref SongCorrectionsTable]
+        CONTENT_BUCKET: !If [UseProductionData, !Ref SharedContentBucketName, !Ref ContentBucket]
 
 Resources:
   Api:
@@ -54,17 +76,24 @@ Resources:
       CodeUri: .
       Handler: src/handler.handler
       Policies:
-        - DynamoDBCrudPolicy: { TableName: !Ref SongsTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref SongAliasesTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref SongSearchTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref ChordShapesTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref UserLibraryTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref PlaylistSharesTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref CatalogPlaylistsTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref IngestionStateTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref ArtistsTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref SongCorrectionsTable }
-        - S3CrudPolicy: { BucketName: !Ref ContentBucket }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedSongsTableName, !Ref SongsTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedSongAliasesTableName, !Ref SongAliasesTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedSongSearchTableName, !Ref SongSearchTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedChordShapesTableName, !Ref ChordShapesTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedUserLibraryTableName, !Ref UserLibraryTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedPlaylistSharesTableName, !Ref PlaylistSharesTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedCatalogPlaylistsTableName, !Ref CatalogPlaylistsTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedIngestionStateTableName, !Ref IngestionStateTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseProductionData, !Ref SharedArtistsTableName, !Ref ArtistsTable] }
+        - DynamoDBCrudPolicy: { TableName: !If [UseSharedCorrections, !Ref SharedSongCorrectionsTableName, !Ref SongCorrectionsTable] }
+        - Statement:
+            - Sid: ContentBucketObjectAccess
+              Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !If
+                - UseProductionData
+                - !Sub 'arn:${AWS::Partition}:s3:::${SharedContentBucketName}/*'
+                - !Sub 'arn:${AWS::Partition}:s3:::${ContentBucket}/*'
       Events:
         SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
         IngestSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/ingest } }

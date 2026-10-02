@@ -40,6 +40,10 @@ try {
         throw 'Could not read the ApiUrl output from chords-app-dev.'
     }
     $devApiUrl = $devApiOutput.Trim()
+    $devDataMode = & aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`DataEnvironmentMode`].ParameterValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($devDataMode) -or $devDataMode.Trim() -ne 'production') {
+        throw 'The preview backend must use the shared production data resources.'
+    }
     if (-not [string]::IsNullOrWhiteSpace($ApiBaseUrl) -and $ApiBaseUrl.TrimEnd('/') -ne $devApiUrl.TrimEnd('/')) {
         throw 'The preview API URL must match the ApiUrl output from chords-app-dev.'
     }
