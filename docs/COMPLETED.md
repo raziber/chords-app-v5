@@ -203,7 +203,7 @@ Implemented:
 
 Verification:
 - Added focused LTR and RTL wrapping tests; all frontend tests and the production build passed.
-- Development preview deployment and narrow-screen manual review are pending.
+- Published version 0.30.2 to the development preview and confirmed the fresh page references the new bundle. A browser binary was unavailable for live narrow-screen visual review.
 
 Commit:
 - `4850e85`
