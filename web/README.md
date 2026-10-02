@@ -22,11 +22,12 @@ Without both public `VITE_` values, the app deliberately runs in **Demo mode**. 
 
 ## Build for the live service
 
-The ignored root `local.properties` holds the public AWS API URL and Google OAuth web client ID. Build for the GitHub Pages development path:
+The ignored root `local.properties` holds the public production AWS API URL and Google OAuth web client ID. Deploy the development preview with `scripts/deploy-preview.ps1` from the repository root. It reads the isolated `chords-app-dev` stack's `ApiUrl` and rejects any different API URL. For a local build of the GitHub Pages development path, pass that dev `ApiUrl` explicitly:
 
 ```powershell
 cd web
-.\scripts\build-live.ps1 -BasePath /chords-app-v5/dev/
+$devApiUrl = (aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --profile chords-app --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text).Trim()
+.\scripts\build-live.ps1 -BasePath /chords-app-v5/dev/ -ApiBaseUrl $devApiUrl
 ```
 
 For production on GitHub Pages, build the approved source at `/chords-app-v5/`:

@@ -33,15 +33,18 @@ foreach ($line in Get-Content -LiteralPath $propertiesPath) {
     $properties[$trimmed.Substring(0, $separator).Trim()] = $trimmed.Substring($separator + 1).Trim()
 }
 
-$apiBaseUrl = if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) { $properties['AWS_API_BASE_URL'] } else { $ApiBaseUrl.Trim() }
+if ($BasePath -eq '/chords-app-v5/dev/' -and [string]::IsNullOrWhiteSpace($ApiBaseUrl)) {
+    throw 'Development builds require -ApiBaseUrl from the chords-app-dev stack.'
+}
+$resolvedApiBaseUrl = if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) { $properties['AWS_API_BASE_URL'] } else { $ApiBaseUrl.Trim() }
 $googleClientId = $properties['GOOGLE_WEB_CLIENT_ID']
 
-if ([string]::IsNullOrWhiteSpace($apiBaseUrl) -or [string]::IsNullOrWhiteSpace($googleClientId)) {
+if ([string]::IsNullOrWhiteSpace($resolvedApiBaseUrl) -or [string]::IsNullOrWhiteSpace($googleClientId)) {
     throw 'local.properties must define non-empty AWS_API_BASE_URL and GOOGLE_WEB_CLIENT_ID values.'
 }
 
 $apiUri = $null
-if (-not [Uri]::TryCreate($apiBaseUrl, [UriKind]::Absolute, [ref]$apiUri) -or $apiUri.Scheme -ne 'https' -or [string]::IsNullOrWhiteSpace($apiUri.Host)) {
+if (-not [Uri]::TryCreate($resolvedApiBaseUrl, [UriKind]::Absolute, [ref]$apiUri) -or $apiUri.Scheme -ne 'https' -or [string]::IsNullOrWhiteSpace($apiUri.Host)) {
     throw 'AWS_API_BASE_URL must be an absolute HTTPS URL.'
 }
 
@@ -52,7 +55,7 @@ if ($googleClientId -notmatch '^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$') 
 Push-Location $webRoot
 try {
     # Vite reads these only for this build process. The script never writes a .env file.
-    $env:VITE_AWS_API_BASE_URL = $apiBaseUrl
+    $env:VITE_AWS_API_BASE_URL = $resolvedApiBaseUrl
     $env:VITE_GOOGLE_WEB_CLIENT_ID = $googleClientId
     $env:VITE_BASE_PATH = $BasePath
 

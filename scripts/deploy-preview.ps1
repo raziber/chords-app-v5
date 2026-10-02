@@ -35,6 +35,15 @@ try {
         throw 'The working tree is not clean. Commit or stash all changes before deploying.'
     }
 
+    $devApiOutput = & aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --profile chords-app --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($devApiOutput)) {
+        throw 'Could not read the ApiUrl output from chords-app-dev.'
+    }
+    $devApiUrl = $devApiOutput.Trim()
+    if (-not [string]::IsNullOrWhiteSpace($ApiBaseUrl) -and $ApiBaseUrl.TrimEnd('/') -ne $devApiUrl.TrimEnd('/')) {
+        throw 'The preview API URL must match the ApiUrl output from chords-app-dev.'
+    }
+
     Write-Host 'Running PWA tests...'
     Push-Location $webRoot
     try {
@@ -49,12 +58,7 @@ try {
 
     Write-Host 'Building the GitHub Pages development preview...'
     $buildScript = Join-Path $webRoot 'scripts\build-live.ps1'
-    if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) {
-        & $buildScript -BasePath '/chords-app-v5/dev/'
-    }
-    else {
-        & $buildScript -BasePath '/chords-app-v5/dev/' -ApiBaseUrl $ApiBaseUrl
-    }
+    & $buildScript -BasePath '/chords-app-v5/dev/' -ApiBaseUrl $devApiUrl
     if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
         throw 'The preview build did not create web/dist/index.html.'
     }
