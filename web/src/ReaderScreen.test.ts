@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection } from './ReaderScreen';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection, wrapChordedLine } from './ReaderScreen';
 import { transposeChord } from './music';
 import type { ChordShape } from './types';
 
@@ -46,6 +46,22 @@ describe('chordDisplayOffsets', () => {
   it('keeps transposed chord names from overlapping after mirroring', () => {
     const chords = [{ chord: 'C', position: 0 }, { chord: 'D', position: 2 }];
     expect(chordDisplayOffsets(chords, ['C#m', 'D#m'], true)).toEqual([4, 0]);
+  });
+});
+
+describe('wrapChordedLine', () => {
+  it('wraps lyrics and carries each chord to the row containing its lyric position', () => {
+    expect(wrapChordedLine([{ chord: 'C', position: 1 }, { chord: 'G', position: 7 }], ['C', 'G'], 'abcdefghij', 5, false)).toEqual([
+      { lyrics: 'abcde', chords: [{ chord: 'C', source: 'C', position: 1 }] },
+      { lyrics: 'fghij', chords: [{ chord: 'G', source: 'G', position: 2 }] },
+    ]);
+  });
+
+  it('mirrors chord placement within wrapped RTL rows', () => {
+    expect(wrapChordedLine([{ chord: 'C', position: 1 }, { chord: 'G', position: 7 }], ['C', 'G'], 'abcdefghij', 5, true)).toEqual([
+      { lyrics: 'abcde', chords: [{ chord: 'C', source: 'C', position: 3 }] },
+      { lyrics: 'fghij', chords: [{ chord: 'G', source: 'G', position: 2 }] },
+    ]);
   });
 });
 

@@ -8,3 +8,10 @@
 .reader-artist{color:#a5a79e;font-size:13px;padding:0;text-align:left;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;width:max-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reader-artist:hover,.reader-artist:focus-visible{color:#d9ff68;text-decoration-color:currentColor}
 .capo-suggestion{margin:8px 0 14px;padding:9px 12px;border:1px solid #454b3e;border-radius:10px;background:#1d1f19;color:#aeb4a7;font-size:12px}.capo-suggestion strong{color:#d9ff68}
 .capo-suggestion{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.capo-suggestion>span{color:#aeb4a7}.capo-suggestion>button{min-height:38px;padding:7px 11px;border:1px solid #59604c;border-radius:9px;background:#30352b;color:#d9ff68;font-weight:750}.capo-suggestion>button:hover,.capo-suggestion>button:focus-visible{background:#3b4331;outline:2px solid #d9ff68;outline-offset:2px}.capo-suggestion.active{border-color:#738b43}.capo-suggestion small{flex-basis:100%;color:#aeb4a7;font-size:11px}
+
+/* Paired chord and lyric rows wrap together so every chord stays on its lyric column. */
+.sheet{overflow-x:hidden}
+.song-lines{min-width:0;width:100%}
+.chorded-line{min-width:0;max-width:100%;overflow:hidden}
+.chorded-line .chords{height:1.5em;min-width:0;width:100%;overflow:hidden}
+.chorded-line pre{max-width:100%;overflow:hidden;white-space:pre}

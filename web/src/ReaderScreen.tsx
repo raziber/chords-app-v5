@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { api } from './api';
 import { ArtistScreen } from './ArtistScreen';
 import type { SongFont } from './hebrewFont';
@@ -92,8 +92,8 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song['secti
   return sections;
 }
 
-export function chordDisplayOffsets(chords: { chord: string; position: number }[], names: string[], rtl: boolean): number[] {
-  const lineWidth = Math.max(0, ...chords.map((chord, index) => chord.position + names[index].length));
+export function chordDisplayOffsets(chords: { chord: string; position: number }[], names: string[], rtl: boolean, minimumWidth = 0): number[] {
+  const lineWidth = Math.max(minimumWidth, ...chords.map((chord, index) => chord.position + names[index].length));
   const raw = chords.map((chord, index) => rtl ? lineWidth - chord.position - names[index].length : chord.position);
   const offsets = raw.slice();
   let end = -1;
@@ -102,6 +102,23 @@ export function chordDisplayOffsets(chords: { chord: string; position: number }[
     end = offsets[index] + names[index].length;
   });
   return offsets;
+}
+
+/** Splits a chord-and-lyric line into rows while keeping chord positions relative to each lyric row. */
+export function wrapChordedLine(chords: { chord: string; position: number }[], names: string[], lyrics: string, columns: number, rtl: boolean) {
+  const width = Math.max(1, columns);
+  const count = Math.max(lyrics.length, ...chords.map((chord, index) => chord.position + names[index].length));
+  return Array.from({ length: Math.max(1, Math.ceil(count / width)) }, (_, row) => {
+    const start = row * width, end = Math.min(count, start + width);
+    const local = chords.flatMap((chord, index) => chord.position >= start && chord.position < end
+      ? [{ chord: names[index], source: chord.chord, position: chord.position - start, name: names[index] }]
+      : []);
+    const localOffsets = chordDisplayOffsets(local, local.map(chord => chord.name), rtl, end - start);
+    return {
+      lyrics: lyrics.slice(start, end),
+      chords: local.map((chord, index) => ({ chord: chord.chord, source: chord.source, position: localOffsets[index] })),
+    };
+  });
 }
 
 type DisplayBarre = { fret: number; startString: number; endString: number };
@@ -154,7 +171,7 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
     {queue.songs.length > 0 && <div className="queue-controls"><button type="button" disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>‹ Previous</button><button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>Queue · {queue.songs.length}</button><button type="button" disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0} onClick={() => onQueueMove(queue.currentIndex + 1)}>Next ›</button></div>}
     {versions.length > 0 && <details className="versions"><summary>Versions ({versions.length})</summary>{versions.map(version => <button key={String(version.id)} onClick={() => onSong({ id:String(version.id), title:version.song_name || activeSong.title, artist:version.artist_name || activeSong.artist, source_url:version.tab_url, type:version.type, tonality:version.tonality_name, votes:version.votes })}>{version.type || 'Chords'} · v{version.version || '—'}</button>)}</details>}
     <Metronome songId={activeSong.id} songBpm={activeSong.bpm}/>
-    <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{activeSong.sections?.length ? activeSong.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3>{section.lines.map((line,lineIndex) => <SongLine key={lineIndex} line={line} steps={chordSteps} shapes={activeSong.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/>)}</section>) : <RawFallback raw={activeSong.raw_content}/>}</div>
+    <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{activeSong.sections?.length ? activeSong.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3><SongLines lines={section.lines} steps={chordSteps} shapes={activeSong.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/></section>) : <RawFallback raw={activeSong.raw_content}/>}</div>
     <ArtistScreen artist={activeSong.artist} currentSong={activeSong} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={onRefresh} onError={onError}/>
     {editing && <div className="modal-backdrop" onClick={() => setEditing(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="personal-song-title" onClick={event => event.stopPropagation()}><button type="button" className="close" onClick={() => setEditing(false)} aria-label="Close editor">×</button><h2 id="personal-song-title">Edit personal version</h2><label>Title<input value={editTitle} onChange={event => setEditTitle(event.target.value)}/></label><label>Artist<input value={editArtist} onChange={event => setEditArtist(event.target.value)}/></label><label>Song content<textarea rows={18} value={draft} onChange={event => setDraft(event.target.value)}/></label><small>Put chord names on their own lines above lyrics. Use [Section name] to label sections.</small><button type="button" onClick={() => { const edited = { ...song, title: editTitle.trim() || song.title, artist: editArtist.trim() || song.artist, sections: sectionsFromPersonalText(draft), raw_content: undefined }; void onSavePersonal(edited).then(() => { setViewingOriginal(false); setEditing(false); setMessage('Personal version saved.'); }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not save your personal version.')); }}>Save personal version</button></section></div>}
     {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
@@ -165,6 +182,38 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
 export function QueueSheet({ queue, move, restore, remove, reorder, clear, close }: { queue: SongQueue; move: (index: number) => void; restore: (index: number) => void; remove: (index: number) => void; reorder: (from: number, to: number) => void; clear: () => void; close: () => void }) {
   const visibleSongs = queue.currentIndex >= 0 ? queue.songs.slice(queue.currentIndex) : queue.songs;
   return <div className="modal-backdrop queue-backdrop" onClick={close}><section className="queue-sheet" role="dialog" aria-modal="true" aria-labelledby="queue-title" onClick={event => event.stopPropagation()}><div className="queue-heading"><div><p>UP NEXT</p><h2 id="queue-title">Queue</h2></div><button type="button" aria-label="Close queue" onClick={close}>×</button></div>{queue.history.length > 0 && <><div className="queue-section-title"><h3>Recently played</h3></div><div className="queue-history">{[...queue.history].reverse().map((item, offset) => { const index = queue.history.length - 1 - offset; return <button type="button" key={`${item.id}-${item.source_url}-${index}`} onClick={() => restore(index)}><span>{item.title}</span><small>{item.artist}</small></button>; })}</div></>}<div className="queue-section-title"><h3>{queue.source || 'Your queue'}</h3>{visibleSongs.length > 0 && <button type="button" onClick={clear}>Clear</button>}</div>{visibleSongs.length === 0 ? <div className="empty">Your queue is empty. Use the three-dot menu on any song to add it here.</div> : <ol className="queue-list">{visibleSongs.map((item, offset) => { const index = queue.currentIndex >= 0 ? queue.currentIndex + offset : offset; const current = index === queue.currentIndex; return <li key={`${item.id}-${item.source_url}-${index}`} className={current ? 'current' : ''}><button type="button" className="queue-song" onClick={() => move(index)}><strong>{item.title}</strong><small>{item.artist}{current ? ' · Now playing' : ''}</small></button><span><button type="button" aria-label={`Move ${item.title} up`} disabled={current || index === 0} onClick={() => reorder(index, index - 1)}>↑</button><button type="button" aria-label={`Move ${item.title} down`} disabled={index === queue.songs.length - 1} onClick={() => reorder(index, index + 1)}>↓</button><button type="button" aria-label={`Remove ${item.title}`} onClick={() => remove(index)}>×</button></span></li>; })}</ol>}</section></div>;
+}
+
+function SongLines({ lines, steps, shapes, choose, rtl }: { lines:Line[]; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void; rtl:boolean }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(48);
+  useEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      const fontSize = Number.parseFloat(getComputedStyle(element).fontSize) || 15;
+      setColumns(Math.max(1, Math.floor(width / (fontSize * 0.61))));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const rendered: import('react').ReactNode[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.type === 'chords' && lines[index + 1]?.type === 'lyrics') {
+      rendered.push(<ChordedLine key={index} line={line} lyrics={lines[index + 1].text ?? ''} columns={columns} steps={steps} shapes={shapes} choose={choose} rtl={rtl}/>);
+      index += 1;
+    } else rendered.push(<SongLine key={index} line={line} steps={steps} shapes={shapes} choose={choose} rtl={rtl}/>);
+  }
+  return <div className="song-lines" ref={container}>{rendered}</div>;
+}
+
+function ChordedLine({ line, lyrics, columns, steps, shapes, choose, rtl }: { line: Line; lyrics: string; columns: number; steps: number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void; rtl:boolean }) {
+  const chords = line.chords ?? [];
+  const names = chords.map(chord => transposeChord(chord.chord, steps));
+  const rows = wrapChordedLine(chords, names, lyrics, columns, rtl);
+  return <div className="chorded-line">{rows.map((row, index) => <div key={index}><div className="chords">{row.chords.map((chord, chordIndex) => <button key={chordIndex} dir="ltr" style={rtl ? { right: `${chord.position}ch` } : { left: `${chord.position}ch` }} onClick={() => choose(chord.chord, embeddedShapesForChord(shapes, chord.source, steps))}>{chord.chord}</button>)}</div><pre>{row.lyrics}</pre></div>)}</div>;
 }
 
 function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:number; shapes?:Record<string,ChordShape[]>; choose:(name:string,data:ChordShape[])=>void; rtl:boolean }) {
