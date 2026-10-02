@@ -179,7 +179,7 @@ function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:numbe
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }
 
-function ShapeModal({ title, shapes, index, select, close }: { title:string; shapes:ChordShape[]; index:number; select:(index:number)=>void; close:()=>void }) {
+export function ShapeModal({ title, shapes, index, select, close }: { title:string; shapes:ChordShape[]; index:number; select:(index:number)=>void; close:()=>void }) {
   const shape = shapes[index], display = shape ? chordShapeDisplay(shape) : undefined;
   return <div className="modal-backdrop" onClick={close}><div className="modal chord-sheet" role="dialog" aria-modal="true" aria-label={`${title} chord shape`} onClick={event => event.stopPropagation()}><button className="close" onClick={close} aria-label="Close">×</button><p>CHORD</p><h2>{title}</h2>{display ? <ChordDiagram title={title} display={display}/> : <small>No fingering was supplied for this chord.</small>}{shapes.length > 1 && <div className="shape-picker"><button onClick={() => select(Math.max(0, index - 1))} disabled={index === 0} aria-label="Previous shape">‹</button><span>{index + 1} / {shapes.length}</span><button onClick={() => select(Math.min(shapes.length - 1, index + 1))} disabled={index === shapes.length - 1} aria-label="Next shape">›</button></div>}</div></div>;
 }

@@ -5,9 +5,9 @@ import type { Song } from './types';
 const song = (id: string, source_url?: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist', source_url });
 
 describe('song history', () => {
-  it('keeps the most recently opened song first without duplicates', () => {
+  it('keeps repeated plays as separate newest-first events', () => {
     const history = recordSong(recordSong([song('a')], song('b')), song('a'));
-    expect(history.map(item => item.id)).toEqual(['a', 'b']);
+    expect(history.map(item => item.id)).toEqual(['a', 'b', 'a']);
   });
 
   it('distinguishes provider versions that share an id', () => {

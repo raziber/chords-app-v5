@@ -7,7 +7,6 @@ type ReadableStorage = Pick<Storage, 'getItem'>;
 type WritableStorage = Pick<Storage, 'setItem'>;
 
 const defaultStorage = () => typeof localStorage === 'undefined' ? undefined : localStorage;
-const sameSong = (left: Song, right: Song) => left.id === right.id && left.source_url === right.source_url;
 const isSong = (value: unknown): value is Song => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<Song>;
@@ -25,9 +24,9 @@ export function loadSongHistory(storage: ReadableStorage | undefined = defaultSt
   }
 }
 
-/** Records a successful song open once and moves repeat visits to the front. */
+/** Records each successful song open as a separate, newest-first play event. */
 export function recordSong(history: Song[], song: Song): Song[] {
-  return [song, ...history.filter(item => !sameSong(item, song))].slice(0, MAX_HISTORY_LENGTH);
+  return [song, ...history].slice(0, MAX_HISTORY_LENGTH);
 }
 
 export function saveSongHistory(history: Song[], storage: WritableStorage | undefined = defaultStorage()): void {

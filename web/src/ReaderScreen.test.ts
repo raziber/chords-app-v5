@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection } from './ReaderScreen';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection } from './ReaderScreen';
 import { transposeChord } from './music';
 import type { ChordShape } from './types';
 
@@ -98,6 +98,23 @@ describe('chordShapeDisplay', () => {
     expect(display.baseFret).toBe(5);
     expect(display.fretCount).toBe(5);
     expect(display.barres).toEqual([{ fret: 1, startString: 2, endString: 3 }]);
+  });
+});
+
+describe('chord shape navigation', () => {
+  it.each(['embedded song', 'fetched catalog'] as const)('shows navigation for multiple %s shapes', source => {
+    const markup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'C',
+      shapes: [{ frets: [-1, 3, 2, 0, 1, 0] }, { frets: [-1, 3, 2, 0, 0, 0] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+
+    expect(source).toBeTruthy();
+    expect(markup).toContain('aria-label="Previous shape"');
+    expect(markup).toContain('aria-label="Next shape"');
+    expect(markup).toContain('1 / 2');
   });
 });
 
