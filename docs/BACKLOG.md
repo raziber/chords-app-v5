@@ -596,7 +596,7 @@ Frontend production:
 
 root GitHub Pages path.
 
-Both currently use the live AWS backend.
+The preview uses a separate API and Lambda while sharing production catalog and library data.
 
 Therefore the frontend preview is not a fully isolated data environment.
 
@@ -762,9 +762,9 @@ Development preview:
 
 After successful validation, PWA changes should normally be deployed here for owner review.
 
-The preview uses the live AWS backend.
+The preview uses a separate API and Lambda with shared production catalog and library data.
 
-It is therefore a frontend-release preview, not a fully isolated environment.
+It is therefore not a fully isolated data environment.
 
 Follow `web/README.md` for exact build/publishing commands.
 
