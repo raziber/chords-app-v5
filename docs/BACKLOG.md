@@ -140,10 +140,6 @@ Show the artist’s full song list at the bottom of a song page, loading additio
 
 Returning from a song or nested view should restore the previous screen’s state across the app. Preserve useful in-memory results and the user’s position, including artist song lists and the home search screen’s query, selected curated playlist, results, and scroll position. Avoid reloading and resetting a list when its prior state can be restored.
 
-### B3 — Wrap Long Chorded Song Lines
-
-Song content must not create horizontal page scrolling on narrow screens. Wrap long lines while keeping each chord positioned above its corresponding lyric character, including when a line wraps across multiple visual rows.
-
 # QA / Robustness Requirements
 
 These are not confirmed bugs.

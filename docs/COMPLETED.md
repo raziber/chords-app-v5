@@ -193,6 +193,21 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-10-02 — B3 — Wrap Long Chorded Song Lines
+
+Original request:
+- Song content must not create horizontal page scrolling on narrow screens. Wrap long lines while keeping each chord positioned above its corresponding lyric character, including when a line wraps across multiple visual rows.
+
+Implemented:
+- Paired chord and lyric lines now split into width-based visual rows while retaining chord positions, including RTL rows.
+
+Verification:
+- Added focused LTR and RTL wrapping tests; all frontend tests and the production build passed.
+- Development preview deployment and narrow-screen manual review are pending.
+
+Commit:
+- `4850e85`
+
 ## 2026-10-02 — B4 — Keep Chord Shape Navigation Available
 
 Original request:
