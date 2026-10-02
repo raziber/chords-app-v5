@@ -193,6 +193,48 @@ Git already contains implementation history.
 
 <!-- Add completed items below this line, newest first. -->
 
+## 2026-10-02 — B4 — Keep Chord Shape Navigation Available
+
+Original request:
+- When a chord has multiple available fingerings, its diagram modal must show controls to move between shapes and indicate the current shape. Verify the controls are available for both embedded song shapes and fetched chord shapes.
+
+Implemented:
+- Kept multi-shape navigation available in the shared chord diagram modal for embedded and fetched shape lists.
+
+Verification:
+- Added reader regression coverage for previous/next controls and the current shape number; full frontend suite and build passed.
+
+Commit:
+- `2b651ff`
+
+## 2026-10-02 — B1 — Keep Repeated Plays in History
+
+Original request:
+- Recently played history represents play events, not a unique list of songs. Playing the same song again at a later time should add a new history entry rather than moving/replacing the earlier play. Selecting an entry in Settings should play that event’s song without collapsing duplicate entries or unexpectedly jumping the history list to the top.
+
+Implemented:
+- Recorded repeat plays as separate history events. Replaying a Settings entry no longer adds another event, and duplicate rows keep distinct render keys.
+
+Verification:
+- Added history regression coverage for repeated plays; full frontend suite and build passed.
+
+Commit:
+- `2b651ff`
+
+## 2026-10-02 — F26 — Shared Song List Controls
+
+Original request:
+- Provide the same sort and filter controls wherever the app displays a list of songs, including artist pages and playlists/search results. Keep the controls reusable as part of the shared song-list experience so lists behave consistently.
+
+Implemented:
+- Reused song-list sorting and metadata filters across search results, curated playlists, artist pages, and library playlists.
+
+Verification:
+- Shared control tests pass; confirmed all four screens render the shared controls for their song collections.
+
+Commit:
+- `7b9b5ba`
+
 ## 2026-09-30 — F27 — Save / Follow Artist
 
 Original request:

@@ -102,7 +102,7 @@ describe('chordShapeDisplay', () => {
 });
 
 describe('chord shape navigation', () => {
-  it.each(['embedded song', 'fetched catalog'] as const)('shows navigation for multiple %s shapes', source => {
+  it('shows navigation and the current shape number when multiple shapes are available', () => {
     const markup = renderToStaticMarkup(createElement(ShapeModal, {
       title: 'C',
       shapes: [{ frets: [-1, 3, 2, 0, 1, 0] }, { frets: [-1, 3, 2, 0, 0, 0] }],
@@ -111,7 +111,6 @@ describe('chord shape navigation', () => {
       close: () => undefined,
     }));
 
-    expect(source).toBeTruthy();
     expect(markup).toContain('aria-label="Previous shape"');
     expect(markup).toContain('aria-label="Next shape"');
     expect(markup).toContain('1 / 2');

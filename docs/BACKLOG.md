@@ -122,10 +122,6 @@ This may affect:
 
 ## Artists
 
-### F26 — Shared Song List Controls
-
-Provide the same sort and filter controls wherever the app displays a list of songs, including artist pages and playlists/search results. Keep the controls reusable as part of the shared song-list experience so lists behave consistently.
-
 ### F27 — Load All Songs in “More from This Artist”
 
 Show the artist’s full song list at the bottom of a song page, loading additional songs as the user scrolls. Preserve a clear loading state and avoid stopping at a small fixed number with a separate “See all” action.
@@ -140,10 +136,6 @@ Show the artist’s full song list at the bottom of a song page, loading additio
 
 # Bugs
 
-### B1 — Keep Repeated Plays in History
-
-Recently played history represents play events, not a unique list of songs. Playing the same song again at a later time should add a new history entry rather than moving/replacing the earlier play. Selecting an entry in Settings should play that event’s song without collapsing duplicate entries or unexpectedly jumping the history list to the top.
-
 ### B2 — Restore Screen State When Navigating Back
 
 Returning from a song or nested view should restore the previous screen’s state across the app. Preserve useful in-memory results and the user’s position, including artist song lists and the home search screen’s query, selected curated playlist, results, and scroll position. Avoid reloading and resetting a list when its prior state can be restored.
@@ -151,10 +143,6 @@ Returning from a song or nested view should restore the previous screen’s stat
 ### B3 — Wrap Long Chorded Song Lines
 
 Song content must not create horizontal page scrolling on narrow screens. Wrap long lines while keeping each chord positioned above its corresponding lyric character, including when a line wraps across multiple visual rows.
-
-### B4 — Keep Chord Shape Navigation Available
-
-When a chord has multiple available fingerings, its diagram modal must show controls to move between shapes and indicate the current shape. Verify the controls are available for both embedded song shapes and fetched chord shapes.
 
 # QA / Robustness Requirements
 
