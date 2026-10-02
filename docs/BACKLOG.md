@@ -122,6 +122,14 @@ This may affect:
 
 ## Artists
 
+### F26 — Shared Song List Controls
+
+Provide the same sort and filter controls wherever the app displays a list of songs, including artist pages and playlists/search results. Keep the controls reusable as part of the shared song-list experience so lists behave consistently.
+
+### F27 — Load All Songs in “More from This Artist”
+
+Show the artist’s full song list at the bottom of a song page, loading additional songs as the user scrolls. Preserve a clear loading state and avoid stopping at a small fixed number with a separate “See all” action.
+
 ## Search
 
 ## Tuner
@@ -132,9 +140,29 @@ This may affect:
 
 # Bugs
 
+### B1 — Keep Repeated Plays in History
+
+Recently played history represents play events, not a unique list of songs. Playing the same song again at a later time should add a new history entry rather than moving/replacing the earlier play. Selecting an entry in Settings should play that event’s song without collapsing duplicate entries or unexpectedly jumping the history list to the top.
+
+### B2 — Restore Screen State When Navigating Back
+
+Returning from a song or nested view should restore the previous screen’s state across the app. Preserve useful in-memory results and the user’s position, including artist song lists and the home search screen’s query, selected curated playlist, results, and scroll position. Avoid reloading and resetting a list when its prior state can be restored.
+
+### B3 — Wrap Long Chorded Song Lines
+
+Song content must not create horizontal page scrolling on narrow screens. Wrap long lines while keeping each chord positioned above its corresponding lyric character, including when a line wraps across multiple visual rows.
+
+### B4 — Keep Chord Shape Navigation Available
+
+When a chord has multiple available fingerings, its diagram modal must show controls to move between shapes and indicate the current shape. Verify the controls are available for both embedded song shapes and fetched chord shapes.
+
 # QA / Robustness Requirements
 
 These are not confirmed bugs.
+
+### Q1 — Shared Song List Behavior Across Screens
+
+Check that song lists reached through search, curated playlists, artists, playlists, and song-page recommendations use consistent list behavior and preserve navigation state when opening a song and returning.
 
 ---
 
@@ -274,6 +302,10 @@ The controlling phone should remain usable for:
 
 Changing the current song should update the external display.
 
+The phone should be able to connect to the display and remain the controller for searching, browsing, selecting the current song, and managing the queue. Provide a way to open the song currently shown on the TV on the phone, so the phone can control its scroll position while the TV presents the song. Start with a basic working cast-and-control flow, then expand the queue and session experience.
+
+Define TV scrolling deliberately: the displayed song should remain readable from viewing distance, and phone-controlled scrolling should stay synchronized with the currently displayed song. Consider independent TV scrolling and presentation controls as later refinements.
+
 ---
 
 ### AF1.1 — Shared Device / Display Architecture
@@ -372,6 +404,12 @@ Offline behavior should be reliable, but the implementation architecture is not 
 ---
 
 ## Music Tools
+
+### F28 — Ukulele Chords and Shapes
+
+Support ukulele as an instrument alongside guitar, including its tuning, chord diagrams, and instrument-appropriate fingering shapes. Keep chord shape lookup and display aware of the selected instrument’s number of strings and tuning.
+
+Reference example: [Jason Castro — Somewhere Over the Rainbow (Ukulele)](https://tabs.ultimate-guitar.com/tab/jason-castro/somewhere-over-the-rainbow-ukulele-1327028).
 
 ---
 
