@@ -10,7 +10,7 @@ Verification:
 - Recommendation ranking and preference persistence tests pass; backend validation and frontend tests/build pass.
 
 Commit:
-- `<commit hash>`
+- `7a44dc1`
 
 ## 2026-10-03 — F28 — Ukulele Chords and Shapes
 
