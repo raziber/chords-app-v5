@@ -28,7 +28,7 @@ Implemented:
 - The home curated playlist grid stays mounted while a playlist is open, so returning can restore the scroll position before any refresh completes.
 
 Verification:
-- Frontend production builds passed through v0.31.1. The owner reported the curated Back scroll issue in v0.31.0; interactive review of the follow-up remains pending.
+- Frontend production builds passed through v0.31.1. The owner accepted the updated development preview after the curated Back scroll follow-up.
 
 Commit:
 - `a412d86`, `015bba2`
@@ -234,30 +234,30 @@ Commit:
 ## 2026-10-02 — B4 — Keep Chord Shape Navigation Available
 
 Original request:
-- When a chord has multiple available fingerings, its diagram modal must show controls to move between shapes and indicate the current shape. Verify the controls are available for both embedded song shapes and fetched chord shapes.
+- Chord diagrams should show previous and next controls for available positions of the same chord, including when a song supplies one embedded shape.
 
 Implemented:
-- Kept multi-shape navigation available in the shared chord diagram modal for embedded and fetched shape lists.
+- The diagram shows position controls and combines a song's embedded fingering with distinct catalog positions. Controls become active when another position is available.
 
 Verification:
-- Added reader regression coverage for previous/next controls and the current shape number; full frontend suite and build passed.
+- Reader coverage checks previous/next controls and the current shape number. Frontend builds passed through v0.31.1.
 
 Commit:
-- `2b651ff`
+- `2b651ff`, `7cedbf3`
 
 ## 2026-10-02 — B1 — Keep Repeated Plays in History
 
 Original request:
-- Recently played history represents play events, not a unique list of songs. Playing the same song again at a later time should add a new history entry rather than moving/replacing the earlier play. Selecting an entry in Settings should play that event’s song without collapsing duplicate entries or unexpectedly jumping the history list to the top.
+- Every successful song open, including from Recently played and browser Back/Forward, should create a new play event. Repeated plays remain separate history entries.
 
 Implemented:
-- Recorded repeat plays as separate history events. Replaying a Settings entry no longer adds another event, and duplicate rows keep distinct render keys.
+- Recorded every successful open as a separate history event, including a song reopened from Settings. Duplicate rows keep distinct render keys.
 
 Verification:
-- Added history regression coverage for repeated plays; full frontend suite and build passed.
+- History coverage checks repeated entries. Frontend builds passed through v0.31.1.
 
 Commit:
-- `2b651ff`
+- `2b651ff`, `7cedbf3`
 
 ## 2026-10-02 — F26 — Shared Song List Controls
 
