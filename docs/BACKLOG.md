@@ -69,19 +69,6 @@ Recommendations should include useful discovery rather than only songs the user 
 
 ## Playlist Sharing & Permissions
 
-### F21 — Playlist Editing Permissions
-
-Editing permissions must be independent from visibility.
-
-Support:
-
-* owner only
-* whitelisted users
-* anyone with the link
-* anyone
-
-Viewing a playlist does not automatically grant editing rights.
-
 ---
 
 

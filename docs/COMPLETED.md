@@ -1,5 +1,16 @@
 # Completed Work
 
+## 2026-10-03 — F21 — Playlist Editing Permissions
+
+Implemented:
+- Playlist owners can configure editing separately from visibility, including owner-only, selected accounts, link holders, and anyone with access.
+
+Verification:
+- Backend playlist-sharing tests pass for the visibility/edit permission combinations; frontend controls follow the API's `can_edit` result.
+
+Commit:
+- `9912ca0`, `6bddc98`
+
 ## 2026-10-03 — Q1 — Shared Song List Behavior Across Screens
 
 Implemented:
