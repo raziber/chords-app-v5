@@ -27,6 +27,11 @@ describe('tuning notes', () => {
     expect(tuningNotes('Drop D')).toEqual(['D', 'A', 'D', 'G', 'B', 'E']);
     expect(tuningNotes('G C E A')).toEqual(['G', 'C', 'E', 'A']);
   });
+  it('resolves common ukulele tunings independently of guitar standard tuning', () => {
+    expect(tuningNotes('Standard', 'ukulele')).toEqual(['G', 'C', 'E', 'A']);
+    expect(tuningNotes('D Tuning', 'ukulele')).toEqual(['A', 'D', 'F#', 'B']);
+    expect(tuningNotes('Baritone', 'ukulele')).toEqual(['D', 'G', 'B', 'E']);
+  });
   it('returns no invented notes for an unknown catalog label', () => expect(tuningNotes('Custom')).toEqual([]));
 });
 describe('autocorrelation', () => { it('finds a 440Hz sine-wave fundamental', () => { const rate = 44100; const samples = Float32Array.from({ length: 4096 }, (_, i) => Math.sin(2 * Math.PI * 440 * i / rate)); expect(autoCorrelate(samples, rate)).toBeCloseTo(440, 0); }); });

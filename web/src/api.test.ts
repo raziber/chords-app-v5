@@ -17,6 +17,12 @@ describe('AWS API contracts', () => {
     ]);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(preferences);
   });
+  it('requests chord shapes for the selected instrument and tuning', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ shapes: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.shapes('C', 'Standard', 'https://tabs.ultimate-guitar.com/tab/artist/song-ukulele-12', 'ukulele');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example/chord-shapes?chord_name=C&tuning=Standard&source_url=https%3A%2F%2Ftabs.ultimate-guitar.com%2Ftab%2Fartist%2Fsong-ukulele-12&instrument=ukulele');
+  });
   it('restores a valid token across browser sessions and clears it on sign-out', async () => {
     const saved = new Map<string, string>();
     const local = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) };

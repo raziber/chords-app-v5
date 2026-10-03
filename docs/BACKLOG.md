@@ -364,12 +364,6 @@ Offline behavior should be reliable, but the implementation architecture is not 
 
 ## Music Tools
 
-### F28 — Ukulele Chords and Shapes
-
-Support ukulele as an instrument alongside guitar, including its tuning, chord diagrams, and instrument-appropriate fingering shapes. Keep chord shape lookup and display aware of the selected instrument’s number of strings and tuning.
-
-Reference example: [Jason Castro — Somewhere Over the Rainbow (Ukulele)](https://tabs.ultimate-guitar.com/tab/jason-castro/somewhere-over-the-rainbow-ukulele-1327028).
-
 ---
 
 ---

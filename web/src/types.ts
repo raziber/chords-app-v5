@@ -4,6 +4,7 @@ export type ChordShapeCapo = { fret?: number; startString?: number; lastString?:
 export type ChordShape = { frets?: number[]; fingers?: number[]; fret?: number; base_fret?: number; type?: string; name?: string; list_capos?: ChordShapeCapo[]; listCapos?: ChordShapeCapo[] };
 export type SongVersion = { id: string | number; song_name?: string; artist_name?: string; type?: string; version?: number; votes?: number; tab_url?: string; tonality_name?: string };
 export type SongSource = 'catalog' | 'ultimate-guitar' | 'tab4u';
+export type Instrument = 'guitar' | 'ukulele' | 'bass';
 export type Song = { id: string; title: string; artist: string; tonality?: string; capo?: number; tuning?: string; bpm?: number; sections?: { name: string; lines: Line[] }[]; raw_content?: string; chord_shapes?: Record<string, ChordShape[]>; other_versions?: SongVersion[]; versions?: SongVersion[]; source_url?: string; album_cover_url?: string; votes?: number; type?: string; search_source?: SongSource; source_attributions?: SongSource[] };
 export type ArtistSourceStatus = { status: 'ok' | 'not_found' | 'unavailable' | string; artist_url?: string; error?: string };
 export type ArtistSongsResponse = { artist: { key?: string; name: string; aliases?: string[] }; results: Song[]; next_token?: string; sources?: { catalog?: ArtistSourceStatus; ug?: ArtistSourceStatus; tab4u?: ArtistSourceStatus }; partial?: boolean };

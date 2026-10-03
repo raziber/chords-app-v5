@@ -1,3 +1,5 @@
+import type { Instrument } from './types';
+
 const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const FLATS: Record<string, string> = { Db:'C#', Eb:'D#', Gb:'F#', Ab:'G#', Bb:'A#', Cb:'B', Fb:'E' };
@@ -45,9 +47,24 @@ const TUNING_NOTES: Record<string, string[]> = {
   celtic: ['D', 'A', 'D', 'G', 'A', 'D'],
 };
 
+const UKULELE_TUNINGS: Record<string, string[]> = {
+  standard: ['G', 'C', 'E', 'A'],
+  'standard tuning': ['G', 'C', 'E', 'A'],
+  gcea: ['G', 'C', 'E', 'A'],
+  'high g': ['G', 'C', 'E', 'A'],
+  'low g': ['G', 'C', 'E', 'A'],
+  'd tuning': ['A', 'D', 'F#', 'B'],
+  adfsharpb: ['A', 'D', 'F#', 'B'],
+  baritone: ['D', 'G', 'B', 'E'],
+  'baritone standard': ['D', 'G', 'B', 'E'],
+  dgbe: ['D', 'G', 'B', 'E'],
+};
+
 /** Resolves notes for catalog tuning labels, including labels that are already note sequences. */
-export function tuningNotes(tuning: string): string[] {
+export function tuningNotes(tuning: string, instrument: Instrument = 'guitar'): string[] {
   const label = tuning.trim();
+  const normalized = label.toLowerCase().replace(/[^a-z# ]/g, '').replace(/\s+/g, ' ').trim();
+  if (instrument === 'ukulele' && UKULELE_TUNINGS[normalized]) return UKULELE_TUNINGS[normalized];
   const direct = label.match(/(?:^|\s)([A-G](?:#|b)?)(?=\s|$)/g)?.map(note => note.trim()) ?? [];
   if (direct.length >= 4) return direct;
   return TUNING_NOTES[label.toLowerCase()] ?? [];

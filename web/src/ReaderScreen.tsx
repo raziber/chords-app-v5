@@ -6,7 +6,7 @@ import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { Metronome } from './Metronome';
 import { notesInKey, transposeChord, tuningNotes } from './music';
 import { PlaylistPicker } from './PlaylistPicker';
-import type { ChordShape, Line, Playlist, Song, SongVersion } from './types';
+import type { ChordShape, Instrument, Line, Playlist, Song, SongVersion } from './types';
 import type { SongQueue } from './songQueue';
 import type { ReaderDisplayPreferences } from './readerDisplayPreferences';
 import './reader.css';
@@ -33,6 +33,14 @@ export function safeSourceLink(value?: string): { url: string; label: string } |
     if (url.hostname === 'www.tab4u.com') return { url: url.href, label: 'Tab4U' };
     if (url.hostname === 'ultimate-guitar.com' || url.hostname.endsWith('.ultimate-guitar.com')) return { url: url.href, label: 'Ultimate Guitar' };
   } catch { return undefined; }
+}
+
+/** Uses provider metadata to select the instrument-specific tuning and shape catalog. */
+export function instrumentForSong(song: Pick<Song, 'type' | 'source_url'>): Instrument {
+  const metadata = `${song.type ?? ''} ${song.source_url ?? ''}`.toLocaleLowerCase();
+  if (metadata.includes('ukulele')) return 'ukulele';
+  if (metadata.includes('bass')) return 'bass';
+  return 'guitar';
 }
 
 export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | undefined, chord: string, steps: number): ChordShape[] {
@@ -170,13 +178,15 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
   const capoHint = steps !== 0 && displayedKey && activeSong.tonality ? capoSuggestion(activeSong.tonality, steps, activeSong.capo ?? 0) : undefined;
   const chordSteps = capoChordSteps(steps, capoHint?.capoShift ?? 0, usingCapoShapes);
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
-  const songTuningNotes = activeSong.tuning ? tuningNotes(activeSong.tuning) : [];
+  const instrument = instrumentForSong(activeSong);
+  const tuning = activeSong.tuning || (instrument === 'ukulele' ? 'Standard' : undefined);
+  const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, activeSong.id)) await api.removeSong(sourceId, activeSong.id); } else await api.addSong('liked', activeSong.id, activeSong); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
   const chooseShape = async (name: string, embedded: ChordShape[]) => {
     const lookupId = ++shapeLookupId.current;
     setShape({ name, data: mergeChordShapes(embedded, []), index: 0, loading: true });
     try {
-      const catalog = await api.shapes(name, activeSong.tuning, activeSong.source_url) as ChordShape[];
+      const catalog = await api.shapes(name, tuning, activeSong.source_url, instrument) as ChordShape[];
       if (lookupId === shapeLookupId.current) setShape(current => current ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false } : current);
     } catch {
       if (lookupId === shapeLookupId.current) setShape(current => current ? { ...current, loading: false } : current);
@@ -184,10 +194,10 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
   };
   return <>
     <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{activeSong.title}</strong><button type="button" className="reader-artist" onClick={() => onArtist(activeSong.artist)}>{activeSong.artist}</button></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><PlaylistPicker song={activeSong} playlists={library.playlists} onRefresh={onRefresh} onError={onError}/></div>
-    <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{usingCapoShapes && capoHint ? <span>Capo {capoHint.capo}</span> : activeSong.capo != null && <span>Capo {activeSong.capo}</span>}{activeSong.tuning && <button className="key-notes-trigger" aria-expanded={showTuningNotes} onClick={() => setShowTuningNotes(value => !value)}>{activeSong.tuning}</button>}<span>♬ {activeSong.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
+    <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{usingCapoShapes && capoHint ? <span>Capo {capoHint.capo}</span> : activeSong.capo != null && <span>Capo {activeSong.capo}</span>}{tuning && <button className="key-notes-trigger" aria-expanded={showTuningNotes} onClick={() => setShowTuningNotes(value => !value)}>{tuning}</button>}<span>♬ {activeSong.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
     <details className="personal-song-tools"><summary>Personal version</summary><div><button type="button" onClick={() => { setViewingOriginal(value => !value); setMessage(''); }}>{viewingOriginal ? 'Show my version' : 'Show original'}</button><button type="button" onClick={() => { setDraft(editableSongText(song)); setEditTitle(song.title); setEditArtist(song.artist); setEditing(true); setMessage(''); }}>Edit my version</button>{song !== originalSong && <button type="button" onClick={() => void onRestoreOriginal().then(() => { setViewingOriginal(false); setMessage('Personal version removed.'); }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not restore the original.'))}>Restore original</button>}<button type="button" onClick={() => void onSubmitCorrection(song).then(() => setMessage('Correction submitted for review.')).catch(error => setMessage(error instanceof Error ? error.message : 'Could not submit correction.'))}>Submit as correction</button>{message && <small role="status">{message}</small>}</div></details>
     {showKeyNotes && keyNotes.length > 0 && <div className="key-notes" aria-label={`Notes in ${displayedKey}`}><small>Notes in {displayedKey}</small><strong>{keyNotes.join('  ·  ')}</strong></div>}
-    {showTuningNotes && activeSong.tuning && <div className="key-notes" aria-label={`Notes in ${activeSong.tuning} tuning`}><small>{activeSong.tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
+    {showTuningNotes && tuning && <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}><small>{tuning}</small><strong>{songTuningNotes.length > 0 ? songTuningNotes.join('  ·  ') : 'Notes unavailable'}</strong></div>}
     <div className="transpose"><span>Transpose</span><button aria-label="Transpose down" onClick={() => { setSteps(x => Math.max(-11, x - 1)); setUsingCapoShapes(false); }}>−</button><b>{steps > 0 ? `+${steps}` : steps}</b><button aria-label="Transpose up" onClick={() => { setSteps(x => Math.min(11, x + 1)); setUsingCapoShapes(false); }}>+</button><button className="transpose-reset" onClick={() => { setSteps(0); setUsingCapoShapes(false); }} disabled={steps === 0}>Reset</button></div>
     {capoHint && <div className={`capo-suggestion${usingCapoShapes ? ' active' : ''}`}><span>Target key <strong>{displayedKey}</strong></span><button type="button" aria-pressed={usingCapoShapes} onClick={() => setUsingCapoShapes(value => !value)}>{usingCapoShapes ? `Show ${displayedKey} chords` : `Use ${capoHint.shapeKey} shapes · Capo ${capoHint.capo}`}</button>{usingCapoShapes && <small>These chord shapes sound in {displayedKey} with capo {capoHint.capo}.</small>}</div>}
     {queue.songs.length > 0 && <div className="queue-controls"><button type="button" disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>‹ Previous</button><button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>Queue · {queue.songs.length}</button><button type="button" disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0} onClick={() => onQueueMove(queue.currentIndex + 1)}>Next ›</button></div>}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection, wrapChordedLine } from './ReaderScreen';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection, wrapChordedLine } from './ReaderScreen';
 import { transposeChord } from './music';
 import type { ChordShape } from './types';
 
@@ -17,6 +17,14 @@ describe('safeSourceLink', () => {
   it('labels safe provider links without changing the reader experience', () => {
     expect(safeSourceLink('https://www.tab4u.com/tabs/songs/241_song.html')).toEqual({ url: 'https://www.tab4u.com/tabs/songs/241_song.html', label: 'Tab4U' });
     expect(safeSourceLink('https://evil.example/tabs/songs/241_song.html')).toBeUndefined();
+  });
+});
+
+describe('song instrument', () => {
+  it('recognizes ukulele and bass metadata and defaults other songs to guitar', () => {
+    expect(instrumentForSong({ type: 'Ukulele Chords' })).toBe('ukulele');
+    expect(instrumentForSong({ source_url: 'https://tabs.ultimate-guitar.com/tab/artist/song-bass-123' })).toBe('bass');
+    expect(instrumentForSong({ type: 'Chords' })).toBe('guitar');
   });
 });
 
@@ -101,6 +109,10 @@ describe('capo suggestions', () => {
 });
 
 describe('chordShapeDisplay', () => {
+  it('preserves a ukulele shape as four strings', () => {
+    expect(chordShapeDisplay({ frets: [0, 2, 3, 2] }).frets).toEqual([2, 3, 2, 0]);
+  });
+
   it('maps high-position frets, fingers, and barres like the native reference', () => {
     const display = chordShapeDisplay({
       frets: [-1, 6, 5, 5, 7, -1],
