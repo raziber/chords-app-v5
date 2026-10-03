@@ -165,9 +165,9 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   const groupsByKey = new Map(songGroups.map(group => [songGroupKey(group.primary), group]));
   const songList = useSongListView(songGroups.map(group => group.primary), artist, 'Relevance', { showEmptyFilters: true });
   const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
-  const visibleGroups = (compact ? songList.songs.slice(0, 3) : songList.songs).map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
+  const visibleGroups = songList.songs.map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
-    {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2><button type="button" onClick={() => openArtist(artist)}>See all</button></div> : <>
+    {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
       <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
     </>}
@@ -183,6 +183,6 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
       <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={artistSongSourceLabel(song, group.variants.slice(1))}/>
       <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={group.variants.slice(1)} openVersion={version => openSong(version, songList.songs, source)}/>
     </div>; })}</div>
-    {!compact && <InfiniteScrollTrigger hasMore={Boolean(nextToken && !partial)} isLoading={loadingMore || retryingSources} onLoad={() => void loadMore()}/>}
+    <InfiniteScrollTrigger hasMore={Boolean(nextToken && !partial)} isLoading={loadingMore || retryingSources} onLoad={() => void loadMore()}/>
   </section>;
 }

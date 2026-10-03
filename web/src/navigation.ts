@@ -1,6 +1,6 @@
 type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
 
-export type NavigationState = { view?: View; song?: unknown; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string };
+export type NavigationState = { view?: View; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string };
 
 export const sharedPlaylistIdFromLocation = (hash = location.hash): string | undefined => {
   const match = /^#shared=(.+)$/.exec(hash);
