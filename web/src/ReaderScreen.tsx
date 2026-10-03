@@ -39,6 +39,18 @@ export function embeddedShapesForChord(shapes: Record<string, ChordShape[]> | un
   return shapes?.[transposeChord(chord, steps)] ?? [];
 }
 
+/** Keeps the song's fingering first while adding distinct catalog positions. */
+export function mergeChordShapes(embedded: ChordShape[], catalog: ChordShape[]): ChordShape[] {
+  const seen = new Set<string>();
+  return [...embedded, ...catalog].filter(shape => {
+    if (!shape.frets?.length) return false;
+    const key = `${shape.fret ?? shape.base_fret ?? 0}:${shape.frets.join(',')}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Keeps the song's original chord shapes and calculates the capo for its transposed key. */
 export function capoSuggestion(shapeKey: string, transposeSteps: number, originalCapo = 0): { capo: number; capoShift: number; shapeKey: string } | undefined {
   if (!notesInKey(shapeKey).length || !Number.isInteger(originalCapo) || originalCapo < 0 || originalCapo > 7) return undefined;
@@ -146,7 +158,8 @@ export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordSha
 }
 
 export function ReaderScreen({ song, originalSong, library, songFont, displayPreferences, queue, onBack, onSong, onArtist, onAddToQueue, onQueueMove, onQueueHistory, onQueueRemove, onQueueReorder, onQueueClear, onRefresh, onError, onSavePersonal, onRestoreOriginal, onSubmitCorrection }: Props) {
-  const [steps, setSteps] = useState(0), [usingCapoShapes, setUsingCapoShapes] = useState(false), [queueOpen, setQueueOpen] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [showTuningNotes, setShowTuningNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number} | null>(null);
+  const [steps, setSteps] = useState(0), [usingCapoShapes, setUsingCapoShapes] = useState(false), [queueOpen, setQueueOpen] = useState(false), [showKeyNotes, setShowKeyNotes] = useState(false), [showTuningNotes, setShowTuningNotes] = useState(false), [shape, setShape] = useState<{name:string; data:ChordShape[]; index:number; loading:boolean} | null>(null);
+  const shapeLookupId = useRef(0);
   const [viewingOriginal, setViewingOriginal] = useState(false), [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [editTitle, setEditTitle] = useState(''), [editArtist, setEditArtist] = useState(''), [message, setMessage] = useState('');
   const activeSong = viewingOriginal ? originalSong : song;
   const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
@@ -159,7 +172,16 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const songTuningNotes = activeSong.tuning ? tuningNotes(activeSong.tuning) : [];
   const changeLike = async () => { try { if (!library.playlists.some(p => p.id === 'liked')) await api.createPlaylist('Liked Songs', 'liked'); if (liked) { for (const sourceId of likedSourcesForSong(library.playlists, library.items, activeSong.id)) await api.removeSong(sourceId, activeSong.id); } else await api.addSong('liked', activeSong.id, activeSong); onRefresh(); } catch (error) { onError(error instanceof Error ? error.message : 'Could not update liked songs.'); } };
-  const chooseShape = async (name: string, embedded: ChordShape[]) => { if (embedded.length) { setShape({name, data:embedded, index:0}); return; } try { const catalog = await api.shapes(name, activeSong.tuning, activeSong.source_url); setShape({name, data:catalog as ChordShape[], index:0}); } catch { setShape({name, data:[], index:0}); } };
+  const chooseShape = async (name: string, embedded: ChordShape[]) => {
+    const lookupId = ++shapeLookupId.current;
+    setShape({ name, data: mergeChordShapes(embedded, []), index: 0, loading: true });
+    try {
+      const catalog = await api.shapes(name, activeSong.tuning, activeSong.source_url) as ChordShape[];
+      if (lookupId === shapeLookupId.current) setShape(current => current ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false } : current);
+    } catch {
+      if (lookupId === shapeLookupId.current) setShape(current => current ? { ...current, loading: false } : current);
+    }
+  };
   return <>
     <div className="reader-top"><button onClick={onBack} aria-label="Back">‹</button><span><strong>{activeSong.title}</strong><button type="button" className="reader-artist" onClick={() => onArtist(activeSong.artist)}>{activeSong.artist}</button></span><button className={liked ? 'liked' : ''} onClick={changeLike} aria-label={liked ? 'Unlike song' : 'Like song'}>♥</button><PlaylistPicker song={activeSong} playlists={library.playlists} onRefresh={onRefresh} onError={onError}/></div>
     <div className="song-meta">{displayedKey && <button className="key-notes-trigger" aria-expanded={showKeyNotes} onClick={() => setShowKeyNotes(value => !value)}>Key {displayedKey}</button>}{usingCapoShapes && capoHint ? <span>Capo {capoHint.capo}</span> : activeSong.capo != null && <span>Capo {activeSong.capo}</span>}{activeSong.tuning && <button className="key-notes-trigger" aria-expanded={showTuningNotes} onClick={() => setShowTuningNotes(value => !value)}>{activeSong.tuning}</button>}<span>♬ {activeSong.votes ?? 0}</span>{sourceLink && <a className="source-link" href={sourceLink.url} target="_blank" rel="noopener noreferrer">{sourceLink.label} ↗</a>}</div>
@@ -174,7 +196,7 @@ export function ReaderScreen({ song, originalSong, library, songFont, displayPre
     <div className={`sheet hebrew-font-${songFont} song-font-${songFont}`} dir={direction} style={{ '--lyrics-font-size': `${displayPreferences.lyrics}px`, '--chord-font-size': `${displayPreferences.chords}px` } as CSSProperties}>{activeSong.sections?.length ? activeSong.sections.map((section,index) => <section key={`${section.name}-${index}`}><h3>{section.name}</h3><SongLines lines={section.lines} steps={chordSteps} shapes={activeSong.chord_shapes} choose={chooseShape} rtl={direction === 'rtl'}/></section>) : <RawFallback raw={activeSong.raw_content}/>}</div>
     <ArtistScreen artist={activeSong.artist} currentSong={activeSong} compact openSong={onSong} openArtist={onArtist} addToQueue={onAddToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={onRefresh} onError={onError}/>
     {editing && <div className="modal-backdrop" onClick={() => setEditing(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="personal-song-title" onClick={event => event.stopPropagation()}><button type="button" className="close" onClick={() => setEditing(false)} aria-label="Close editor">×</button><h2 id="personal-song-title">Edit personal version</h2><label>Title<input value={editTitle} onChange={event => setEditTitle(event.target.value)}/></label><label>Artist<input value={editArtist} onChange={event => setEditArtist(event.target.value)}/></label><label>Song content<textarea rows={18} value={draft} onChange={event => setDraft(event.target.value)}/></label><small>Put chord names on their own lines above lyrics. Use [Section name] to label sections.</small><button type="button" onClick={() => { const edited = { ...song, title: editTitle.trim() || song.title, artist: editArtist.trim() || song.artist, sections: sectionsFromPersonalText(draft), raw_content: undefined }; void onSavePersonal(edited).then(() => { setViewingOriginal(false); setEditing(false); setMessage('Personal version saved.'); }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not save your personal version.')); }}>Save personal version</button></section></div>}
-    {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} select={index => setShape(current => current ? {...current, index} : current)} close={() => setShape(null)}/>}
+    {shape && <ShapeModal title={shape.name} shapes={shape.data} index={shape.index} loading={shape.loading} select={index => setShape(current => current ? {...current, index} : current)} close={() => { shapeLookupId.current++; setShape(null); }}/>}
     {queueOpen && <QueueSheet queue={queue} move={index => { onQueueMove(index); setQueueOpen(false); }} restore={index => { onQueueHistory(index); setQueueOpen(false); }} remove={onQueueRemove} reorder={onQueueReorder} clear={() => { onQueueClear(); setQueueOpen(false); }} close={() => setQueueOpen(false)}/>}
   </>;
 }
@@ -228,9 +250,9 @@ function SongLine({ line, steps, shapes, choose, rtl }: { line:Line; steps:numbe
 
 function RawFallback({ raw }: { raw?: string }) { return <pre className="raw-content">{raw || 'This song has not been hydrated yet. Choose another version or try again later.'}</pre>; }
 
-export function ShapeModal({ title, shapes, index, select, close }: { title:string; shapes:ChordShape[]; index:number; select:(index:number)=>void; close:()=>void }) {
+export function ShapeModal({ title, shapes, index, loading = false, select, close }: { title:string; shapes:ChordShape[]; index:number; loading?:boolean; select:(index:number)=>void; close:()=>void }) {
   const shape = shapes[index], display = shape ? chordShapeDisplay(shape) : undefined;
-  return <div className="modal-backdrop" onClick={close}><div className="modal chord-sheet" role="dialog" aria-modal="true" aria-label={`${title} chord shape`} onClick={event => event.stopPropagation()}><button className="close" onClick={close} aria-label="Close">×</button><p>CHORD</p><h2>{title}</h2>{display ? <ChordDiagram title={title} display={display}/> : <small>No fingering was supplied for this chord.</small>}{shapes.length > 1 && <div className="shape-picker"><button onClick={() => select(Math.max(0, index - 1))} disabled={index === 0} aria-label="Previous shape">‹</button><span>{index + 1} / {shapes.length}</span><button onClick={() => select(Math.min(shapes.length - 1, index + 1))} disabled={index === shapes.length - 1} aria-label="Next shape">›</button></div>}</div></div>;
+  return <div className="modal-backdrop" onClick={close}><div className="modal chord-sheet" role="dialog" aria-modal="true" aria-label={`${title} chord shape`} onClick={event => event.stopPropagation()}><button className="close" onClick={close} aria-label="Close">×</button><p>CHORD</p><h2>{title}</h2>{display ? <ChordDiagram title={title} display={display}/> : <small>{loading ? 'Loading chord positions…' : 'No fingering was supplied for this chord.'}</small>}<div className="shape-picker"><button onClick={() => select(Math.max(0, index - 1))} disabled={index === 0} aria-label="Previous shape">‹</button><span>{shapes.length ? index + 1 : 0} / {shapes.length}</span><button onClick={() => select(Math.min(shapes.length - 1, index + 1))} disabled={index >= shapes.length - 1} aria-label="Next shape">›</button></div>{loading && shapes.length > 0 && <small role="status">Loading more positions…</small>}</div></div>;
 }
 
 function ChordDiagram({ title, display }: { title:string; display:ChordShapeDisplay }) {
