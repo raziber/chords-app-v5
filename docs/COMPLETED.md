@@ -21,6 +21,28 @@ When a backlog requirement is fully implemented and verified:
 
 Add newest completed work first.
 
+## 2026-10-03 — B2 — Restore Screen State When Navigating Back
+
+Implemented:
+- Search, library, and artist lists stay mounted while opening nested screens, preserving their loaded songs, controls, and selections. Browser Back and Forward restore each visited screen’s scroll position and can return from one song to another.
+
+Verification:
+- Frontend production build passed. The development preview serves v0.31.0 with the existing dev API. Interactive browser review remains for the owner.
+
+Commit:
+- `a412d86`
+
+## 2026-10-03 — F27 — Load All Songs in “More from This Artist”
+
+Implemented:
+- The song page shows all loaded songs from the artist and requests subsequent pages as the reader scrolls, with a loading indicator. The three-song limit and “See all” action were removed.
+
+Verification:
+- Frontend production build passed. The development preview serves v0.31.0. Interactive browser review remains for the owner.
+
+Commit:
+- `a412d86`
+
 ## 2026-09-30 — F20 — Playlist Visibility
 
 Implemented:

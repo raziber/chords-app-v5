@@ -122,10 +122,6 @@ This may affect:
 
 ## Artists
 
-### F27 — Load All Songs in “More from This Artist”
-
-Show the artist’s full song list at the bottom of a song page, loading additional songs as the user scrolls. Preserve a clear loading state and avoid stopping at a small fixed number with a separate “See all” action.
-
 ## Search
 
 ## Tuner
@@ -135,10 +131,6 @@ Show the artist’s full song list at the bottom of a song page, loading additio
 ---
 
 # Bugs
-
-### B2 — Restore Screen State When Navigating Back
-
-Returning from a song or nested view should restore the previous screen’s state across the app. Preserve useful in-memory results and the user’s position, including artist song lists and the home search screen’s query, selected curated playlist, results, and scroll position. Avoid reloading and resetting a list when its prior state can be restored.
 
 # QA / Robustness Requirements
 
