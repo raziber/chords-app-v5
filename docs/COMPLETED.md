@@ -6,10 +6,10 @@ Implemented:
 - Ukulele song metadata selects ukulele chord shapes and standard, D, or baritone tuning notes; four-string diagrams render correctly.
 
 Verification:
-- Focused instrument, tuning, shape rendering, and API tests pass; frontend build passes.
+- All 174 frontend tests pass; production build passes, including instrument, tuning, shape rendering, and API coverage.
 
 Commit:
-- `<commit hash>`
+- `81b346f`
 
 ## 2026-10-03 — F21 — Playlist Editing Permissions
 
