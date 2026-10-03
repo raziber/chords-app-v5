@@ -136,10 +136,6 @@ This may affect:
 
 These are not confirmed bugs.
 
-### Q1 — Shared Song List Behavior Across Screens
-
-Check that song lists reached through search, curated playlists, artists, playlists, and song-page recommendations use consistent list behavior and preserve navigation state when opening a song and returning.
-
 ---
 
 # Styling / UX

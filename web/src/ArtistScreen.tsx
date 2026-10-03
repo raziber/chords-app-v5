@@ -177,7 +177,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
     {moreError && <div className="screen-error" role="alert"><span>{moreError}</span><button type="button" onClick={() => void loadMore()}>Retry</button></div>}
     {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
-    {!compact && songList.controls}
+    {songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
     <div className="song-list">{visibleGroups.map(group => { const song = group.primary; return <div className="song-result" key={songGroupKey(song)}>
       <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist} details={[song.tonality, song.type].filter(Boolean).join(' · ')} source={artistSongSourceLabel(song, group.variants.slice(1))}/>

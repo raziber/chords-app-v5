@@ -1,5 +1,17 @@
 # Completed Work
 
+## 2026-10-03 — Q1 — Shared Song List Behavior Across Screens
+
+Implemented:
+- Song-page artist recommendations now expose the shared sort and filter controls, consistent with search, playlists, and artist pages.
+
+Verification:
+- Frontend test suite and production build passed; navigation and list behavior are covered by existing focused tests.
+- Development preview deployment is pending because the `chords-app` AWS profile is unavailable.
+
+Commit:
+- Pending
+
 This file records product requirements that were completed and removed from `docs/BACKLOG.md`.
 
 It exists so the backlog contains only pending work while completed product history remains easy to inspect.
