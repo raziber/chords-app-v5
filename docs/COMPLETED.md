@@ -25,12 +25,13 @@ Add newest completed work first.
 
 Implemented:
 - Search, library, and artist lists stay mounted while opening nested screens, preserving their loaded songs, controls, and selections. Browser Back and Forward restore each visited screen’s scroll position and can return from one song to another.
+- The home curated playlist grid stays mounted while a playlist is open, so returning can restore the scroll position before any refresh completes.
 
 Verification:
-- Frontend production build passed. The development preview serves v0.31.0 with the existing dev API. Interactive browser review remains for the owner.
+- Frontend production builds passed through v0.31.1. The owner reported the curated Back scroll issue in v0.31.0; interactive review of the follow-up remains pending.
 
 Commit:
-- `a412d86`
+- `a412d86`, `015bba2`
 
 ## 2026-10-03 — F27 — Load All Songs in “More from This Artist”
 
@@ -38,7 +39,7 @@ Implemented:
 - The song page shows all loaded songs from the artist and requests subsequent pages as the reader scrolls, with a loading indicator. The three-song limit and “See all” action were removed.
 
 Verification:
-- Frontend production build passed. The development preview serves v0.31.0. Interactive browser review remains for the owner.
+- Frontend production build passed and the owner approved the expanded artist list in the development preview.
 
 Commit:
 - `a412d86`
