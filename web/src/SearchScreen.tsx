@@ -156,9 +156,8 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
   const visibleGroups = songList.songs.map(song => groupedResults.find(group => group.primary === song)!);
   const artists = matchingArtists(results, query);
 
-  if (selectedPlaylistId) return <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>;
-
   return <div className="search-screen">
+    <div hidden={Boolean(selectedPlaylistId)}>
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
     <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
     {!query.trim() && recentSearches.length > 0 && <section className="search-history" aria-labelledby="search-history-title"><div><h2 id="search-history-title">Recent searches</h2><button type="button" onClick={() => setRecentSearches([])}>Clear all</button></div><ul>{recentSearches.map(term => <li key={term}><button type="button" onClick={() => changeQuery(term)}>{term}</button><button type="button" aria-label={`Remove ${term} from search history`} onClick={() => setRecentSearches(current => removeSearch(current, term))}>×</button></li>)}</ul></section>}
@@ -171,7 +170,8 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
     {!isLoading && results.length > 0 && visibleGroups.length === 0 && <p className="empty-search">No songs match the current filters.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     <InfiniteScrollTrigger hasMore={Boolean((nextToken || ugHasMore) && !error)} isLoading={isLoadingMore} onLoad={() => void loadMore()}/>
-    {!query.trim() && <CatalogPlaylists openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
+    </div>
+    {(!query.trim() || selectedPlaylistId) && <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
   </div>;
 }
 
