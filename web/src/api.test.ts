@@ -17,6 +17,13 @@ describe('AWS API contracts', () => {
     ]);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(preferences);
   });
+  it('saves the familiar-to-discovery preference with account settings', async () => {
+    const preferences = { fonts: { hebrew: 'cousine', latin: 'inter' }, display: { lyrics: 15, chords: 15 }, recommendations: { discovery: 80 } };
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ preferences }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.savePreferences(preferences);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(preferences);
+  });
   it('requests chord shapes for the selected instrument and tuning', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(response({ shapes: [] }));
     vi.stubGlobal('fetch', fetchMock);

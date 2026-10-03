@@ -1,4 +1,4 @@
-import type { ArtistSongsResponse, CatalogPlaylist, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
+import type { AccountPreferences, ArtistSongsResponse, CatalogPlaylist, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
 const key = 'chords.id-token';
@@ -86,8 +86,8 @@ const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.li
 const getDemoPersonalSongs = (): Record<string, Song> => JSON.parse(localStorage.getItem('chords.demo.personalSongs') || '{}');
 const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
 export const api = {
-  async preferences() { return request<{ preferences: { fonts: { hebrew: string; latin: string }; display: { lyrics: number; chords: number } } | null }>('/preferences'); },
-  async savePreferences(preferences: { fonts: { hebrew: string; latin: string }; display: { lyrics: number; chords: number } }) { return request<{ preferences: typeof preferences }>('/preferences', { method: 'PUT', body: JSON.stringify(preferences) }); },
+  async preferences() { return request<{ preferences: AccountPreferences | null }>('/preferences'); },
+  async savePreferences(preferences: AccountPreferences) { return request<{ preferences: typeof preferences }>('/preferences', { method: 'PUT', body: JSON.stringify(preferences) }); },
   async search(query: string, page=1, next_token?: string, signal?: AbortSignal) {
     if (isDemo) return { results: (query.trim() ? [demoSong].filter(x => `${x.title} ${x.artist}`.toLowerCase().includes(query.toLowerCase())) : [demoSong]).map(song => searchResult(song, 'catalog')), next_token: undefined };
     const response = await request<{results: Song[]; next_token?:string}>('/songs/search',{method:'POST',body:JSON.stringify({query,page,next_token,limit:20}), signal});

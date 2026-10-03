@@ -5,13 +5,18 @@ import { groupSongResults, songGroupKey } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { normalizedSourceUrl } from './songIdentity';
+import { recommendSimilarSongs } from './recommendations';
 import { useSongListView } from './songListView';
-import type { ArtistSongsResponse, Playlist, SavedArtist, Song } from './types';
+import type { ArtistSongsResponse, Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import './artist.css';
 
 type Props = {
   artist: string;
   currentSong?: Song;
+  librarySongs?: Song[];
+  libraryItems?: PlaylistItem[];
+  history?: Song[];
+  discovery?: number;
   compact?: boolean;
   onBack?: () => void;
   openSong: (song: Song, fallback?: Song[], source?: string) => void;
@@ -70,7 +75,7 @@ function partialSources(response?: ArtistSongsResponse) {
 export function artistAliases(artist?: ArtistSongsResponse['artist']): string[] { return artist?.aliases ?? []; }
 
 /** Displays the backend's stable merged artist pages in both the full page and reader preview. */
-export function ArtistScreen({ artist, currentSong, compact = false, onBack, openSong, openArtist, addToQueue, playlists, savedArtists, refreshLibrary, onError }: Props) {
+export function ArtistScreen({ artist, currentSong, librarySongs = [], libraryItems = [], history = [], discovery = 50, compact = false, onBack, openSong, openArtist, addToQueue, playlists, savedArtists, refreshLibrary, onError }: Props) {
   const [songs, setSongs] = useState<Song[]>([]);
   const [artistData, setArtistData] = useState<ArtistSongsResponse['artist']>();
   const [nextToken, setNextToken] = useState<string>();
@@ -160,14 +165,16 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     }
   };
 
-  const source = `More from ${artist}`;
-  const songGroups = groupSongResults(songs);
+  const source = currentSong ? 'Similar songs' : `More from ${artist}`;
+  const candidates = currentSong ? mergeArtistSongs(songs, librarySongs) : songs;
+  const rankedSongs = currentSong ? recommendSimilarSongs(currentSong, candidates, { history, playlistItems: libraryItems, discovery }) : candidates;
+  const songGroups = groupSongResults(rankedSongs);
   const groupsByKey = new Map(songGroups.map(group => [songGroupKey(group.primary), group]));
-  const songList = useSongListView(songGroups.map(group => group.primary), artist, 'Relevance', { showEmptyFilters: true });
+  const songList = useSongListView(songGroups.map(group => group.primary), `${artist}:${currentSong?.id ?? 'artist'}`, currentSong ? 'Recommended' : 'Relevance', { showEmptyFilters: true });
   const emptyMessage = partial ? `No songs from available sources for ${artist} yet.` : `No songs from ${artist} yet.`;
   const visibleGroups = songList.songs.map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
-    {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
+    {compact ? <div className="section-head"><h2 id="more-from-artist-title">Similar songs</h2></div> : <>
       <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
       <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
     </>}
@@ -176,7 +183,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {loading && <div className="artist-loading" role="status">Loading songs…</div>}
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
     {moreError && <div className="screen-error" role="alert"><span>{moreError}</span><button type="button" onClick={() => void loadMore()}>Retry</button></div>}
-    {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
+    {!loading && !error && songs.length === 0 && (!currentSong || candidates.length === 0) && <p className="artist-empty">{currentSong ? 'No similar songs found yet.' : emptyMessage}</p>}
     {songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
     <div className="song-list">{visibleGroups.map(group => { const song = group.primary; return <div className="song-result" key={songGroupKey(song)}>

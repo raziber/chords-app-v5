@@ -77,34 +77,6 @@ Recommendations should include useful discovery rather than only songs the user 
 
 ## Discovery & Recommendations
 
-### F24 — Song Suggestions on Song Pages
-
-Show recommendations below songs.
-
-#### F24.2 — Similar Songs
-
-Show songs that are relevant from a listening/music-discovery perspective.
-
-Technical similarity such as matching key or chords may be one signal, but should not dominate recommendations.
-
-The recommendation system should intentionally provide some discovery outside the user's usual loop.
-
----
-
-### F25 — Recommendation Discovery Preference
-
-Provide a preference, likely in Settings, controlling how adventurous recommendations should be.
-
-Example:
-
-`Familiar ←────────→ Discovery`
-
-This may affect:
-
-* song recommendations
-* playlist recommendations
-* related-song discovery
-
 ---
 
 ## Artists

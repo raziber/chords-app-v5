@@ -12,11 +12,17 @@ export async function getPreferences(repository, userId) {
 
 export async function putPreferences(repository, userId, value) {
   const { fonts: selectedFonts, display } = value ?? {};
+  const recommendations = value?.recommendations;
   if (!selectedFonts || !display || !fonts.hebrew.has(selectedFonts.hebrew) || !fonts.latin.has(selectedFonts.latin)
-      || ![display.lyrics, display.chords].every(size => Number.isInteger(size) && size >= 12 && size <= 24)) {
+      || ![display.lyrics, display.chords].every(size => Number.isInteger(size) && size >= 12 && size <= 24)
+      || (recommendations != null && (!Number.isInteger(recommendations.discovery) || recommendations.discovery < 0 || recommendations.discovery > 100))) {
     throw Object.assign(new Error("preferences contain unsupported values"), { statusCode: 400 });
   }
-  const preferences = { fonts: { hebrew: selectedFonts.hebrew, latin: selectedFonts.latin }, display: { lyrics: display.lyrics, chords: display.chords } };
+  const preferences = {
+    fonts: { hebrew: selectedFonts.hebrew, latin: selectedFonts.latin },
+    display: { lyrics: display.lyrics, chords: display.chords },
+    ...(recommendations == null ? {} : { recommendations: { discovery: recommendations.discovery } }),
+  };
   await repository.documentClient.send(new PutCommand({ TableName: repository.tables.library, Item: { userId, libraryKey: PREFERENCE_KEY, entityType: "PREFERENCES", preferences, updated_at: new Date().toISOString() } }));
   return { preferences };
 }

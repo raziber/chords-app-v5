@@ -23,3 +23,12 @@ test("preferences write only allow listed font choices and reader sizes", async 
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, fonts: { ...preferences.fonts, hebrew: "unknown" } }), { statusCode: 400 });
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, display: { ...preferences.display, lyrics: 25 } }), { statusCode: 400 });
 });
+
+test("preferences validate and persist the recommendation discovery balance", async () => {
+  let command;
+  const preferences = { fonts: { hebrew: "cousine", latin: "inter" }, display: { lyrics: 17, chords: 22 }, recommendations: { discovery: 70 } };
+  const result = await putPreferences(repositoryWith(async value => { command = value; return {}; }), "user-2", preferences);
+  assert.deepEqual(result.preferences, preferences);
+  assert.deepEqual(command.input.Item.preferences.recommendations, { discovery: 70 });
+  await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, recommendations: { discovery: 101 } }), { statusCode: 400 });
+});
