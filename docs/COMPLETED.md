@@ -8,6 +8,7 @@ Implemented:
 
 Verification:
 - Recommendation ranking and preference persistence tests pass; backend validation and frontend tests/build pass.
+- Development preview v0.33.0 deployed on 2026-10-05 after updating `chords-app-dev`; the live frontend bundle matches the build and uses the dev API. Signed-in preference synchronization still needs owner review.
 
 Commit:
 - `7a44dc1`
@@ -19,6 +20,7 @@ Implemented:
 
 Verification:
 - All 174 frontend tests pass; production build passes, including instrument, tuning, shape rendering, and API coverage.
+- Included in the verified v0.33.0 development preview deployment on 2026-10-05.
 
 Commit:
 - `81b346f`
@@ -41,7 +43,7 @@ Implemented:
 
 Verification:
 - Frontend test suite and production build passed; navigation and list behavior are covered by existing focused tests.
-- Development preview deployment is pending because the `chords-app` AWS profile is unavailable.
+- Included in the verified v0.33.0 development preview deployment on 2026-10-05.
 
 Commit:
 - `304ea3a`
