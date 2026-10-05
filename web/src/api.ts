@@ -137,7 +137,7 @@ export const api = {
     if (new URL(sourceUrl).hostname === 'www.tab4u.com') return this.songFromTab4u(sourceUrl);
     return (await request<{song:Song}>('/songs/ingest', { method:'POST', body:JSON.stringify({tab_url:sourceUrl,votes,collect:true}) })).song;
   },
-  async catalogPlaylists() { if (isDemo) return { playlists: [] as CatalogPlaylist[] }; return request<{playlists:CatalogPlaylist[]}>('/catalog/playlists'); },
+  async catalogPlaylists(signal?: AbortSignal) { if (isDemo) return { playlists: [] as CatalogPlaylist[] }; return request<{playlists:CatalogPlaylist[]}>('/catalog/playlists', { signal }); },
   async catalogPlaylist(id:string, nextToken?:string, signal?:AbortSignal) { if (isDemo) throw new Error('Curated playlists are available in the connected app.'); const query = new URLSearchParams({ playlist_id: id }); if (nextToken) query.set('next_token', nextToken); return request<{playlist:CatalogPlaylist;songs:Song[];next_token?:string}>(`/catalog/playlist?${query}`, { signal }); },
   async library() { if(isDemo) return { artists: [], ...getDemoLibrary() }; return request<{playlists:Playlist[];items:PlaylistItem[];songs:Song[];artists:SavedArtist[]}>('/library'); },
   async saveArtist(key:string, name:string) { if (isDemo) { const data = getDemoLibrary(); data.artists ??= []; if (!data.artists.some((artist:SavedArtist) => artist.key === key)) data.artists.push({ key, name }); saveDemoLibrary(data); return { key, name }; } return request<SavedArtist>(`/artists/${encodeURIComponent(key)}/saved`, { method:'PUT', body:JSON.stringify({ name }) }); },

@@ -7,10 +7,10 @@ const song = (id: string, artist = 'Artist'): Song => ({ id, title: `Song ${id}`
 describe('similar song recommendations', () => {
   it('balances familiar saved songs against songs the listener has not played', () => {
     const current = song('current');
-    const known = song('known');
-    const newSong = song('new');
+    const known = song('known', 'Other Artist');
+    const newSong = song('new', 'New Artist');
     const candidates = [known, newSong];
-    const context = { history: [], playlistItems: [{ playlist_id: 'liked', song_id: 'known' }], discovery: 0 };
+    const context = { history: [], playlistItems: [{ playlist_id: 'liked', song_id: 'known' }], discovery: 0, discoverySongIds: ['known', 'new'] };
 
     expect(recommendSimilarSongs(current, candidates, context).map(item => item.id)).toEqual(['known', 'new']);
     expect(recommendSimilarSongs(current, candidates, { ...context, discovery: 100 }).map(item => item.id)).toEqual(['new', 'known']);
@@ -26,4 +26,22 @@ describe('similar song recommendations', () => {
 
     expect(ranked.map(item => item.id)).toEqual(['shared']);
   });
+  it('keeps same-artist songs in their own section and discovers outside the library', () => {
+    const current = song('current');
+    const more = song('more');
+    const different = song('catalog', 'Different Artist');
+    expect(recommendSimilarSongs(current, [current, more, different], {
+      history: [], playlistItems: [], discovery: 50, discoverySongIds: ['current', 'more', 'catalog'],
+    }).map(item => item.id)).toEqual(['catalog']);
+  });
+
+  it('uses curated artist connections even when the current version is absent', () => {
+    const current = song('external');
+    const anchor = song('catalog-anchor');
+    const shared = song('shared', 'Related Artist');
+    expect(recommendSimilarSongs(current, [anchor, shared], {
+      history: [], playlistItems: [{ playlist_id: 'catalog:collection', song_id: 'catalog-anchor' }, { playlist_id: 'catalog:collection', song_id: 'shared' }], discovery: 50,
+    }).map(item => item.id)).toEqual(['shared']);
+  });
+
 });

@@ -3,12 +3,12 @@
 ## 2026-10-03 — F24.2 and F25 — Similar Songs and Discovery Preference
 
 Implemented:
-- Song pages recommend other songs by the same artist and songs that share a playlist, ranked using listening history, saved songs, and light musical/popularity signals.
+- Song pages show separate More from this artist and Similar songs sections. Similar songs discovers other artists through curated catalog collections, shared playlists, and listening history, with light musical/popularity signals.
 - Settings now includes a Familiar-to-Discovery slider that changes recommendation ordering and syncs with account preferences.
 
 Verification:
 - Recommendation ranking and preference persistence tests pass; backend validation and frontend tests/build pass.
-- Development preview v0.33.0 deployed on 2026-10-05 after updating `chords-app-dev`; the live frontend bundle matches the build and uses the dev API. Signed-in preference synchronization still needs owner review.
+- Development preview v0.33.0 deployed on 2026-10-05 after updating `chords-app-dev`; the live frontend bundle matches the build and uses the dev API. The owner approved persisted preferences and list controls; playlist permissions were accepted.
 
 Commit:
 - `7a44dc1`

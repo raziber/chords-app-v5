@@ -174,6 +174,7 @@ describe('reader display sizing', () => {
     expect(markup).toContain('--chord-font-size:22px');
     expect(markup).toContain('class="reader-artist"');
     expect(markup).toContain('Similar songs');
+    expect(markup).toContain('More from Artist');
     expect(markup).toContain('Personal version');
     expect(markup).toContain('Edit my version');
   });
