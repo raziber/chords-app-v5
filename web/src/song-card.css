@@ -23,6 +23,7 @@
 
 .song-card.interactive-song-card:hover {
   background: #404752;
+  transform: none;
 }
 
 .interactive-song-card > .cover {
