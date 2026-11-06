@@ -5,8 +5,14 @@ import { readFileSync } from 'node:fs';
 const containment = readFileSync(new URL('./containment.css', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 const reader = readFileSync(new URL('./reader.css', import.meta.url), 'utf8');
+const songCard = readFileSync(new URL('./song-card.css', import.meta.url), 'utf8');
 
 describe('page layout', () => {
+  it('allows song list columns and cards to shrink around long titles', () => {
+    expect(songCard).toMatch(/\.song-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(songCard).toMatch(/\.song-list\s*>\s*\*\s*\{[^}]*min-width:\s*0/s);
+    expect(songCard).toMatch(/\.song-card\.interactive-song-card\s*\{[^}]*max-width:\s*100%/s);
+  });
   it('contains wide content without disabling the reader content scroller', () => {
     expect(containment).toMatch(/html,\s*body,\s*#root\s*\{[^}]*overflow-x:\s*clip/s);
     expect(containment).toMatch(/main,\s*\.content\s*\{[^}]*min-width:\s*0/s);
