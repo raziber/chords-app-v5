@@ -28,8 +28,8 @@
   .song-actions-panel::before{content:'';display:block;width:43px;height:4px;margin:-21px auto 17px;border-radius:34px;background:#585858}
   .song-actions-heading{display:flex;align-items:center;gap:8px;margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid #3a3a3a;min-width:0}
   .song-actions-heading .cover{width:43px;height:43px;flex-basis:43px;border-radius:3px}
-  .song-actions-heading>div:last-child{display:grid;gap:1px;min-width:0}
-  .song-actions-heading strong,.song-actions-heading small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:18px;font-weight:400;letter-spacing:.03em}
+  .song-actions-heading>div:last-child{display:grid;flex:1;gap:1px;min-width:0}
+  .song-versions-menu .song-actions-heading strong,.song-versions-menu .song-actions-heading small{overflow:hidden;text-overflow:clip;white-space:nowrap;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);font-size:14px;line-height:18px;font-weight:400;letter-spacing:.03em}
   .song-actions-heading strong{color:#dbdbdb}.song-actions-heading small{color:#898989}
   .song-versions-menu .song-actions-panel>button,.song-versions-menu .playlist-picker-inline .playlist-picker-trigger{display:flex;justify-content:flex-start;align-items:center;gap:17px;min-height:49px;padding:4px 0;color:#e0e0e0;font-size:16px;line-height:1.3;font-weight:400;letter-spacing:.03em}
   .song-actions-panel>button::before,.song-actions-panel>.playlist-picker>.playlist-picker-trigger::before{content:'';display:block;flex:0 0 40px;height:40px;background-repeat:no-repeat;background-position:center;background-size:24px 24px}
