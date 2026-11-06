@@ -1,4 +1,4 @@
-.interactive-song-card {
+.song-card.interactive-song-card {
   position: relative;
   min-height: 61px;
   gap: 8px;
@@ -10,7 +10,7 @@
   letter-spacing: .42px;
 }
 
-.interactive-song-card:hover {
+.song-card.interactive-song-card:hover {
   background: #404752;
 }
 
