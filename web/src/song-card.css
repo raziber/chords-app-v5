@@ -1,6 +1,11 @@
 .interactive-song-card {
   position: relative;
-  padding: 9px;
+  min-height: 61px;
+  gap: 10px;
+  padding: 7px 9px;
+  border-color: transparent;
+  background: transparent;
+  font-family: 'Avenir Next', Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
 .song-card-open {
@@ -21,8 +26,19 @@
   flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
+}
+
+.song-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  color: #b3b3b3;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .song-card-title,
@@ -36,15 +52,18 @@
 }
 
 .song-card-title {
+  color: white;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .song-card-artist {
   position: relative;
   pointer-events: auto;
-  color: #c5df7c;
+  min-width: 0;
+  color: #b3b3b3;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .song-card-artist:hover {
