@@ -36,7 +36,7 @@ type Props = {
 
 /** Provides consistent song-card actions and dismissal behavior across every song list. */
 export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, children }: Props) {
-  const menu = useRef<HTMLDetailsElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   const dragStart = useRef<number>();
@@ -117,13 +117,13 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     panel.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
     return () => {
       unlock();
-      menu.current?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      menu.current?.querySelector<HTMLElement>('.song-actions-trigger')?.focus({ preventScroll: true });
     };
   }, [phase === 'closed', mobile]);
 
-  return <details ref={menu} open={phase !== 'closed'} className={`song-versions-menu${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px` } as CSSProperties}>
-    <summary aria-label={`Actions for ${song.title}`} aria-expanded={phase === 'open'} onClick={event => { event.preventDefault(); if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></summary>
-    <div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
+  return <div ref={menu} className={`song-versions-menu${phase !== 'closed' ? ' is-open' : ''}${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px` } as CSSProperties}>
+    <button type="button" className="song-actions-trigger" aria-label={`Actions for ${song.title}`} aria-haspopup="dialog" aria-expanded={phase === 'open'} onClick={() => { if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+    {phase !== 'closed' && <><div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
     <div ref={panel} onAnimationEnd={event => { if (event.animationName === 'song-actions-slide-in') setEntered(true); }} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? `Actions for ${song.title}` : undefined} tabIndex={mobile ? -1 : undefined}>
       <div className="song-actions-handle"><button type="button" aria-label="Close song actions" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={event => endDrag(event)} onPointerCancel={event => endDrag(event, true)} onClick={event => { if (event.detail === 0 || !suppressHandleClick.current) close(); }}/></div>
       <div className="song-actions-heading"><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></div>
@@ -133,6 +133,6 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
       {onViewArtist && <button type="button" className="song-action-artist" onClick={() => { close(); onViewArtist(); }}>View artist</button>}
       {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" className="song-action-version" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
       {children?.(close)}
-    </div>
-  </details>;
+    </div></>}
+  </div>;
 }

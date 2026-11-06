@@ -85,7 +85,7 @@ describe('artist search results', () => {
     expect(markup).toContain('class="song-card-open" aria-label="Open Song title"');
     expect(markup).toContain('<div class="song-card-info"><strong class="song-card-title">Song title</strong><div class="song-card-meta"><button type="button" class="song-card-artist">Clickable Artist</button>');
     expect(markup).not.toContain('>Am<');
-    expect(markup).toContain('Source: Ultimate Guitar');
+    expect(markup).toContain('aria-label="Actions for Song title"');
   });
 });
 

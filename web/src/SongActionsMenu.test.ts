@@ -42,6 +42,7 @@ describe('song actions trigger', () => {
   it('renders a three-dot icon instead of a replacement character', () => {
     const markup = renderToStaticMarkup(createElement(SongActionsMenu, { song: { id: '1', title: 'Song', artist: 'Artist' }, playlists: [], refreshLibrary: () => {}, onError: () => {}, addToQueue: () => {} }));
     expect(markup.match(/<circle /g)).toHaveLength(3);
-    expect(markup).not.toContain('>?</summary>');
+    expect(markup).toContain('class="song-actions-trigger"');
+    expect(markup).not.toContain('<details');
   });
 });
