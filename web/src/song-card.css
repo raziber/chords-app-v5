@@ -83,15 +83,6 @@
   text-decoration: underline;
 }
 
-.song-card-info small {
-  max-width: 100%;
-  overflow: hidden;
-  color: #a5a79e;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .song-result > .interactive-song-card {
   padding-right: 52px;
 }

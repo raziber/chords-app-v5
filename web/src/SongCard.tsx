@@ -7,14 +7,10 @@ export function SongCard({
   song,
   openSong,
   openArtist,
-  details,
-  source,
 }: {
   song: Song;
   openSong: () => void;
   openArtist: (artist: string) => void;
-  details?: string;
-  source?: string;
 }) {
   return (
     <div className="song-card interactive-song-card">
@@ -27,8 +23,6 @@ export function SongCard({
             {song.artist}
           </button>
         </div>
-        {details && <small className="song-card-details">{details}</small>}
-        {source && <small className="song-source">Source: {source}</small>}
       </div>
     </div>
   );

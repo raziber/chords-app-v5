@@ -69,7 +69,7 @@ describe('artist search results', () => {
   });
 
   it('renders the artist name on a song card as a direct button', () => {
-    const item = { ...song('1'), title: 'Song title', artist: 'Clickable Artist' };
+    const item = { ...song('1'), title: 'Song title', artist: 'Clickable Artist', tonality: 'Am', search_source: 'ultimate-guitar' as const };
     const markup = renderToStaticMarkup(createElement(SearchSongCard, {
       group: { primary: item, variants: [item] },
       openSong: () => undefined,
@@ -84,6 +84,8 @@ describe('artist search results', () => {
     expect(markup).toContain('>Clickable Artist</button>');
     expect(markup).toContain('class="song-card-open" aria-label="Open Song title"');
     expect(markup).toContain('<div class="song-card-info"><strong class="song-card-title">Song title</strong><div class="song-card-meta"><button type="button" class="song-card-artist">Clickable Artist</button>');
+    expect(markup).not.toContain('>Am<');
+    expect(markup).toContain('Source: Ultimate Guitar');
   });
 });
 
