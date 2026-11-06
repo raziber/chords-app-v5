@@ -181,6 +181,6 @@ export function SearchSongCard({ group, openSong, openArtist, addToQueue, playli
   const otherVersions = group.variants.slice(1);
   return <div className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`}>
     <SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/>
-    <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong}>{close => <>{source && <strong>Source: {source}</strong>}<button type="button" onClick={() => { close(); openArtist(song.artist); }}>View artist</button></>}</SongActionsMenu>
+    <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong}>{close => <>{source && <strong>Source: {source}</strong>}<button type="button" className="song-action-artist" onClick={() => { close(); openArtist(song.artist); }}>View artist</button></>}</SongActionsMenu>
   </div>;
 }

@@ -18,11 +18,14 @@ type Props = {
   otherVersions?: Song[];
   openVersion?: (song: Song) => void;
   className?: string;
+  liked?: boolean;
+  onToggleLike?: () => void;
+  onViewArtist?: () => void;
   children?: (close: () => void) => ReactNode;
 };
 
 /** Provides consistent song-card actions and dismissal behavior across every song list. */
-export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', children }: Props) {
+export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, children }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
 
@@ -50,9 +53,11 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     <div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
     <div className="song-actions-panel">
       <div className="song-actions-heading"><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></div>
-      <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add to queue</button>
+      {onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}>{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}
       <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
-      {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
+      <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add song to queue</button>
+      {onViewArtist && <button type="button" className="song-action-artist" onClick={() => { close(); onViewArtist(); }}>View artist</button>}
+      {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" className="song-action-version" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
       {children?.(close)}
     </div>
   </details>;
