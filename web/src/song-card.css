@@ -1,11 +1,24 @@
 .interactive-song-card {
   position: relative;
   min-height: 61px;
-  gap: 10px;
-  padding: 7px 9px;
+  gap: 8px;
+  padding: 8px;
   border-color: transparent;
-  background: transparent;
-  font-family: 'Avenir Next', Inter, ui-sans-serif, system-ui, sans-serif;
+  border-radius: 10px;
+  background: #333842;
+  font-family: 'Satoshi Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .42px;
+}
+
+.interactive-song-card:hover {
+  background: #404752;
+}
+
+.interactive-song-card > .cover {
+  width: 43px;
+  height: 43px;
+  flex-basis: 43px;
+  border-radius: 3px;
 }
 
 .song-card-open {
@@ -36,9 +49,9 @@
   gap: 5px;
   max-width: 100%;
   min-width: 0;
-  color: #b3b3b3;
-  font-size: 13px;
-  font-weight: 500;
+  color: #898989;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .song-card-title,
@@ -51,19 +64,19 @@
   white-space: nowrap;
 }
 
-.song-card-title {
-  color: white;
-  font-size: 15px;
-  font-weight: 500;
+.interactive-song-card .song-card-title {
+  color: #e0e0e0;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .song-card-artist {
   position: relative;
   pointer-events: auto;
   min-width: 0;
-  color: #b3b3b3;
-  font-size: 13px;
-  font-weight: 500;
+  color: #898989;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .song-card-artist:hover {

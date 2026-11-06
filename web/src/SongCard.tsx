@@ -23,8 +23,6 @@ export function SongCard({
       <div className="song-card-info">
         <strong className="song-card-title">{song.title}</strong>
         <div className="song-card-meta">
-          <span>Song</span>
-          <span className="song-card-separator" aria-hidden="true">·</span>
           <button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>
             {song.artist}
           </button>
