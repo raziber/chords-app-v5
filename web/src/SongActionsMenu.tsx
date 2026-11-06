@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { PlaylistPicker } from './PlaylistPicker';
+import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
 
 type Interaction = { type: 'pointerdown'; inside: boolean } | { type: 'keydown'; key: string };
@@ -46,8 +47,10 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
 
   return <details ref={menu} className={`song-versions-menu${className ? ` ${className}` : ''}`}>
     <summary aria-label={`Actions for ${song.title}`}>⋮</summary>
-    <div>
-      <button type="button" onClick={() => { close(); addToQueue(song); }}>Add to queue</button>
+    <div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
+    <div className="song-actions-panel">
+      <div className="song-actions-heading"><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></div>
+      <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add to queue</button>
       <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
       {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
       {children?.(close)}
