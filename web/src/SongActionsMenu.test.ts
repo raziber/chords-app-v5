@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { lockPageScroll, shouldDismissSongActionsMenu } from './SongActionsMenu';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SongActionsMenu, lockPageScroll, shouldDismissSheetDrag, shouldDismissSongActionsMenu } from './SongActionsMenu';
 
 describe('song actions menu dismissal', () => {
   it('closes for outside pointer interaction but stays open for inside interaction', () => {
@@ -23,5 +25,23 @@ describe('mobile sheet scroll lock', () => {
     unlock();
     expect(style).toEqual({ position: '', top: '', left: '', right: '', width: '', overflow: 'auto' });
     expect(scrollTo).toHaveBeenCalledWith(0, 240);
+  });
+});
+
+
+describe('sheet drag dismissal', () => {
+  it('dismisses after a deliberate downward drag and keeps shorter or upward drags open', () => {
+    expect(shouldDismissSheetDrag(80)).toBe(true);
+    expect(shouldDismissSheetDrag(79)).toBe(false);
+    expect(shouldDismissSheetDrag(-20)).toBe(false);
+  });
+});
+
+
+describe('song actions trigger', () => {
+  it('renders a three-dot icon instead of a replacement character', () => {
+    const markup = renderToStaticMarkup(createElement(SongActionsMenu, { song: { id: '1', title: 'Song', artist: 'Artist' }, playlists: [], refreshLibrary: () => {}, onError: () => {}, addToQueue: () => {} }));
+    expect(markup.match(/<circle /g)).toHaveLength(3);
+    expect(markup).not.toContain('>?</summary>');
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type CSSProperties } from 'react';
 import { PlaylistPicker } from './PlaylistPicker';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
@@ -16,6 +16,8 @@ export function lockPageScroll(body: HTMLElement, viewport: Pick<Window, 'scroll
   Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', width: '100%', overflow: 'hidden' });
   return () => { Object.assign(body.style, previous); viewport.scrollTo(0, scrollY); };
 }
+
+export function shouldDismissSheetDrag(distance: number): boolean { return distance >= 80; }
 
 type Props = {
   song: Song;
@@ -37,6 +39,11 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
   const menu = useRef<HTMLDetailsElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const dragStart = useRef<number>();
+  const suppressHandleClick = useRef(false);
+  const [dragDistance, setDragDistance] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [entered, setEntered] = useState(false);
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed');
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 759px)').matches);
 
@@ -48,6 +55,29 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     } else setPhase('closed');
   }, [mobile, phase]);
 
+  const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!mobile || phase !== 'open' || !event.isPrimary || event.button !== 0) return;
+    dragStart.current = event.clientY;
+    suppressHandleClick.current = false;
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dragStart.current === undefined) return;
+    const distance = Math.max(0, event.clientY - dragStart.current);
+    if (Math.abs(event.clientY - dragStart.current) > 5) suppressHandleClick.current = true;
+    setDragDistance(distance);
+  };
+  const endDrag = (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
+    if (dragStart.current === undefined) return;
+    const distance = Math.max(0, event.clientY - dragStart.current);
+    dragStart.current = undefined;
+    setDragging(false);
+    if (!cancelled && shouldDismissSheetDrag(distance)) close();
+    else setDragDistance(0);
+  };
+
+  useEffect(() => { if (phase === 'closed') { setDragDistance(0); setDragging(false); setEntered(false); } }, [phase]);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 759px)');
@@ -91,10 +121,11 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     };
   }, [phase === 'closed', mobile]);
 
-  return <details ref={menu} open={phase !== 'closed'} className={`song-versions-menu${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}`}>
-    <summary aria-label={`Actions for ${song.title}`} aria-expanded={phase === 'open'} onClick={event => { event.preventDefault(); if (phase === 'closed') setPhase('open'); else close(); }}>?</summary>
+  return <details ref={menu} open={phase !== 'closed'} className={`song-versions-menu${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px` } as CSSProperties}>
+    <summary aria-label={`Actions for ${song.title}`} aria-expanded={phase === 'open'} onClick={event => { event.preventDefault(); if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></summary>
     <div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
-    <div ref={panel} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? `Actions for ${song.title}` : undefined} tabIndex={mobile ? -1 : undefined}>
+    <div ref={panel} onAnimationEnd={event => { if (event.animationName === 'song-actions-slide-in') setEntered(true); }} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? `Actions for ${song.title}` : undefined} tabIndex={mobile ? -1 : undefined}>
+      <div className="song-actions-handle"><button type="button" aria-label="Close song actions" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={event => endDrag(event)} onPointerCancel={event => endDrag(event, true)} onClick={event => { if (event.detail === 0 || !suppressHandleClick.current) close(); }}/></div>
       <div className="song-actions-heading"><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></div>
       {onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}>{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}
       <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
