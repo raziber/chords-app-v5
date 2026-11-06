@@ -37,6 +37,8 @@ Use repository skills for procedural workflows:
 
 `web/` is a static PWA. The browser calls API Gateway directly with Google authentication.
 
+For interface layouts, prefer normal document flow and responsive flexbox or grid containers. Use spacing, alignment, and sizing instead of fixed coordinates to arrange related content so it adapts to different text lengths and screen sizes. Use absolute or fixed positioning when it serves a clear purpose, such as overlays, menus, or a full-card click target; preserve accessible, independent controls.
+
 Preserve these behaviors:
 
 * Demo data and demo library changes stay browser-local.
