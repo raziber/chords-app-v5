@@ -18,21 +18,19 @@ export function SongCard({
 }) {
   return (
     <div className="song-card interactive-song-card">
-      <button type="button" className="song-card-open" onClick={openSong}>
+      <button type="button" className="song-card-cover" onClick={openSong} aria-label={`Open ${song.title}`}>
         <SongCover title={song.title} url={song.album_cover_url} />
-        <span>
-          <strong>{song.title}</strong>
-          <small className="song-card-details">{details}</small>
-          {source && <small className="song-source">Source: {source}</small>}
-        </span>
       </button>
-      <button
-        type="button"
-        className="song-card-artist"
-        onClick={() => openArtist(song.artist)}
-      >
-        {song.artist}
-      </button>
+      <div className="song-card-info">
+        <button type="button" className="song-card-title" onClick={openSong}>
+          {song.title}
+        </button>
+        <button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>
+          {song.artist}
+        </button>
+        {details && <small className="song-card-details">{details}</small>}
+        {source && <small className="song-source">Source: {source}</small>}
+      </div>
     </div>
   );
 }
