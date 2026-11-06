@@ -1,10 +1,19 @@
 .interactive-song-card {
+  position: relative;
   padding: 9px;
 }
 
-.song-card-cover {
-  flex: none;
+.song-card-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   padding: 0;
+  border-radius: inherit;
+}
+
+.interactive-song-card > .cover,
+.song-card-info {
+  pointer-events: none;
 }
 
 .song-card-info {
@@ -32,6 +41,8 @@
 }
 
 .song-card-artist {
+  position: relative;
+  pointer-events: auto;
   color: #c5df7c;
   font-size: 13px;
 }

@@ -82,7 +82,8 @@ describe('artist search results', () => {
 
     expect(markup).toContain('class="song-card-artist"');
     expect(markup).toContain('>Clickable Artist</button>');
-    expect(markup).toContain('<div class="song-card-info"><button type="button" class="song-card-title">Song title</button><button type="button" class="song-card-artist">Clickable Artist</button>');
+    expect(markup).toContain('class="song-card-open" aria-label="Open Song title"');
+    expect(markup).toContain('<div class="song-card-info"><strong class="song-card-title">Song title</strong><button type="button" class="song-card-artist">Clickable Artist</button>');
   });
 });
 
