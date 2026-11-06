@@ -39,7 +39,7 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
     {!loading && !error && !ranked.length && <p>No related songs from other artists found yet.</p>}
     {!loading && ranked.length > 0 && !list.songs.length && <p>No songs match the current filters.</p>}
     <div className="song-list">{list.songs.map(item => <div className="song-result" key={songIdentity(item)}>
-      <SongCard song={item} openSong={() => openSong(item, list.songs, 'Similar songs')} openArtist={openArtist} details={[item.tonality, item.type].filter(Boolean).join(' · ')}/>
+      <SongCard song={item} openSong={() => openSong(item, list.songs, 'Similar songs')} openArtist={openArtist}/>
       <SongActionsMenu song={item} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
     </div>)}</div>
   </section>;
