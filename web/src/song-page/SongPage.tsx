@@ -325,7 +325,7 @@ export function SongPage({
               <button type="button" className="capo-option" aria-pressed={usingCapoShapes}
                 onClick={() => setUsingCapoShapes((value) => !value)}>
                 <span className="capo-option-switch" aria-hidden="true" />
-                <span>Use <strong>{capoHint.shapeKey} shapes</strong> <span className="capo-option-detail">? {capoHint.capo === 0 ? "no capo" : `capo ${capoHint.capo}`}</span></span>
+                <span>Use <strong>original shapes</strong> <span className="capo-option-detail">? {capoHint.capo === 0 ? "no capo" : `capo ${capoHint.capo}`}</span></span>
               </button>
             )}
             {versions.length > 0 && (
