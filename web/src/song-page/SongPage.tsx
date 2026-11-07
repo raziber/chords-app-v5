@@ -227,224 +227,226 @@ export function SongPage({
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
         />
-        <section className="song-page-controls" aria-label="Song controls">
-          <div className="song-page-actions">
-            <button
-              className={liked ? "liked" : ""}
-              onClick={changeLike}
-              aria-label={liked ? "Unlike song" : "Like song"}
-            >
-              &#9829;
-            </button>
-            <PlaylistPicker
-              song={activeSong}
-              playlists={library.playlists}
-              onRefresh={onRefresh}
-              onError={onError}
-            />
-            <SongActionsMenu
-              song={activeSong}
-              playlists={library.playlists}
-              refreshLibrary={onRefresh}
-              onError={onError}
-              addToQueue={onAddToQueue}
-              liked={liked}
-              onToggleLike={() => void changeLike()}
-              onViewArtist={() => onArtist(activeSong.artist)}
-              className="song-page-song-menu"
-            />
-          </div>
-          <PersonalVersionTools
-            song={song}
-            originalSong={originalSong}
-            viewingOriginal={viewingOriginal}
-            setViewingOriginal={setViewingOriginal}
-            onSavePersonal={onSavePersonal}
-            onRestoreOriginal={onRestoreOriginal}
-            onSubmitCorrection={onSubmitCorrection}
-          />
-          {showKeyNotes && keyNotes.length > 0 && (
-            <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
-              <small>Notes in {displayedKey}</small>
-              <strong>{keyNotes.join("  ·  ")}</strong>
-            </div>
-          )}
-          {showTuningNotes && tuning && (
-            <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
-              <small>{tuning}</small>
-              <strong>
-                {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
-              </strong>
-            </div>
-          )}
-          <div className="transpose">
-            <span>Transpose</span>
-            <button
-              aria-label="Transpose down"
-              onClick={() => {
-                setSteps((x) => Math.max(-11, x - 1));
-                setUsingCapoShapes(false);
-              }}
-            >
-              −
-            </button>
-            <b>{steps > 0 ? `+${steps}` : steps}</b>
-            <button
-              aria-label="Transpose up"
-              onClick={() => {
-                setSteps((x) => Math.min(11, x + 1));
-                setUsingCapoShapes(false);
-              }}
-            >
-              +
-            </button>
-            <button
-              className="transpose-reset"
-              onClick={() => {
-                setSteps(0);
-                setUsingCapoShapes(false);
-              }}
-              disabled={steps === 0}
-            >
-              Reset
-            </button>
-          </div>
-          {capoHint && (
-            <div className={`capo-suggestion${usingCapoShapes ? " active" : ""}`}>
-              <span>
-                Target key <strong>{displayedKey}</strong>
-              </span>
+        <div className="song-page-body">
+          <section className="song-page-controls" aria-label="Song controls">
+            <div className="song-page-actions">
               <button
-                type="button"
-                aria-pressed={usingCapoShapes}
-                onClick={() => setUsingCapoShapes((value) => !value)}
+                className={liked ? "liked" : ""}
+                onClick={changeLike}
+                aria-label={liked ? "Unlike song" : "Like song"}
               >
-                {usingCapoShapes
-                  ? `Show ${displayedKey} chords`
-                  : `Use ${capoHint.shapeKey} shapes · Capo ${capoHint.capo}`}
+                &#9829;
               </button>
-              {usingCapoShapes && (
-                <small>
-                  These chord shapes sound in {displayedKey} with capo {capoHint.capo}.
-                </small>
+              <PlaylistPicker
+                song={activeSong}
+                playlists={library.playlists}
+                onRefresh={onRefresh}
+                onError={onError}
+              />
+              <SongActionsMenu
+                song={activeSong}
+                playlists={library.playlists}
+                refreshLibrary={onRefresh}
+                onError={onError}
+                addToQueue={onAddToQueue}
+                liked={liked}
+                onToggleLike={() => void changeLike()}
+                onViewArtist={() => onArtist(activeSong.artist)}
+                className="song-page-song-menu"
+              />
+            </div>
+            <PersonalVersionTools
+              song={song}
+              originalSong={originalSong}
+              viewingOriginal={viewingOriginal}
+              setViewingOriginal={setViewingOriginal}
+              onSavePersonal={onSavePersonal}
+              onRestoreOriginal={onRestoreOriginal}
+              onSubmitCorrection={onSubmitCorrection}
+            />
+            {showKeyNotes && keyNotes.length > 0 && (
+              <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
+                <small>Notes in {displayedKey}</small>
+                <strong>{keyNotes.join("  ·  ")}</strong>
+              </div>
+            )}
+            {showTuningNotes && tuning && (
+              <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
+                <small>{tuning}</small>
+                <strong>
+                  {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
+                </strong>
+              </div>
+            )}
+            <div className="transpose">
+              <span>Transpose</span>
+              <button
+                aria-label="Transpose down"
+                onClick={() => {
+                  setSteps((x) => Math.max(-11, x - 1));
+                  setUsingCapoShapes(false);
+                }}
+              >
+                −
+              </button>
+              <b>{steps > 0 ? `+${steps}` : steps}</b>
+              <button
+                aria-label="Transpose up"
+                onClick={() => {
+                  setSteps((x) => Math.min(11, x + 1));
+                  setUsingCapoShapes(false);
+                }}
+              >
+                +
+              </button>
+              <button
+                className="transpose-reset"
+                onClick={() => {
+                  setSteps(0);
+                  setUsingCapoShapes(false);
+                }}
+                disabled={steps === 0}
+              >
+                Reset
+              </button>
+            </div>
+            {capoHint && (
+              <div className={`capo-suggestion${usingCapoShapes ? " active" : ""}`}>
+                <span>
+                  Target key <strong>{displayedKey}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={usingCapoShapes}
+                  onClick={() => setUsingCapoShapes((value) => !value)}
+                >
+                  {usingCapoShapes
+                    ? `Show ${displayedKey} chords`
+                    : `Use ${capoHint.shapeKey} shapes · Capo ${capoHint.capo}`}
+                </button>
+                {usingCapoShapes && (
+                  <small>
+                    These chord shapes sound in {displayedKey} with capo {capoHint.capo}.
+                  </small>
+                )}
+              </div>
+            )}
+            {queue.songs.length > 0 && (
+              <div className="queue-controls">
+                <button
+                  type="button"
+                  disabled={queue.history.length === 0}
+                  onClick={() => onQueueHistory(queue.history.length - 1)}
+                >
+                  ‹ Previous
+                </button>
+                <button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
+                  Queue · {queue.songs.length}
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0
+                  }
+                  onClick={() => onQueueMove(queue.currentIndex + 1)}
+                >
+                  Next ›
+                </button>
+              </div>
+            )}
+            {versions.length > 0 && (
+              <details className="versions">
+                <summary>Versions ({versions.length})</summary>
+                {versions.map((version) => (
+                  <button
+                    key={String(version.id)}
+                    onClick={() =>
+                      onSong({
+                        id: String(version.id),
+                        title: version.song_name || activeSong.title,
+                        artist: version.artist_name || activeSong.artist,
+                        source_url: version.tab_url,
+                        type: version.type,
+                        tonality: version.tonality_name,
+                        votes: version.votes,
+                      })
+                    }
+                  >
+                    {version.type || "Chords"} · v{version.version || "—"}
+                  </button>
+                ))}
+              </details>
+            )}
+            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} />
+          </section>
+          <div className="song-page-content-grid">
+            <div
+              className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
+              dir={direction}
+              style={
+                {
+                  "--lyrics-font-size": `${displayPreferences.lyrics}px`,
+                  "--chord-font-size": `${displayPreferences.chords}px`,
+                } as CSSProperties
+              }
+            >
+              {activeSong.sections?.length ? (
+                activeSong.sections.map((section, index) => (
+                  <section key={`${section.name}-${index}`}>
+                    <h3>{section.name}</h3>
+                    <SongLines
+                      lines={section.lines}
+                      steps={chordSteps}
+                      shapes={activeSong.chord_shapes}
+                      choose={chooseShape}
+                      rtl={direction === "rtl"}
+                    />
+                  </section>
+                ))
+              ) : (
+                <RawFallback raw={activeSong.raw_content} />
               )}
             </div>
-          )}
-          {queue.songs.length > 0 && (
-            <div className="queue-controls">
-              <button
-                type="button"
-                disabled={queue.history.length === 0}
-                onClick={() => onQueueHistory(queue.history.length - 1)}
-              >
-                ‹ Previous
-              </button>
-              <button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
-                Queue · {queue.songs.length}
-              </button>
-              <button
-                type="button"
-                disabled={
-                  queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0
-                }
-                onClick={() => onQueueMove(queue.currentIndex + 1)}
-              >
-                Next ›
-              </button>
-            </div>
-          )}
-          {versions.length > 0 && (
-            <details className="versions">
-              <summary>Versions ({versions.length})</summary>
-              {versions.map((version) => (
-                <button
-                  key={String(version.id)}
-                  onClick={() =>
-                    onSong({
-                      id: String(version.id),
-                      title: version.song_name || activeSong.title,
-                      artist: version.artist_name || activeSong.artist,
-                      source_url: version.tab_url,
-                      type: version.type,
-                      tonality: version.tonality_name,
-                      votes: version.votes,
-                    })
-                  }
-                >
-                  {version.type || "Chords"} · v{version.version || "—"}
-                </button>
-              ))}
-            </details>
-          )}
-          <Metronome songId={activeSong.id} songBpm={activeSong.bpm} />
-        </section>
-        <div className="song-page-content-grid">
-          <div
-            className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
-            dir={direction}
-            style={
-              {
-                "--lyrics-font-size": `${displayPreferences.lyrics}px`,
-                "--chord-font-size": `${displayPreferences.chords}px`,
-              } as CSSProperties
-            }
-          >
-            {activeSong.sections?.length ? (
-              activeSong.sections.map((section, index) => (
-                <section key={`${section.name}-${index}`}>
-                  <h3>{section.name}</h3>
-                  <SongLines
-                    lines={section.lines}
-                    steps={chordSteps}
-                    shapes={activeSong.chord_shapes}
-                    choose={chooseShape}
-                    rtl={direction === "rtl"}
-                  />
-                </section>
-              ))
-            ) : (
-              <RawFallback raw={activeSong.raw_content} />
-            )}
+            <button
+              type="button"
+              className="song-page-artist-card"
+              onClick={() => onArtist(activeSong.artist)}
+            >
+              <span className="song-page-artist-avatar" aria-hidden="true">
+                {activeSong.artist.trim().slice(0, 1).toUpperCase()}
+              </span>
+              <span>
+                <small>Artist</small>
+                <strong>{activeSong.artist}</strong>
+              </span>
+            </button>
           </div>
-          <button
-            type="button"
-            className="song-page-artist-card"
-            onClick={() => onArtist(activeSong.artist)}
-          >
-            <span className="song-page-artist-avatar" aria-hidden="true">
-              {activeSong.artist.trim().slice(0, 1).toUpperCase()}
-            </span>
-            <span>
-              <small>Artist</small>
-              <strong>{activeSong.artist}</strong>
-            </span>
-          </button>
+          <SongRecommendations
+            song={activeSong}
+            librarySongs={library.songs ?? []}
+            libraryItems={library.items}
+            history={history}
+            discovery={recommendationDiscovery}
+            openSong={onSong}
+            openArtist={onArtist}
+            addToQueue={onAddToQueue}
+            playlists={library.playlists}
+            refreshLibrary={onRefresh}
+            onError={onError}
+          />
+          <ArtistScreen
+            artist={activeSong.artist}
+            currentSong={activeSong}
+            compact
+            openSong={onSong}
+            openArtist={onArtist}
+            addToQueue={onAddToQueue}
+            playlists={library.playlists}
+            savedArtists={library.artists ?? []}
+            refreshLibrary={onRefresh}
+            onError={onError}
+          />
         </div>
-        <SongRecommendations
-          song={activeSong}
-          librarySongs={library.songs ?? []}
-          libraryItems={library.items}
-          history={history}
-          discovery={recommendationDiscovery}
-          openSong={onSong}
-          openArtist={onArtist}
-          addToQueue={onAddToQueue}
-          playlists={library.playlists}
-          refreshLibrary={onRefresh}
-          onError={onError}
-        />
-        <ArtistScreen
-          artist={activeSong.artist}
-          currentSong={activeSong}
-          compact
-          openSong={onSong}
-          openArtist={onArtist}
-          addToQueue={onAddToQueue}
-          playlists={library.playlists}
-          savedArtists={library.artists ?? []}
-          refreshLibrary={onRefresh}
-          onError={onError}
-        />
       </div>
       {shape && (
         <ShapeModal

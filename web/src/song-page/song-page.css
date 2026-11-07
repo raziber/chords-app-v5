@@ -21,7 +21,7 @@
 @media(prefers-reduced-motion:reduce){.queue-backdrop,.queue-sheet{animation:none!important}}
 
 /* Song identity and reading layout */
-.song-page-hero{position:relative;display:flex;align-items:flex-end;gap:24px;min-height:285px;padding:48px 24px 24px;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#8d851c 0%,#51450d 100%)}
+.song-page-hero{position:relative;display:flex;align-items:flex-end;gap:24px;min-height:285px;padding:48px 24px 24px;border-radius:8px 8px 0 0}
 .song-page-hero>.cover{width:210px;height:210px;flex:0 0 210px;border-radius:4px;font-size:80px;box-shadow:0 8px 28px #0006}
 .song-page-hero-info{min-width:0;display:grid;gap:12px}.song-page-hero-info>span{font-size:13px;font-weight:700}.song-page-hero-info h1{font-size:clamp(36px,6vw,76px);line-height:1;letter-spacing:-.045em;margin:0;overflow-wrap:anywhere}.song-page-artist{width:max-content;max-width:100%;padding:0;text-align:left;font-weight:700}.song-page-artist:hover{text-decoration:underline}
 .song-page-back{position:absolute;top:12px;left:14px;width:32px;height:32px;border-radius:50%;background:#0006;font-size:26px;line-height:1}
@@ -42,7 +42,7 @@
   main:has(.song-page-layout) .nav{left:20px;top:110px;bottom:20px;width:calc(var(--song-page-sidebar,110px) - 14px);align-content:start;justify-items:center;padding:12px 0;background:#191b17;border:1px solid #30342a;border-radius:12px;backdrop-filter:none}
   .song-page-layout{width:100%;margin:0}
 }
-.song-page-controls{padding:0 24px 18px;background:linear-gradient(#312909,#171812)}
+.song-page-controls{padding:0 24px 18px}
 .song-page-controls .song-page-actions{padding:20px 0 12px;background:none}
 .song-page-controls .transpose{margin:12px 0}
 .song-page-controls .queue-controls{position:static;margin:12px 0}
@@ -55,5 +55,10 @@
   .song-page-layout{width:calc(100% + 40px);margin-inline:-20px}
   .song-page-hero{border-radius:0}
   .song-page-content-grid{padding-inline:16px}
-  .song-page-layout>.artist-more{padding-inline:16px}
+  .song-page-body>.artist-more{padding-inline:16px}
 }
+
+/* One background continues behind the darker song content. */
+.song-page-layout{background:linear-gradient(180deg,#8d851c 0,#51450d 350px,#11120f 1000px);border-radius:8px 8px 0 0}
+.song-page-body{background:rgba(0,0,0,.72)}
+@media(max-width:759px){.song-page-layout{border-radius:0}}
