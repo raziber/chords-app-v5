@@ -96,3 +96,6 @@
 @media(max-width:520px){.playlist-detail-title{align-items:center}.playlist-detail-actions{display:flex;justify-content:flex-start}.playlist-reorder-session{align-items:flex-start;flex-wrap:wrap}.playlist-reorder-session .playlist-reorder-actions{width:auto}}
 .song-result>.song-card{padding-right:52px}
 .playlist-dialog{border-color:#3b4036;border-radius:16px;background:#1c1f1a;gap:10px}.playlist-dialog label{color:#b6bdae}.playlist-dialog input,.playlist-dialog textarea,.playlist-dialog select{border-color:#454b3e;background:#171a16}.playlist-dialog button{min-height:42px}
+
+/* Match the row hover when its independent actions trigger is hovered. */
+:is(.song-result,.library-song) > .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover){background:#ffffff09}
