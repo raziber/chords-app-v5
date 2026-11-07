@@ -40,8 +40,18 @@ function bodyOf(event) {
   catch { throw Object.assign(new Error("request body must be valid JSON"), { statusCode: 400 }); }
 }
 
-function userIdOf(event) {
-  const sub = event.requestContext?.authorizer?.jwt?.claims?.sub;
+/** Resolves a library key exclusively from API Gateway's validated identity claims. */
+export function userIdOf(event) {
+  const claims = event.requestContext?.authorizer?.jwt?.claims;
+  if (process.env.COGNITO_ISSUER) {
+    if (claims?.iss !== process.env.COGNITO_ISSUER) throw Object.assign(new Error('authenticated issuer is invalid'), { statusCode: 401 });
+    let identities;
+    try { identities = typeof claims.identities === 'string' ? JSON.parse(claims.identities) : claims.identities; } catch { identities = undefined; }
+    const google = Array.isArray(identities) ? identities.filter(identity => identity?.providerName === 'Google' && identity?.providerType === 'Google' && typeof identity.userId === 'string' && /^\d+$/.test(identity.userId)) : [];
+    if (google.length !== 1 || claims.token_use !== 'id') throw Object.assign(new Error('verified Google identity is missing'), { statusCode: 401 });
+    return google[0].userId;
+  }
+  const sub = claims?.sub;
   if (!sub) throw Object.assign(new Error("authenticated subject is missing"), { statusCode: 401 });
   return String(sub);
 }

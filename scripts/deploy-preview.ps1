@@ -62,7 +62,12 @@ try {
 
     Write-Host 'Building the GitHub Pages development preview...'
     $buildScript = Join-Path $webRoot 'scripts\build-live.ps1'
-    & $buildScript -BasePath '/chords-app-v5/dev/' -ApiBaseUrl $devApiUrl
+    $issuer = & aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoIssuer`].ParameterValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the development authentication configuration.' }
+    $client = & aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoClientId`].ParameterValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the development authentication client.' }
+    if (($issuer -and -not $client) -or ($client -and -not $issuer)) { throw 'The development Cognito issuer and client must both be configured.' }
+    & $buildScript -BasePath '/chords-app-v5/dev/' -ApiBaseUrl $devApiUrl -CognitoIssuer "$issuer" -CognitoClientId "$client"
     if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
         throw 'The preview build did not create web/dist/index.html.'
     }

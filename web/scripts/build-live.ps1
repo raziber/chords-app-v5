@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$BasePath = '/',
-    [string]$ApiBaseUrl = ''
+    [string]$ApiBaseUrl = '',
+    [string]$CognitoIssuer = '',
+    [string]$CognitoClientId = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,8 @@ try {
     # Vite reads these only for this build process. The script never writes a .env file.
     $env:VITE_AWS_API_BASE_URL = $resolvedApiBaseUrl
     $env:VITE_GOOGLE_WEB_CLIENT_ID = $googleClientId
+    $env:VITE_COGNITO_ISSUER = $CognitoIssuer
+    $env:VITE_COGNITO_CLIENT_ID = $CognitoClientId
     $env:VITE_BASE_PATH = $BasePath
 
     npm run build
@@ -67,6 +71,8 @@ try {
 finally {
     Remove-Item Env:\VITE_AWS_API_BASE_URL -ErrorAction SilentlyContinue
     Remove-Item Env:\VITE_GOOGLE_WEB_CLIENT_ID -ErrorAction SilentlyContinue
+    Remove-Item Env:\VITE_COGNITO_ISSUER -ErrorAction SilentlyContinue
+    Remove-Item Env:\VITE_COGNITO_CLIENT_ID -ErrorAction SilentlyContinue
     Remove-Item Env:\VITE_BASE_PATH -ErrorAction SilentlyContinue
     Pop-Location
 }

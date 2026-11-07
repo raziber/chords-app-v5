@@ -1,6 +1,6 @@
 # Chords AWS backend
 
-`aws/` is the on-demand backend for the Chords static PWA. AWS API Gateway validates Google ID tokens and invokes a Node 22 Lambda. DynamoDB stores metadata, search indexes, chord shapes, and signed-in libraries; private, versioned S3 stores parsed song content.
+`aws/` is the on-demand backend for the Chords static PWA. AWS API Gateway validates Google or configured Cognito ID tokens and invokes a Node 22 Lambda. DynamoDB stores metadata, search indexes, chord shapes, and signed-in libraries; private, versioned S3 stores parsed song content.
 
 ## Ultimate Guitar collector
 
@@ -10,7 +10,9 @@ It never bypasses Cloudflare or other provider controls. Challenges, failed or o
 
 ## API
 
-Every route requires `Authorization: Bearer <Google ID token>`. API Gateway validates issuer and audience; Lambda uses the validated `sub` for library ownership.
+Every route requires an ID token in the `Authorization: Bearer` header. API Gateway validates issuer and audience. With direct Google sign-in, Lambda uses the validated `sub` for library ownership. When Cognito is configured, Lambda requires a verified Google identity in the Cognito ID token and uses its Google user ID, preserving existing library ownership.
+
+The optional Cognito user pool supports renewable sessions. `EnableCognito` creates the pool, domain, and public client; `GoogleClientSecret` configures the Google identity provider and must be supplied securely, never committed or printed. Only set `CognitoIssuer` and `CognitoClientId` after the provider is configured and the matching frontend is ready. The development deployment uses `scripts/review-dev-backend.ps1` to retain shared data references.
 
 - `POST /songs/search` searches the catalog. With `ug_only: true`, it invokes the collector search.
 - `POST /songs/ingest` accepts a validated `tab_url`; with `collect: true`, it collects and caches an available source on a cache miss.

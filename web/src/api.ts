@@ -1,11 +1,12 @@
 import type { AccountPreferences, ArtistSongsResponse, CatalogPlaylist, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
-export const isDemo = !base || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
+export const isDemo = !base || !(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || (import.meta.env.VITE_COGNITO_ISSUER && import.meta.env.VITE_COGNITO_CLIENT_ID));
 const key = 'chords.id-token';
 const storage = typeof localStorage === 'undefined' ? undefined : localStorage;
 function usableToken(value: string): boolean {
   try {
-    const payload = JSON.parse(atob(value.split('.')[1]));
+    const encoded = value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
     return typeof payload.exp === 'number' && payload.exp * 1000 > Date.now() + 30_000;
   } catch { return false; }
 }

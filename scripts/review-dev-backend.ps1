@@ -23,7 +23,7 @@ $sharedResources = [ordered]@{
     SharedArtistsTableName = 'ArtistsTableName'
     SharedContentBucketName = 'ContentBucketName'
 }
-$parameters = @('DataEnvironmentMode=production')
+$parameters = @('DataEnvironmentMode=production', 'EnableCognito=true')
 foreach ($entry in $sharedResources.GetEnumerator()) {
     $value = $outputs[$entry.Value]
     if ([string]::IsNullOrWhiteSpace($value)) { throw "Production stack output $($entry.Value) is missing." }

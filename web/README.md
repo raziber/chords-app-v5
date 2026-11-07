@@ -1,6 +1,6 @@
 # Chords
 
-Chords is the supported app for phones, tablets, and desktop browsers. It is a static React PWA backed by the Chords AWS API: the browser calls API Gateway directly with a Google ID token, and no application server is required.
+Chords is the supported app for phones, tablets, and desktop browsers. It is a static React PWA backed by the Chords AWS API: the browser calls API Gateway directly with a Google or Cognito ID token, and no application server is required.
 
 ## Release workflow
 
@@ -19,6 +19,8 @@ npm test
 ```
 
 Without both public `VITE_` values, the app deliberately runs in **Demo mode**. Demo search includes fictional songs with varied metadata, and library changes stay in that browser's localStorage.
+
+When `VITE_COGNITO_ISSUER` and `VITE_COGNITO_CLIENT_ID` are configured, the browser uses Cognito's authorization-code flow and renewable session instead of direct Google ID tokens. Session credentials are stored in this browser; the API still identifies the library by the verified Google identity. The Cognito client must allow the deployed app URL as a callback.
 
 ## Build for the live service
 

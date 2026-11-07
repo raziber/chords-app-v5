@@ -6,6 +6,20 @@ Parameters:
   GoogleClientId:
     Type: String
     Description: OAuth web client ID accepted in Google ID-token aud claims
+  CognitoIssuer:
+    Type: String
+    Default: ''
+  CognitoClientId:
+    Type: String
+    Default: ''
+  EnableCognito:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  GoogleClientSecret:
+    Type: String
+    Default: ''
+    NoEcho: true
   DataEnvironmentMode:
     Type: String
     Default: isolated
@@ -24,6 +38,9 @@ Parameters:
   SharedContentBucketName: { Type: String, Default: '' }
 
 Conditions:
+  UseCognito: !Not [!Equals [!Ref CognitoIssuer, '']]
+  CreateCognito: !Equals [!Ref EnableCognito, 'true']
+  ConfigureGoogleProvider: !And [!Condition CreateCognito, !Not [!Equals [!Ref GoogleClientSecret, '']]]
   UseProductionData: !Equals [!Ref DataEnvironmentMode, production]
   UseSharedCorrections: !And
     - !Condition UseProductionData
@@ -49,8 +66,48 @@ Globals:
         ARTISTS_TABLE: !If [UseProductionData, !Ref SharedArtistsTableName, !Ref ArtistsTable]
         SONG_CORRECTIONS_TABLE: !If [UseSharedCorrections, !Ref SharedSongCorrectionsTableName, !Ref SongCorrectionsTable]
         CONTENT_BUCKET: !If [UseProductionData, !Ref SharedContentBucketName, !Ref ContentBucket]
+        COGNITO_ISSUER: !Ref CognitoIssuer
 
 Resources:
+  SessionUserPool:
+    Type: AWS::Cognito::UserPool
+    Condition: CreateCognito
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-sessions'
+      UserPoolTier: LITE
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+  SessionDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Condition: CreateCognito
+    Properties:
+      Domain: !Sub 'chords-${AWS::AccountId}-${AWS::StackName}'
+      UserPoolId: !Ref SessionUserPool
+  GoogleIdentityProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: ConfigureGoogleProvider
+    Properties:
+      ProviderName: Google
+      ProviderType: Google
+      UserPoolId: !Ref SessionUserPool
+      AttributeMapping: { email: email }
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Ref GoogleClientSecret
+        authorize_scopes: 'openid email profile'
+  SessionClient:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: CreateCognito
+    Properties:
+      UserPoolId: !Ref SessionUserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      CallbackURLs: ['https://raziber.github.io/chords-app-v5/dev/', 'https://raziber.github.io/chords-app-v5/', 'http://localhost:5173/']
+      SupportedIdentityProviders: !If [ConfigureGoogleProvider, [!Ref GoogleIdentityProvider], [COGNITO]]
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { RefreshToken: days }
+
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -67,8 +124,8 @@ Resources:
           GoogleJwt:
             IdentitySource: '$request.header.Authorization'
             JwtConfiguration:
-              issuer: https://accounts.google.com
-              audience: [!Ref GoogleClientId]
+              issuer: !If [UseCognito, !Ref CognitoIssuer, 'https://accounts.google.com']
+              audience: [!If [UseCognito, !Ref CognitoClientId, !Ref GoogleClientId]]
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -306,6 +363,15 @@ Resources:
       VersioningConfiguration: { Status: Enabled }
 
 Outputs:
+  SessionIssuer:
+    Condition: CreateCognito
+    Value: !GetAtt SessionUserPool.ProviderURL
+  SessionClientId:
+    Condition: CreateCognito
+    Value: !Ref SessionClient
+  SessionDomainUrl:
+    Condition: CreateCognito
+    Value: !Sub 'https://chords-${AWS::AccountId}-${AWS::StackName}.auth.${AWS::Region}.amazoncognito.com'
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   ApiFunctionName:
