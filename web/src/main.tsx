@@ -7,6 +7,7 @@ import { clearCognitoSession, cognitoEnabled, refreshCognitoSession, restoreCogn
 import { fontOptions, fontScriptForSong, getFontPreferences, saveFontPreference, type FontPreferences, type FontScript, type SongFont } from './hebrewFont';
 import { LibraryScreen } from './LibraryScreen';
 import { SongPage } from './song-page/SongPage';
+import { SongOpening } from './SongOpening';
 import { QueueSheet } from './song-page/QueueSheet';
 import { SearchScreen } from './SearchScreen';
 import { activateQueuedSong, addSongToQueue, clearQueue, loadQueue, queueFromSource, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong, saveQueue } from './songQueue';
@@ -51,6 +52,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   }, []);
   const nextNavigationId = useRef(1), currentNavigationId = useRef(0);
   const songRequestId = useRef(0);
+  const [openingSong, setOpeningSong] = useState<string>();
   const scrollPositions = useRef(new Map<number, number>()), pendingNavigationScroll = useRef<number>();
   const [navigationSerial, setNavigationSerial] = useState(0);
   useScreenWakeLock(view === 'reader' || view === 'tuner');
@@ -62,6 +64,8 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     const previousRestoration = history.scrollRestoration;
     history.scrollRestoration = 'manual';
     const pop = (event: PopStateEvent) => {
+      songRequestId.current += 1;
+      setOpeningSong(undefined);
       scrollPositions.current.set(currentNavigationId.current, window.scrollY);
       const state = event.state as AppHistoryState | null;
       currentNavigationId.current = state?.navigationId ?? 0;
@@ -172,6 +176,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   }, [refresh]);
   /** Saves the current viewport before changing the active browser-history entry. */
   const changeRoute = (state: AppHistoryState, url: string) => {
+    if (state.view !== 'reader') { songRequestId.current += 1; setOpeningSong(undefined); }
     scrollPositions.current.set(currentNavigationId.current, window.scrollY);
     pendingNavigationScroll.current = 0;
     const navigationId = nextNavigationId.current++;
@@ -179,7 +184,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     history.pushState({ ...state, navigationId }, '', url);
     setNavigationSerial(current => current + 1);
   };
-  const openSong = async (item: Song, fallbackSongs?: Song[], queueSource?: string) => { const requestId = ++songRequestId.current; setNotice(undefined); try { const loaded = await loadSongForReader(item, isDemo, api); if (requestId !== songRequestId.current) return; const personal = await api.personalSong(loaded.id); if (requestId !== songRequestId.current) return; const shown = personal ?? loaded; setQueue(current => fallbackSongs && queueNeedsFallback(current) ? queueFromSource(fallbackSongs, item, queueSource || 'Queue') : queueWithCurrentSong(current, item)); setSongHistory(current => recordSong(current, isDemo ? loaded : item)); setOriginalSong(loaded); setSong(shown); setView('reader'); changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song'); } catch (error) { if (requestId !== songRequestId.current) return; const message = error instanceof Error ? error.message : 'Could not open this song.'; if (message.includes('session expired')) { setToken(''); setSignedIn(false); } setNotice(message.includes('TAB4U_UNAVAILABLE') ? 'Tab4U is temporarily unavailable. Please try again.' : message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message); } };
+  const openSong = async (item: Song, fallbackSongs?: Song[], queueSource?: string) => { const requestId = ++songRequestId.current; setOpeningSong(item.title); setNotice(undefined); try { const loaded = await loadSongForReader(item, isDemo, api); if (requestId !== songRequestId.current) return; const personal = await api.personalSong(loaded.id); if (requestId !== songRequestId.current) return; const shown = personal ?? loaded; setQueue(current => fallbackSongs && queueNeedsFallback(current) ? queueFromSource(fallbackSongs, item, queueSource || 'Queue') : queueWithCurrentSong(current, item)); setSongHistory(current => recordSong(current, isDemo ? loaded : item)); setOriginalSong(loaded); setSong(shown); setView('reader'); changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song'); } catch (error) { if (requestId !== songRequestId.current) return; const message = error instanceof Error ? error.message : 'Could not open this song.'; if (message.includes('session expired')) { setToken(''); setSignedIn(false); } setNotice(message.includes('TAB4U_UNAVAILABLE') ? 'Tab4U is temporarily unavailable. Please try again.' : message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message); } finally { if (requestId === songRequestId.current) setOpeningSong(undefined); } };
   useEffect(() => saveQueue(queue), [queue]);
   useEffect(() => saveSongHistory(songHistory), [songHistory]);
   const openQueueIndex = (index: number) => { const next = activateQueuedSong(queue, index); if (next === queue) return; setQueue(next); void openSong(next.songs[0]); };
@@ -208,6 +213,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
         <button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.1 2.1a7.7 7.7 0 0 1 2 .8l2.2-.7 2 2-.7 2.2a7.7 7.7 0 0 1 .8 2L21.5 12l-2.1 1.1a7.7 7.7 0 0 1-.8 2l.7 2.2-2 2-2.2-.7a7.7 7.7 0 0 1-2 .8L12 21.5l-1.1-2.1a7.7 7.7 0 0 1-2-.8l-2.2.7-2-2 .7-2.2a7.7 7.7 0 0 1-.8-2L2.5 12l2.1-1.1a7.7 7.7 0 0 1 .8-2l-.7-2.2 2-2 2.2.7a7.7 7.7 0 0 1 2-.8z"/></svg></button>
       </div>
     </header>
+    {openingSong && <SongOpening title={openingSong}/>}
     {playlistNotice && <div className="playlist-added-notice" role="status">{playlistNotice}</div>}
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{needsAuth ? <AuthGate configured={cognitoEnabled || Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>

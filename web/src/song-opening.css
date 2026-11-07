@@ -1,0 +1,24 @@
+﻿.song-opening {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 13px 16px;
+  border: 1px solid #515747;
+  border-radius: 14px;
+  background: #292c24;
+  box-shadow: 0 9px 26px #0008;
+  pointer-events: none;
+}
+.song-opening-text { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.song-opening-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-opening-text small { color: #bec4b3; }
+.song-opening-spinner { flex: none; width: 20px; height: 20px; border: 2px solid #64714a; border-top-color: #d9ff68; border-radius: 50%; animation: song-opening-spin .8s linear infinite; }
+@keyframes song-opening-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .song-opening-spinner { animation: none; } }
+@media (min-width: 760px) { .song-opening { bottom: 25px; } }
