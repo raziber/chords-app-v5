@@ -192,6 +192,7 @@ export function SongPage({
       <div
         className="song-page-layout"
         ref={layoutRef}
+        data-colored-cover={coverHue !== undefined ? "true" : undefined}
         style={{ "--cover-hue": coverHue } as CSSProperties}
       >
         {(["left", "right"] as const).map((side) => (
