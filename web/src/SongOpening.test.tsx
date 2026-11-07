@@ -10,7 +10,6 @@ describe('song opening feedback', () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('Opening song');
     expect(html).toContain('Song title');
-    expect(html).toContain('Artist name');
     expect(html).toContain('aria-hidden="true"');
   });
 });

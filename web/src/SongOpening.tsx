@@ -5,11 +5,12 @@ import './song-opening.css';
 /** Shows the current song request without blocking navigation or other controls. */
 export function SongOpening({ song }: { song: Song }) {
   return <div className="song-opening" role="status" aria-live="polite">
-    <SongCover title={song.title} url={song.album_cover_url}/>
+    {song.album_cover_url
+      ? <SongCover title={song.title} url={song.album_cover_url}/>
+      : <span className="song-opening-icon" aria-hidden="true">♫</span>}
     <div className="song-opening-text">
-      <span className="song-opening-label">Opening song</span>
       <strong dir="auto">{song.title}</strong>
-      <span className="song-opening-artist" dir="auto">{song.artist}</span>
+      <span>Opening song…</span>
     </div>
     <span className="song-opening-spinner" aria-hidden="true" />
   </div>;
