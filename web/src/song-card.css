@@ -25,6 +25,7 @@
 .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) {
   background: #404752;
   transform: none;
+  transition-duration: 0s;
 }
 
 .interactive-song-card > .cover {
@@ -94,11 +95,13 @@
   color: #898989;
   font-size: 14px;
   font-weight: 400;
+  transition: color .15s;
 }
 
 .song-card.interactive-song-card:hover .song-card-artist,
 .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) .song-card-artist {
   color: #e0e0e0;
+  transition-duration: 0s;
 }
 
 .song-card-artist:hover {
