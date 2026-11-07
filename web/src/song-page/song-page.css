@@ -59,6 +59,6 @@
 }
 
 /* One background continues behind the darker song content. */
-.song-page-layout{background:linear-gradient(180deg,#8d851c 0,#51450d 350px,#11120f 1000px);border-radius:8px 8px 0 0}
-.song-page-body{background:rgba(0,0,0,.72)}
+.song-page-layout{background:linear-gradient(180deg,hsl(var(--cover-hue, 0) 66.86% 33.14%) 0,hsl(var(--cover-hue, 0) 74.36% 7.65%) 350px,hsl(var(--cover-hue, 0) 9.09% 6.47%) 1000px);border-radius:8px 8px 0 0}
+.song-page-body{background:rgba(0, 0, 0, 0.226)}
 @media(max-width:759px){.song-page-layout{border-radius:0}}

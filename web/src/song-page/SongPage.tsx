@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
+import { useCoverHue } from "./coverHue";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
 import { RawFallback, SongLines } from "./SongLines";
@@ -138,6 +139,7 @@ export function SongPage({
     }
   };
   const activeSong = viewingOriginal ? originalSong : song;
+  const coverHue = useCoverHue(activeSong.album_cover_url);
   const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
   const direction = songDirection(activeSong);
@@ -187,7 +189,11 @@ export function SongPage({
   };
   return (
     <>
-      <div className="song-page-layout" ref={layoutRef}>
+      <div
+        className="song-page-layout"
+        ref={layoutRef}
+        style={{ "--cover-hue": coverHue } as CSSProperties}
+      >
         {(["left", "right"] as const).map((side) => (
           <button
             key={side}
