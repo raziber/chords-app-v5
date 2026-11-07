@@ -35,3 +35,17 @@
 .reader-hero-info{flex:1}.reader-hero-info h1{font-size:76px;white-space:nowrap;overflow-wrap:normal;letter-spacing:-.045em}.reader-hero-info h1.reader-title-small,.reader-hero-info h1.reader-title-wrapped{font-size:48px}.reader-hero-info h1.reader-title-wrapped{white-space:normal;overflow-wrap:anywhere}.reader-info-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.reader-info-line .song-meta{align-items:center}.reader-info-line .song-meta span{background:#0003;color:#f4f3ec}.reader-info-line .reader-artist{color:#fff}
 @media(max-width:650px){.reader-hero-info h1{font-size:42px}.reader-hero-info h1.reader-title-small,.reader-hero-info h1.reader-title-wrapped{font-size:28px}}
 .reader-hero-info h1{min-width:0;width:100%}
+
+/* Desktop navigation and reader edges resize independently. */
+@media(min-width:760px){
+  .content:has(.reader-layout){margin-left:var(--reader-sidebar,110px);margin-right:var(--reader-right-inset,0)}
+  main:has(.reader-layout) .nav{left:20px;top:110px;bottom:20px;width:calc(var(--reader-sidebar,110px) - 14px);align-content:start;justify-items:center;padding:12px 0;background:#191b17;border:1px solid #30342a;border-radius:12px;backdrop-filter:none}
+  .reader-layout{width:100%;margin:0}
+}
+.reader-controls{padding:0 24px 18px;background:linear-gradient(#312909,#171812)}
+.reader-controls .reader-actions{padding:20px 0 12px;background:none}
+.reader-controls .transpose{margin:12px 0}
+.reader-controls .queue-controls{position:static;margin:12px 0}
+.reader-controls .versions{margin:12px 0}
+@media(max-width:650px){.reader-controls{padding:0 16px 16px}.reader-controls .reader-actions{padding:14px 0}}
+@media(min-width:760px){main:has(.reader-layout){--effective-reader-sidebar:min(var(--reader-sidebar,110px),calc(100vw - 480px));--effective-reader-inset:min(var(--reader-right-inset,0px),max(0px,calc(100vw - 400px - var(--effective-reader-sidebar))))}.content:has(.reader-layout){margin-left:var(--effective-reader-sidebar);margin-right:var(--effective-reader-inset)}main:has(.reader-layout) .nav{width:calc(var(--effective-reader-sidebar) - 14px)}}
