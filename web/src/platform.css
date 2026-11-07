@@ -31,3 +31,9 @@ header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17
   .app-header .demo{margin-left:0}
   .mobile-song-search{display:none}
 }
+
+@media(max-width:759px){
+  .app-header{transition:transform 200ms ease,visibility 200ms}
+  .app-header.is-scroll-hidden:not(:focus-within){transform:translateY(calc(-100% - env(safe-area-inset-top)));visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){.app-header{transition:none}}

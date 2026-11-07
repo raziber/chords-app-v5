@@ -16,6 +16,7 @@ import { TuningForkIcon } from './TuningForkIcon';
 import { catalogPlaylistHistoryState, playlistHistoryState, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop, usesLoadedSong } from './navigation';
 import { captureReaderPosition, getReaderDisplayPreferences, READER_SIZE_RANGE, restoredReaderScrollY, saveReaderDisplayPreferences, type ReaderDisplayPreferences, type ReaderPositionSnapshot } from './readerDisplayPreferences';
 import { useScreenWakeLock } from './useScreenWakeLock';
+import { useMobileHeaderScroll } from './useMobileHeaderScroll';
 import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import packageInfo from '../package.json';
 import './styles.css';
@@ -39,6 +40,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const scrollPositions = useRef(new Map<number, number>()), pendingNavigationScroll = useRef<number>();
   const [navigationSerial, setNavigationSerial] = useState(0);
   useScreenWakeLock(view === 'reader' || view === 'tuner');
+  const headerHidden = useMobileHeaderScroll();
   const refresh = useCallback(async () => { if (!isDemo && !getToken()) return; try { setLibrary(await api.library()); } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load your library.'); } }, []);
   useEffect(() => {
     const initialSharedId = sharedPlaylistIdFromLocation();
@@ -167,7 +169,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const songScript = song ? fontScriptForSong(song) : 'latin';
   const needsAuth = !isDemo && !signedIn && view !== 'settings';
   return <main>
-    <header className="app-header">
+    <header className={`app-header${headerHidden ? ' is-scroll-hidden' : ''}`}>
       <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
       <label className="header-search" htmlFor="header-song-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="header-song-search" type="search" placeholder="Search songs or artists" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); if (view !== 'home' || catalogPlaylistId) navigate('home'); }}/></label>
       {isDemo && <small className="demo">Demo &#183; saved only on this device</small>}
