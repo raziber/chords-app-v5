@@ -79,8 +79,8 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
   return catalogSucceeded ? 'Ultimate Guitar search is unavailable right now. Try the direct UG link below.' : 'Search is unavailable right now. Try the direct UG link below.';
 }
 
-export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
-  const [query, setQuery] = useState(''), [results, setResults] = useState<Song[]>([]);
+export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
+  const [results, setResults] = useState<Song[]>([]);
   const [recentSearches, setRecentSearches] = useState(loadSearchHistory);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
@@ -122,12 +122,12 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
     }
   };
 
-  useEffect(() => { const id = ++requestId.current; const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
+  useEffect(() => { const id = ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined; setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
   useEffect(() => saveSearchHistory(recentSearches), [recentSearches]);
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
-    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined; setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); setQuery(value);
+    ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); onQueryChange(value);
   };
 
   const loadMore = async () => {
@@ -159,7 +159,7 @@ export function SearchScreen({ openSong, openArtist, addToQueue, playlists, refr
   return <div className="search-screen">
     <div hidden={Boolean(selectedPlaylistId)}>
     <div className="hero"><p>PLAY WHAT YOU LOVE</p><h1>Find the next<br />song in your hands.</h1></div>
-    <label className="search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" autoFocus value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
+    <label className="search mobile-song-search" htmlFor="song-search"><span aria-hidden="true">⌕</span><input id="song-search" value={query} onChange={event => changeQuery(event.target.value)} placeholder="Song, artist, or band" />{query && <button type="button" aria-label="Clear search" onClick={() => changeQuery('')}>×</button>}</label>
     {!query.trim() && recentSearches.length > 0 && <section className="search-history" aria-labelledby="search-history-title"><div><h2 id="search-history-title">Recent searches</h2><button type="button" onClick={() => setRecentSearches([])}>Clear all</button></div><ul>{recentSearches.map(term => <li key={term}><button type="button" onClick={() => changeQuery(term)}>{term}</button><button type="button" aria-label={`Remove ${term} from search history`} onClick={() => setRecentSearches(current => removeSearch(current, term))}>×</button></li>)}</ul></section>}
     <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={() => void search(query)}>Retry</button></div>}
