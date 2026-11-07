@@ -79,6 +79,8 @@
 }
 
 .interactive-song-card .song-card-title {
+  position: relative;
+  pointer-events: auto;
   width: 100%;
   color: #e0e0e0;
   font-size: 14px;
@@ -104,6 +106,7 @@
   transition-duration: 0s;
 }
 
+.song-card-title:hover,
 .song-card-artist:hover {
   text-decoration: underline;
 }

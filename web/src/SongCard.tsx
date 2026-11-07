@@ -14,10 +14,10 @@ export function SongCard({
 }) {
   return (
     <div className="song-card interactive-song-card">
-      <button type="button" className="song-card-open" onClick={openSong} aria-label={`Open ${song.title}`} />
+      <button type="button" className="song-card-open" onClick={openSong} tabIndex={-1} aria-hidden="true" />
       <SongCover title={song.title} url={song.album_cover_url} />
       <div className="song-card-info">
-        <strong className="song-card-title">{song.title}</strong>
+        <button type="button" className="song-card-title" onClick={openSong} aria-label={`Open ${song.title}`}>{song.title}</button>
         <div className="song-card-meta">
           <button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>
             {song.artist}
