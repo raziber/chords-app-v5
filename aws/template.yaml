@@ -105,7 +105,7 @@ Resources:
       AllowedOAuthScopes: [openid, email, profile]
       CallbackURLs: ['https://raziber.github.io/chords-app-v5/dev/', 'https://raziber.github.io/chords-app-v5/', 'http://localhost:5173/']
       SupportedIdentityProviders: !If [ConfigureGoogleProvider, [!Ref GoogleIdentityProvider], [COGNITO]]
-      RefreshTokenValidity: 30
+      RefreshTokenValidity: 60
       TokenValidityUnits: { RefreshToken: days }
 
   Api:

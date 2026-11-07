@@ -14,6 +14,9 @@ $repositoryRoot = [System.IO.Path]::GetFullPath($RepositoryRoot)
 $webRoot = Join-Path $repositoryRoot 'web'
 $distRoot = Join-Path $webRoot 'dist'
 $publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-gh-pages-{0}" -f [guid]::NewGuid().ToString('N'))
+$publishWorktree = [System.IO.Path]::GetFullPath($publishWorktree)
+$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+if (-not $publishWorktree.StartsWith($tempRoot, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'The temporary publishing worktree is outside the temporary directory.' }
 
 function Invoke-Git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
@@ -70,7 +73,12 @@ try {
     }
 
     Write-Host 'Building the GitHub Pages release...'
-    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/'
+    $issuer = & aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoIssuer`].ParameterValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the production authentication configuration.' }
+    $client = & aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoClientId`].ParameterValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the production authentication client.' }
+    if (($issuer -and -not $client) -or ($client -and -not $issuer)) { throw 'The production Cognito issuer and client must both be configured.' }
+    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/' -CognitoIssuer "$issuer" -CognitoClientId "$client"
     if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
         throw 'The production build did not create web/dist/index.html.'
     }
@@ -87,9 +95,12 @@ try {
     Write-Host 'Publishing the production build to gh-pages...'
     Invoke-Git worktree add --detach $publishWorktree origin/gh-pages
     try {
-        Get-ChildItem -LiteralPath $publishWorktree -Force |
-            Where-Object Name -notin @('.git', 'dev') |
-            Remove-Item -Recurse -Force
+        $publishItems = @(Get-ChildItem -LiteralPath $publishWorktree -Force | Where-Object Name -notin @('.git', 'dev'))
+        foreach ($item in $publishItems) {
+            $resolvedItem = (Resolve-Path -LiteralPath $item.FullName).Path
+            if (-not $resolvedItem.StartsWith($publishWorktree.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'A production publish item is outside the temporary worktree.' }
+        }
+        foreach ($item in $publishItems) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
 
         Get-ChildItem -LiteralPath $distRoot -Force |
             Copy-Item -Destination $publishWorktree -Recurse -Force
