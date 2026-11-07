@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SongActionsMenu, lockPageScroll, shouldDismissSheetDrag, shouldDismissSongActionsMenu } from './SongActionsMenu';
+import { SongActionsMenu, desktopMenuOffset, lockPageScroll, shouldDismissSheetDrag, shouldDismissSongActionsMenu } from './SongActionsMenu';
 
 describe('song actions menu dismissal', () => {
   it('closes for outside pointer interaction but stays open for inside interaction', () => {
@@ -44,5 +44,12 @@ describe('song actions trigger', () => {
     expect(markup.match(/<circle /g)).toHaveLength(3);
     expect(markup).toContain('class="song-actions-trigger"');
     expect(markup).not.toContain('<details');
+  });
+});
+
+describe('desktop menu placement', () => {
+  it('opens to the right when possible and shifts left to stay on screen', () => {
+    expect(desktopMenuOffset(400, 250, 1000)).toBe(0);
+    expect(desktopMenuOffset(900, 250, 1000)).toBe(-162);
   });
 });

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type CSSProperties } from 'react';
 import { PlaylistPicker } from './PlaylistPicker';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
+
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type Interaction = { type: 'pointerdown'; inside: boolean } | { type: 'keydown'; key: string };
 
@@ -18,6 +20,11 @@ export function lockPageScroll(body: HTMLElement, viewport: Pick<Window, 'scroll
 }
 
 export function shouldDismissSheetDrag(distance: number): boolean { return distance >= 80; }
+
+/** Keeps a right-opening desktop menu within the horizontal viewport. */
+export function desktopMenuOffset(left: number, width: number, viewportWidth: number): number {
+  return Math.min(0, viewportWidth - 12 - left - width);
+}
 
 type Props = {
   song: Song;
@@ -42,6 +49,7 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
   const dragStart = useRef<number>();
   const suppressHandleClick = useRef(false);
   const [dragDistance, setDragDistance] = useState(0);
+  const [desktopOffset, setDesktopOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [entered, setEntered] = useState(false);
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed');
@@ -86,6 +94,17 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     return () => query.removeEventListener('change', update);
   }, []);
 
+  useBrowserLayoutEffect(() => {
+    if (phase === 'closed' || mobile) return;
+    const update = () => {
+      if (!menu.current || !panel.current) return;
+      setDesktopOffset(desktopMenuOffset(menu.current.getBoundingClientRect().left, panel.current.offsetWidth, window.innerWidth));
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [phase, mobile]);
+
   useEffect(() => {
     if (phase === 'closed') return;
     const current = menu.current;
@@ -121,7 +140,7 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
     };
   }, [phase === 'closed', mobile]);
 
-  return <div ref={menu} className={`song-versions-menu${phase !== 'closed' ? ' is-open' : ''}${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px` } as CSSProperties}>
+  return <div ref={menu} className={`song-versions-menu${phase !== 'closed' ? ' is-open' : ''}${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px`, '--desktop-menu-offset': `${desktopOffset}px` } as CSSProperties}>
     <button type="button" className="song-actions-trigger" aria-label={`Actions for ${song.title}`} aria-haspopup="dialog" aria-expanded={phase === 'open'} onClick={() => { if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
     {phase !== 'closed' && <><div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
     <div ref={panel} onAnimationEnd={event => { if (event.animationName === 'song-actions-slide-in') setEntered(true); }} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? `Actions for ${song.title}` : undefined} tabIndex={mobile ? -1 : undefined}>
