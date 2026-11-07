@@ -61,3 +61,5 @@
 .song-page-layout{background:linear-gradient(180deg,color-mix(in srgb,var(--cover-color, #777) 45%,black) 0,color-mix(in srgb,var(--cover-color, #777) 15%,black) 350px,color-mix(in srgb,var(--cover-color, #777) 8%,black) 1000px);border-radius:8px 8px 0 0}
 .song-page-body{background:rgba(0, 0, 0, 0.226)}
 @media(max-width:759px){.song-page-layout{border-radius:0}}
+
+.song-page-info-line .key-meta-pill{padding:6px 9px;border:0;border-radius:999px;background:#0003;color:#f4f3ec;font-size:12px}.song-page-info-line .key-meta-pill:hover{color:#d9ff68}.song-page-info-line .key-meta-pill[aria-expanded=true]{box-shadow:inset 0 0 0 1px #a6bd6e}

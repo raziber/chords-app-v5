@@ -72,7 +72,7 @@ export function SongHeader({
           <div className="song-meta">
             {displayedKey && (
               <button
-                className="key-notes-trigger"
+                className="key-notes-trigger key-meta-pill"
                 aria-expanded={showKeyNotes}
                 onClick={() => setShowKeyNotes((value) => !value)}
               >
