@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, ReaderScreen, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, ShapeModal, songDirection, wrapChordedLine } from './ReaderScreen';
-import { transposeChord } from './music';
-import type { ChordShape } from './types';
+import { ReaderScreen } from './ReaderScreen';
+import { ShapeModal } from './ChordShapeModal';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './readerUtils';
+import { transposeChord } from '../music';
+import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
   it('only returns HTTPS Ultimate Guitar source URLs', () => {

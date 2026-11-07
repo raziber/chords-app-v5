@@ -8,3 +8,5 @@ Follow the repository's root `AGENTS.md` as well as these frontend guidelines.
 * Keep state near the components that use it; lift it to a common parent when multiple components need to share it. Use custom hooks for reusable or substantial stateful behavior and ordinary functions for non-UI logic.
 * Make JSX, props, and statements easy to scan. Break up long lines and deeply nested expressions. Use descriptive names and keep related styles close to their components where practical.
 * Preserve existing behavior and accessibility when reorganizing UI. Avoid unrelated refactors; add focused tests when behavior changes or a regression risk warrants them.
+
+* Group a screen or feature and its closely related components, styles, and tests in a clearly named directory when that makes navigation easier. Keep shared code in a shared location; avoid creating directories for individual tiny components.
