@@ -1,6 +1,6 @@
 /** Personal version editing, restoration, and correction submission. */
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { editableSongText, sectionsFromPersonalText } from "./readerUtils";
+import { editableSongText, sectionsFromPersonalText } from "./songPageUtils";
 import type { Song } from "../types";
 
 type Props = {

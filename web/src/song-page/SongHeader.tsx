@@ -1,7 +1,7 @@
 /** Displays the song identity and interactive metadata. */
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { SongCover } from "../SongCover";
-import { safeSourceLink } from "./readerUtils";
+import { safeSourceLink } from "./songPageUtils";
 import type { Song } from "../types";
 
 type Props = {

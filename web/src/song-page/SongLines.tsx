@@ -1,7 +1,7 @@
 /** Renders chord and lyric lines with responsive alignment. */
 import { useEffect, useRef, useState } from "react";
 import { transposeChord } from "../music";
-import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./readerUtils";
+import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
 import type { ChordShape, Line } from "../types";
 
 export function SongLines({

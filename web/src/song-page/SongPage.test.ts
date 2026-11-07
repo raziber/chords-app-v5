@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ReaderScreen } from './ReaderScreen';
+import { SongPage } from './SongPage';
 import { ShapeModal } from './ChordShapeModal';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './readerUtils';
+import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
 import { transposeChord } from '../music';
 import type { ChordShape } from '../types';
 
@@ -149,7 +149,7 @@ describe('chord shape navigation', () => {
 
 describe('reader display sizing', () => {
   it('applies independent lyric and chord sizes to the song sheet', () => {
-    const markup = renderToStaticMarkup(createElement(ReaderScreen, {
+    const markup = renderToStaticMarkup(createElement(SongPage, {
       song: { id: '1', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'Words' }, { type: 'chords', chords: [{ chord: 'C', position: 0 }] }] }] },
       originalSong: { id: '1', title: 'Song', artist: 'Artist' },
       library: { playlists: [], items: [] },
@@ -184,7 +184,7 @@ describe('reader display sizing', () => {
 
 describe('queue history controls', () => {
   it('enables Previous when the queue has a recently played song', () => {
-    const markup = renderToStaticMarkup(createElement(ReaderScreen, {
+    const markup = renderToStaticMarkup(createElement(SongPage, {
       song: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
       originalSong: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
       library: { playlists: [], items: [] },

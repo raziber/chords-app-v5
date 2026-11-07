@@ -10,7 +10,7 @@ import {
   mergeChordShapes,
   readReaderDimension,
   songDirection,
-} from "./readerUtils";
+} from "./songPageUtils";
 
 import { ArtistScreen } from "../ArtistScreen";
 import { SongRecommendations } from "../SongRecommendations";
@@ -25,7 +25,7 @@ import { SongActionsMenu } from "../SongActionsMenu";
 import type { ChordShape, Playlist, PlaylistItem, Song } from "../types";
 import type { SongQueue } from "../songQueue";
 import type { ReaderDisplayPreferences } from "../readerDisplayPreferences";
-import "./reader.css";
+import "./song-page.css";
 import "./hebrew-font.css";
 
 type Library = {
@@ -59,7 +59,7 @@ type Props = {
   onSubmitCorrection: (song: Song) => Promise<void>;
 };
 
-export function ReaderScreen({
+export function SongPage({
   song,
   originalSong,
   library,

@@ -1,5 +1,5 @@
 /** Chord shape picker and fretboard diagram. */
-import { chordShapeDisplay, type ChordShapeDisplay } from "./readerUtils";
+import { chordShapeDisplay, type ChordShapeDisplay } from "./songPageUtils";
 import type { ChordShape } from "../types";
 
 export function ShapeModal({

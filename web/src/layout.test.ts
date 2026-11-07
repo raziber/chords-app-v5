@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const containment = readFileSync(new URL('./containment.css', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
-const reader = readFileSync(new URL('./reader/reader.css', import.meta.url), 'utf8');
+const reader = readFileSync(new URL('./song-page/song-page.css', import.meta.url), 'utf8');
 const songCard = readFileSync(new URL('./song-card.css', import.meta.url), 'utf8');
 
 describe('page layout', () => {
