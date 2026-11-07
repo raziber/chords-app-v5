@@ -293,16 +293,16 @@ export function SongPage({
               )}
               <div className="transpose-pill" role="group" aria-label="Transpose">
                 <button type="button" aria-label="Transpose down" title="Transpose down"
-                  onClick={() => { setSteps((x) => Math.max(-11, x - 1)); setUsingCapoShapes(false); }}>
+                  onClick={() => { setSteps((x) => Math.max(-11, x - 1)); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-5-5 5 5 5-5" /></svg>
                 </button>
                 <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{steps > 0 ? `+${steps}` : steps}</output>
                 <button type="button" aria-label="Transpose up" title="Transpose up"
-                  onClick={() => { setSteps((x) => Math.min(11, x + 1)); setUsingCapoShapes(false); }}>
+                  onClick={() => { setSteps((x) => Math.min(11, x + 1)); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-5 5 5-5 5 5" /></svg>
                 </button>
                 <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0}
-                  onClick={() => { setSteps(0); setUsingCapoShapes(false); }}>
+                  onClick={() => { setSteps(0); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>
                 </button>
               </div>
