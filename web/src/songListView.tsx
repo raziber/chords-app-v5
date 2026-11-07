@@ -1,5 +1,5 @@
 /** Provides reusable temporary search, sorting, and filtering for song collections. */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Song, SongSource } from './types';
 import './song-list-view.css';
 
@@ -64,14 +64,33 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
   const options = availableSongFilters(songs);
   const bpmCount = new Set(songs.flatMap(song => song.bpm == null ? [] : [song.bpm])).size;
   const hasFilters = options.artists.length > 1 || options.keys.length > 1 || options.tunings.length > 1 || options.sources.length > 1 || options.types.length > 1;
-  const activeFilters = Object.values(filters).some(Boolean);
+  const facets = [
+    { label: 'Artist', name: 'artist', values: options.artists },
+    { label: 'Key', name: 'key', values: options.keys },
+    { label: 'Tuning', name: 'tuning', values: options.tunings },
+    { label: 'Source', name: 'source', values: options.sources },
+    { label: 'Type', name: 'type', values: options.types },
+  ] as const;
+  const activeFacets = facets.filter(facet => filters[facet.name]);
   const filter = (name: keyof SongFilters, value: string) => onFilters({ ...filters, [name]: value });
-  const select = (label: string, name: keyof SongFilters, values: string[], display: (value: string) => string = value => value): ReactNode => values.length > 1 && <label><span>{label}</span><select aria-label={`Filter by ${label.toLocaleLowerCase()}`} value={filters[name]} onChange={event => filter(name, event.currentTarget.value)}><option value="">All</option>{values.map(value => <option key={value} value={value}>{display(value)}</option>)}</select></label>;
+  const displayValue = (name: keyof SongFilters, value: string) => name === 'source' ? sourceLabels[value as SongSource] ?? value : value;
+  const clearFacets = () => onFilters({ ...EMPTY_SONG_FILTERS, search: filters.search });
+  const visibleCount = filterAndSortSongs(songs, 'default', filters).length;
 
   return <section className="song-list-controls" aria-label="Song list controls">
-    {searchable && <label><span>Search in songs</span><span className="song-list-search"><input type="search" aria-label="Search in songs" value={filters.search} onChange={event => filter('search', event.currentTarget.value)} placeholder="Title or artist" />{filters.search && <button type="button" aria-label="Clear song search" onClick={() => filter('search', '')}>×</button>}</span></label>}
-    <label><span>Sort</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A–Z</option>{options.artists.length > 1 && <option value="artist">Artist A–Z</option>}{options.keys.length > 1 && <option value="key">Key A–Z</option>}{bpmCount > 1 && <option value="bpm">BPM low–high</option>}</select></label>
-    {(hasFilters || showEmptyFilters) && <div className="song-list-filters" aria-label="Filter songs"><span className="song-list-filter-title">Filter</span>{select('Artist', 'artist', options.artists)}{select('Key', 'key', options.keys)}{select('Tuning', 'tuning', options.tunings)}{select('Source', 'source', options.sources, value => sourceLabels[value as SongSource])}{select('Type', 'type', options.types)}{!hasFilters && <span className="song-list-filter-empty">No filters available for these songs.</span>}{activeFilters && <button type="button" onClick={() => onFilters(EMPTY_SONG_FILTERS)}>Clear filters</button>}</div>}
+    <div className="song-list-toolbar">
+      {searchable && <label className="song-list-search-label"><span className="song-list-control-label">Search in songs</span><span className="song-list-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" aria-label="Search in songs" value={filters.search} onChange={event => filter('search', event.currentTarget.value)} placeholder="Title or artist" />{filters.search && <button type="button" aria-label="Clear song search" onClick={() => filter('search', '')}>&#215;</button>}</span></label>}
+      <label className="song-list-sort"><span className="song-list-control-label">Sort by</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A&#8211;Z</option>{options.artists.length > 1 && <option value="artist">Artist A&#8211;Z</option>}{options.keys.length > 1 && <option value="key">Key A&#8211;Z</option>}{bpmCount > 1 && <option value="bpm">BPM low&#8211;high</option>}</select></label>
+    </div>
+    {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <details className="song-list-filter-panel">
+      <summary><span className="song-list-filter-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>Filters {activeFacets.length > 0 && <b>{activeFacets.length}</b>}</span><span className="song-list-filter-toggle">Choose filters</span></summary>
+      <div className="song-list-filters" aria-label="Filter songs">
+        {facets.map(({ label, name, values }) => (values.length > 1 || filters[name]) && <label key={name}><span>{label}</span><select aria-label={`Filter by ${label.toLocaleLowerCase()}`} value={filters[name]} onChange={event => filter(name, event.currentTarget.value)}><option value="">All {label.toLocaleLowerCase()}s</option>{filters[name] && !values.includes(filters[name] as never) && <option value={filters[name]}>{displayValue(name, filters[name])}</option>}{values.map(value => <option key={value} value={value}>{displayValue(name, value)}</option>)}</select></label>)}
+        {!hasFilters && activeFacets.length === 0 && <span className="song-list-filter-empty">No filters available for these songs.</span>}
+      </div>
+    </details>}
+    {activeFacets.length > 0 && <div className="song-list-active-filters" aria-label="Active filters">{activeFacets.map(({ name, label }) => <button type="button" key={name} onClick={() => filter(name, '')} aria-label={`Remove ${label.toLocaleLowerCase()} filter: ${displayValue(name, filters[name])}`}><span>{label}: {displayValue(name, filters[name])}</span><span aria-hidden="true">&#215;</span></button>)}<button type="button" className="song-list-clear" onClick={clearFacets}>Clear filters</button></div>}
+    {(activeFacets.length > 0 || filters.search) && <p className="song-list-count" role="status">{visibleCount} of {songs.length} loaded songs</p>}
   </section>;
 }
 

@@ -18,7 +18,7 @@ npm ci
 npm test
 ```
 
-Without both public `VITE_` values, the app deliberately runs in **Demo mode**. Demo search uses an original fictional song, and library changes stay in that browser's localStorage.
+Without both public `VITE_` values, the app deliberately runs in **Demo mode**. Demo search includes fictional songs with varied metadata, and library changes stay in that browser's localStorage.
 
 ## Build for the live service
 

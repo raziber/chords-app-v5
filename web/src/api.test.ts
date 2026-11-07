@@ -67,6 +67,22 @@ describe('AWS API contracts', () => {
     expect((await demoApi.library()).artists).toEqual([]);
     expect(values.has('chords.demo.library')).toBe(true);
   });
+  it('offers varied demo songs and opens the selected song without network access', async () => {
+    vi.stubEnv('VITE_AWS_API_BASE_URL', '');
+    vi.stubEnv('VITE_GOOGLE_WEB_CLIENT_ID', '');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.resetModules();
+    const demoApi = (await import('./api')).api;
+    const results = (await demoApi.search('')).results;
+    expect(results.length).toBeGreaterThan(4);
+    expect(new Set(results.map(song => song.artist)).size).toBeGreaterThan(1);
+    expect(new Set(results.map(song => song.tonality)).size).toBeGreaterThan(1);
+    const selected = results.find(song => song.id === 'demo-tide')!;
+    expect((await demoApi.song(selected.id)).title).toBe(selected.title);
+    expect((await demoApi.search('Paper Moons')).results).toHaveLength(3);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('discards an expired saved token before making API requests', async () => {
     const saved = new Map([['chords.id-token', `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1 }))}.signature`]]);
     vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) });

@@ -1,18 +1,15 @@
-.song-list-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin:16px 0 10px}
-.song-list-controls label{display:grid;gap:4px;color:#aeb5a5;font-size:11px;font-weight:750}
-.song-list-controls select,.song-list-controls input{min-height:40px;max-width:min(210px,72vw);padding:7px 10px;border:1px solid #454a3c;border-radius:10px;background:#242720;color:#f4f3ec}
-.song-list-search{display:flex;width:min(240px,72vw)}
-.song-list-search input{width:100%;min-width:0}
-.song-list-search button{flex:none;color:#d9ff68;font-size:20px;padding:0 8px}
-.song-list-filters{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
-.song-list-filter-title{flex-basis:100%;color:#aeb5a5;font-size:11px;font-weight:750}
-.song-list-filter-empty{color:#aeb5a5;font-size:12px}
-.song-list-filters button{min-height:40px;padding:8px 10px;color:#d9ff68;font-size:12px;font-weight:750}
-@media(max-width:520px){
-  .song-list-controls{display:grid}
-  .song-list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .song-list-filter-title,.song-list-filter-empty{grid-column:1/-1}
-  .song-list-controls select,.song-list-search{width:100%;max-width:none}
-  .song-list-search input{width:100%;max-width:none}
-  .song-list-filters button{align-self:end}
-}
+/* Compact controls share the reader's muted surfaces and bright accent. */
+.song-list-controls{margin:16px 0 14px;padding:14px;border:1px solid #30342b;border-radius:16px;background:linear-gradient(145deg,#20231b,#191b17)}
+.song-list-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.song-list-controls label{display:grid;gap:6px;min-width:0}
+.song-list-control-label,.song-list-filters label>span{color:#aeb5a5;font-size:11px;font-weight:750}
+.song-list-search-label{flex:1 1 190px}.song-list-sort{flex:1 1 150px;max-width:240px}
+.song-list-controls select,.song-list-search{width:100%;min-width:0;height:42px;border:1px solid #454b3e;border-radius:11px;background:#242720;color:#f4f3ec}
+.song-list-controls select{padding:0 34px 0 11px;font:inherit;font-size:13px;cursor:pointer}
+.song-list-controls select:focus-visible,.song-list-filter-panel summary:focus-visible{outline:2px solid #d9ff68;outline-offset:2px}
+.song-list-search{display:flex;align-items:center;gap:8px;padding:0 10px}.song-list-search svg,.song-list-filter-heading svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.song-list-search svg{color:#aeb5a5}.song-list-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f3ec;font-size:14px}.song-list-search input::-webkit-search-cancel-button{display:none}.song-list-search button{padding:0 2px;color:#c5df7c;font-size:22px}
+.song-list-filter-panel{margin-top:12px;border-top:1px solid #353a30}.song-list-filter-panel summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;cursor:pointer;list-style:none}.song-list-filter-panel summary::-webkit-details-marker{display:none}.song-list-filter-heading{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:750}.song-list-filter-heading svg{color:#c5df7c}.song-list-filter-heading b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#d9ff68;color:#1b2115;font-size:11px}.song-list-filter-toggle{color:#aeb5a5;font-size:12px}.song-list-filter-toggle:after{content:' +';color:#d9ff68;font-size:16px}.song-list-filter-panel[open] .song-list-filter-toggle:after{content:' −'}
+.song-list-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:4px 0 2px}.song-list-filter-empty{color:#aeb5a5;font-size:12px}
+.song-list-active-filters{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}.song-list-active-filters button:not(.song-list-clear){display:flex;align-items:center;gap:8px;min-height:34px;max-width:100%;padding:6px 10px;border:1px solid #586748;border-radius:999px;background:#303a29;color:#e4f4c4;font-size:12px;font-weight:700;overflow-wrap:anywhere}.song-list-active-filters button:not(.song-list-clear) span:last-child{font-size:16px}.song-list-active-filters .song-list-clear{min-height:34px;padding:6px;color:#d9ff68;font-size:12px;font-weight:750}.song-list-count{margin:10px 0 0;color:#aeb5a5;font-size:12px}
+@media(max-width:520px){.song-list-controls{padding:12px}.song-list-search-label{flex-basis:100%}.song-list-sort{max-width:none}.song-list-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:320px){.song-list-filters{grid-template-columns:1fr}}

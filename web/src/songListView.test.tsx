@@ -50,6 +50,14 @@ describe('song list view', () => {
     expect(markup).not.toContain('aria-label="Filter by artist"');
   });
 
+  it('summarizes active filters and counts matching loaded songs', () => {
+    const markup = renderToStaticMarkup(createElement(SongListControls, { songs, sort: 'default', filters: { ...EMPTY_SONG_FILTERS, artist: 'Beta', key: 'G' }, defaultSortLabel: 'Playlist order', onSort: () => undefined, onFilters: () => undefined }));
+    expect(markup).toContain('Remove artist filter: Beta');
+    expect(markup).toContain('Remove key filter: G');
+    expect(markup).toContain('1 of 3 loaded songs');
+    expect(markup).toContain('Clear filters');
+  });
+
   it('filters a single artist by provider and song type', () => {
     const artistSongs: Song[] = [
       { id: '1', title: 'Perfect', artist: 'Ed Sheeran', search_source: 'ultimate-guitar', type: 'Chords' },
