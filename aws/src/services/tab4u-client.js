@@ -219,35 +219,44 @@ async function readLimited(response) {
   return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
 }
 
-async function fetchHtml(url, fetchImpl) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await fetchImpl(url, {
-      signal: controller.signal,
-      redirect: "manual",
-      headers: {
-        accept: "text/html",
-        "user-agent": "chords-app-v5 Tab4U parser experiment",
-      },
-    });
-    const contentType = response?.headers?.get?.("content-type") ?? "";
-    if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
-    return { url, status: response.status, contentType, html: await readLimited(response) };
-  } catch (error) {
-    if (error?.statusCode) throw error;
-    throw unavailable();
-  } finally {
-    clearTimeout(timer);
+// Retry only a timeout, within the Lambda deadline; provider refusals are never retried.
+async function fetchHtml(url, fetchImpl, timeoutMs, maxAttempts = 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let phase = "response_headers";
+    try {
+      const response = await fetchImpl(url, {
+        signal: controller.signal,
+        redirect: "manual",
+        headers: {
+          accept: "text/html",
+          "user-agent": "chords-app-v5 Tab4U parser experiment",
+        },
+      });
+      const contentType = response?.headers?.get?.("content-type") ?? "";
+      if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
+      phase = "response_body";
+      return { url, status: response.status, contentType, html: await readLimited(response) };
+    } catch (error) {
+      if (controller.signal.aborted) {
+        console.warn(JSON.stringify({ event: "tab4u_timeout", phase, attempt }));
+        if (attempt < maxAttempts) continue;
+      }
+      if (error?.statusCode) throw error;
+      throw unavailable();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 
-export function createTab4uClient({ fetchImpl = fetch } = {}) {
+export function createTab4uClient({ fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
   const searchCache = new Map();
   return {
     async search(query) {
       const url = buildTab4uSearchUrl(query);
-      return fetchHtml(url, fetchImpl);
+      return fetchHtml(url, fetchImpl, timeoutMs);
     },
     async searchSongs(query) {
       const key = String(query ?? "").trim().toLocaleLowerCase("he");
@@ -265,12 +274,12 @@ export function createTab4uClient({ fetchImpl = fetch } = {}) {
       const found = await this.searchSongs(term);
       const candidate = found.results.find((item) => normalizeArtist(item.artist) === normalizeArtist(term));
       if (!candidate) return null;
-      const result = await this.song(candidate.source_url);
+      const result = await this.song(candidate.source_url, 1);
       return result.song.artist_url ? { name: result.song.artist, artist_url: result.song.artist_url } : null;
     },
-    async song(songUrl) {
+    async song(songUrl, maxAttempts = 2) {
       const url = validateTab4uSongUrl(songUrl);
-      const response = await fetchHtml(url, fetchImpl);
+      const response = await fetchHtml(url, fetchImpl, timeoutMs, maxAttempts);
       return { song: parseTab4uSongPage(response.html, url), source: "tab4u" };
     },
     async artist(artistUrl, offset = 0) {
@@ -281,7 +290,7 @@ export function createTab4uClient({ fetchImpl = fetch } = {}) {
         url.searchParams.set("s", String(currentOffset));
         url.searchParams.set("sort", "views");
       }
-      const response = await fetchHtml(url.toString(), fetchImpl);
+      const response = await fetchHtml(url.toString(), fetchImpl, timeoutMs);
       const parsed = parseTab4uArtistPage(response.html, safeUrl, currentOffset);
       return { ...parsed, nextPage: currentOffset >= 4000 ? null : parsed.nextPage, source: "tab4u" };
     },
