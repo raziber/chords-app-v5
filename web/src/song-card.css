@@ -21,7 +21,8 @@
   min-width: 0;
 }
 
-.song-card.interactive-song-card:hover {
+.song-card.interactive-song-card:hover,
+.song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) {
   background: #404752;
   transform: none;
 }
