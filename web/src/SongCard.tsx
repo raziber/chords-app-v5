@@ -17,7 +17,7 @@ export function SongCard({
       <button type="button" className="song-card-open" onClick={openSong} tabIndex={-1} aria-hidden="true" />
       <SongCover title={song.title} url={song.album_cover_url} />
       <div className="song-card-info">
-        <button type="button" className="song-card-title" onClick={openSong} aria-label={`Open ${song.title}`}>{song.title}</button>
+        <div className="song-card-title-wrap"><button type="button" className="song-card-title" onClick={openSong} aria-label={`Open ${song.title}`}>{song.title}</button></div>
         <div className="song-card-meta">
           <button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>
             {song.artist}

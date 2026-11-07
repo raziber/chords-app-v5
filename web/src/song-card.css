@@ -78,16 +78,19 @@
   white-space: nowrap;
 }
 
+.song-card-title-wrap {
+  width: 100%;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
 .interactive-song-card .song-card-title {
   position: relative;
   pointer-events: auto;
-  width: 100%;
   color: #e0e0e0;
   font-size: 14px;
   font-weight: 400;
   text-overflow: clip;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 
 .song-card-artist {
