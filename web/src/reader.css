@@ -49,3 +49,11 @@
 .reader-controls .versions{margin:12px 0}
 @media(max-width:650px){.reader-controls{padding:0 16px 16px}.reader-controls .reader-actions{padding:14px 0}}
 @media(min-width:760px){main:has(.reader-layout){--effective-reader-sidebar:min(var(--reader-sidebar,110px),calc(100vw - 480px));--effective-reader-inset:min(var(--reader-right-inset,0px),max(0px,calc(100vw - 400px - var(--effective-reader-sidebar))))}.content:has(.reader-layout){margin-left:var(--effective-reader-sidebar);margin-right:var(--effective-reader-inset)}main:has(.reader-layout) .nav{width:calc(var(--effective-reader-sidebar) - 14px)}}
+
+/* Let the mobile reader fill the screen while keeping its contents readable. */
+@media(max-width:759px){
+  .reader-layout{width:calc(100% + 40px);margin-inline:-20px}
+  .reader-hero{border-radius:0}
+  .reader-content-grid{padding-inline:16px}
+  .reader-layout>.artist-more{padding-inline:16px}
+}
