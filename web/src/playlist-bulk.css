@@ -1,3 +1,16 @@
 .playlist-detail-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}.playlist-detail-actions button,.catalog-playlist-detail .playlist-detail-title>button{padding:9px 0;color:#d9ff68;font-size:13px}.playlist-detail-actions .delete-playlist{color:#ffb4aa}.bulk-playlist-actions{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid #454a3c;border-radius:13px;background:#1d1f19}.bulk-playlist-actions>div{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.bulk-playlist-actions>div button{min-height:38px;padding:7px 11px;border-radius:9px;background:#30352b;font-weight:750}.bulk-playlist-actions>div .danger{color:#ffb4aa}.bulk-playlist-actions label{display:grid;gap:4px;color:#aeb5a5;font-size:11px;font-weight:750}.bulk-playlist-actions select{min-height:40px;padding:7px 10px;border:1px solid #454a3c;border-radius:9px;background:#242720;color:#f4f3ec}.library-song.selecting{align-items:center;gap:8px}.library-song.selecting .song-card{padding-right:9px}.bulk-song-select{width:22px;height:22px;flex:none;accent-color:#d9ff68}.playlist-notice{margin:12px 0;padding:10px 12px;border:1px solid #63733f;border-radius:11px;background:#20281a;color:#d9ff68;font-size:13px}@media(max-width:520px){.playlist-detail-title{align-items:flex-start}.playlist-detail-actions{display:grid;justify-items:end;flex:none}}
 /* Keep management and edit modes visually secondary to playlist content. */
 .playlist-detail-actions{display:flex;justify-content:flex-start;gap:20px;margin:12px 0;flex-wrap:wrap}.playlist-detail-actions>button{min-height:44px;padding:0;color:#e3e7db}.playlist-detail-menu-items button{min-height:42px;padding:11px;color:#f4f3ec}.playlist-detail-menu-items .delete-playlist{color:#ffb4aa}.playlist-reorder-session,.bulk-playlist-actions{margin:12px 0;padding:12px 0;border:0;border-top:1px solid #353a30;border-bottom:1px solid #353a30;border-radius:0;background:transparent;box-shadow:none}@media(max-width:520px){.playlist-detail-actions{display:flex;justify-content:flex-start}.playlist-reorder-session{align-items:flex-start;flex-wrap:wrap}}
+
+/* Keep playlist navigation and list controls compact so songs appear sooner. */
+.playlist-detail>.back-button{margin-bottom:8px}
+.playlist-detail:not(.catalog-playlist-detail) .playlist-detail-title .playlist-cover-large{width:64px;height:64px;border-radius:10px;font-size:26px}
+.playlist-detail:not(.catalog-playlist-detail) .playlist-detail-title h1{font-size:clamp(30px,6vw,48px);letter-spacing:-.04em;line-height:1.05}
+.playlist-detail .playlist-detail-actions{margin:4px 0;gap:14px}
+.playlist-detail .song-list-controls{margin:4px 0 8px}
+.playlist-detail .song-list-toolbar{gap:4px 14px}
+.playlist-detail .song-list-search-label{flex:1 1 125px;max-width:320px;margin:0}
+.playlist-detail .song-list-sort{flex:0 1 auto;min-width:0}
+.playlist-detail .song-list-sort select{max-width:min(150px,38vw);text-overflow:ellipsis}
+.playlist-detail>.section-head{margin:12px 0 6px}
+@media(max-width:360px){.playlist-detail .song-list-toolbar{gap:4px 8px}.playlist-detail .song-list-search-label{flex-basis:110px}}

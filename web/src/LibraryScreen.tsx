@@ -217,7 +217,7 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const allShownSelected = shownIds.length > 0 && shownIds.every(id => selectedIds.has(id));
 
   return <div className="playlist-detail">
-    <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p>
+    <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button>
     <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
     {!reordering && <div className="playlist-detail-actions">
       {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
