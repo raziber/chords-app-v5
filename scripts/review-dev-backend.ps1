@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot))
+param(
+    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
+    [switch]$ActivateCognito
+)
 
 # Builds a dev change set wired to the live stack's shared data resources.
 $ErrorActionPreference = 'Stop'
@@ -24,6 +27,16 @@ $sharedResources = [ordered]@{
     SharedContentBucketName = 'ContentBucketName'
 }
 $parameters = @('DataEnvironmentMode=production', 'EnableCognito=true')
+if ($ActivateCognito) {
+    $devOutputJson = & aws cloudformation describe-stacks --stack-name chords-app-dev --region $region --profile $profile --query 'Stacks[0].Outputs' --output json --no-cli-pager
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read development session outputs.' }
+    $devOutputs = @{}
+    foreach ($item in (($devOutputJson -join "`n") | ConvertFrom-Json)) { $devOutputs[$item.OutputKey] = $item.OutputValue }
+    if (-not $devOutputs.SessionIssuer -or -not $devOutputs.SessionClientId) { throw 'Development Cognito outputs are missing.' }
+    $providerStatus = & aws cloudformation list-stack-resources --stack-name chords-app-dev --region $region --profile $profile --query 'StackResourceSummaries[?LogicalResourceId==`GoogleIdentityProvider`].ResourceStatus' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or $providerStatus -notmatch '^(CREATE|UPDATE)_COMPLETE$') { throw 'Configure the Google identity provider before activating Cognito.' }
+    $parameters += "CognitoIssuer=$($devOutputs.SessionIssuer)", "CognitoClientId=$($devOutputs.SessionClientId)"
+}
 foreach ($entry in $sharedResources.GetEnumerator()) {
     $value = $outputs[$entry.Value]
     if ([string]::IsNullOrWhiteSpace($value)) { throw "Production stack output $($entry.Value) is missing." }
