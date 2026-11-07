@@ -140,27 +140,19 @@ test("maps HTTP, non-HTML, and oversized responses to a clean unavailable error"
 });
 
 
-test("retries a timed-out Tab4U request once and returns the successful response", async () => {
-  let attempts = 0;
-  const client = createTab4uClient({ timeoutMs: 5, fetchImpl: async (_url, { signal }) => {
-    attempts += 1;
-    if (attempts === 1) return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
-    return response(`<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL"><td class="song">Line</td></div>`);
-  } });
-  assert.equal((await client.song("https://www.tab4u.com/tabs/songs/9_song.html")).song.title, "Song");
-  assert.equal(attempts, 2);
-});
-
-test("does not retry a provider refusal and stops after two timeouts", async () => {
+test("song requests wait for their configured timeout without retrying provider refusals", async () => {
   let attempts = 0;
   const refused = createTab4uClient({ fetchImpl: async () => { attempts += 1; return response("blocked", { status: 403 }); } });
   await assert.rejects(() => refused.song("https://www.tab4u.com/tabs/songs/9_song.html"), { code: "TAB4U_UNAVAILABLE" });
   assert.equal(attempts, 1);
+
   attempts = 0;
-  const timedOut = createTab4uClient({ timeoutMs: 5, fetchImpl: async (_url, { signal }) => {
+  const timedOut = createTab4uClient({ timeoutMs: 1, songTimeoutMs: 25, fetchImpl: async (_url, { signal }) => {
     attempts += 1;
     return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
   } });
+  const started = Date.now();
   await assert.rejects(() => timedOut.song("https://www.tab4u.com/tabs/songs/9_song.html"), { code: "TAB4U_UNAVAILABLE" });
-  assert.equal(attempts, 2);
+  assert.ok(Date.now() - started >= 20);
+  assert.equal(attempts, 1);
 });

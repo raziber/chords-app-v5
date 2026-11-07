@@ -51,7 +51,7 @@ Globals:
     Runtime: nodejs22.x
     Architectures: [arm64]
     MemorySize: 512
-    Timeout: 30
+    Timeout: 45
     Tracing: Active
     Environment:
       Variables:

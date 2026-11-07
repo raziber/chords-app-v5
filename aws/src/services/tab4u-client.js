@@ -4,6 +4,7 @@ import { measureTab4uFetch } from "./tab4u-timing.js";
 const TAB4U_ORIGIN = "https://www.tab4u.com";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+const SONG_TIMEOUT_MS = 30_000;
 const SEARCH_CACHE_TTL_MS = 5 * 60_000;
 const SEARCH_CACHE_LIMIT = 50;
 
@@ -220,41 +221,36 @@ async function readLimited(response) {
   return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
 }
 
-// Retry only a timeout, within the Lambda deadline; provider refusals are never retried.
-async function fetchHtml(url, fetchImpl, timeoutMs, maxAttempts = 1) {
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let phase = "response_headers";
-    try {
-      return await measureTab4uFetch(attempt, async () => {
-        const response = await fetchImpl(url, {
-          signal: controller.signal,
-          redirect: "manual",
-          headers: {
-            accept: "text/html",
-            "user-agent": "chords-app-v5 Tab4U parser experiment",
-          },
-        });
-        const contentType = response?.headers?.get?.("content-type") ?? "";
-        if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
-        phase = "response_body";
-        return { url, status: response.status, contentType, html: await readLimited(response) };
+// Bounds each provider request, including reading the response body.
+async function fetchHtml(url, fetchImpl, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let phase = "response_headers";
+  try {
+    return await measureTab4uFetch(1, async () => {
+      const response = await fetchImpl(url, {
+        signal: controller.signal,
+        redirect: "manual",
+        headers: {
+          accept: "text/html",
+          "user-agent": "chords-app-v5 Tab4U parser experiment",
+        },
       });
-    } catch (error) {
-      if (controller.signal.aborted) {
-        console.warn(JSON.stringify({ event: "tab4u_timeout", phase, attempt }));
-        if (attempt < maxAttempts) continue;
-      }
-      if (error?.statusCode) throw error;
-      throw unavailable();
-    } finally {
-      clearTimeout(timer);
-    }
+      const contentType = response?.headers?.get?.("content-type") ?? "";
+      if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
+      phase = "response_body";
+      return { url, status: response.status, contentType, html: await readLimited(response) };
+    });
+  } catch (error) {
+    if (controller.signal.aborted) console.warn(JSON.stringify({ event: "tab4u_timeout", phase, attempt: 1 }));
+    if (error?.statusCode) throw error;
+    throw unavailable();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-export function createTab4uClient({ fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+export function createTab4uClient({ fetchImpl = fetch, timeoutMs = TIMEOUT_MS, songTimeoutMs = SONG_TIMEOUT_MS } = {}) {
   const searchCache = new Map();
   return {
     async search(query) {
@@ -277,12 +273,12 @@ export function createTab4uClient({ fetchImpl = fetch, timeoutMs = TIMEOUT_MS } 
       const found = await this.searchSongs(term);
       const candidate = found.results.find((item) => normalizeArtist(item.artist) === normalizeArtist(term));
       if (!candidate) return null;
-      const result = await this.song(candidate.source_url, 1);
+      const result = await this.song(candidate.source_url, { timeoutMs });
       return result.song.artist_url ? { name: result.song.artist, artist_url: result.song.artist_url } : null;
     },
-    async song(songUrl, maxAttempts = 2) {
+    async song(songUrl, { timeoutMs: requestTimeoutMs = songTimeoutMs } = {}) {
       const url = validateTab4uSongUrl(songUrl);
-      const response = await fetchHtml(url, fetchImpl, timeoutMs, maxAttempts);
+      const response = await fetchHtml(url, fetchImpl, requestTimeoutMs);
       return { song: parseTab4uSongPage(response.html, url), source: "tab4u" };
     },
     async artist(artistUrl, offset = 0) {
