@@ -10,6 +10,11 @@ $repositoryRoot = [System.IO.Path]::GetFullPath($RepositoryRoot)
 $webRoot = Join-Path $repositoryRoot 'web'
 $distRoot = Join-Path $webRoot 'dist'
 $publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-dev-pages-{0}" -f [guid]::NewGuid().ToString('N'))
+$publishWorktree = [System.IO.Path]::GetFullPath($publishWorktree)
+$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+if (-not $publishWorktree.StartsWith($tempRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The temporary publishing worktree is outside the temporary directory.'
+}
 
 function Invoke-Git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
@@ -78,6 +83,8 @@ try {
     try {
         $devRoot = Join-Path $publishWorktree 'dev'
         if (Test-Path -LiteralPath $devRoot) {
+            $resolvedDevRoot = (Resolve-Path -LiteralPath $devRoot).Path
+            if (-not $resolvedDevRoot.StartsWith($publishWorktree.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'The development publish directory is outside the temporary worktree.' }
             Remove-Item -LiteralPath $devRoot -Recurse -Force
         }
         New-Item -ItemType Directory -Path $devRoot | Out-Null
