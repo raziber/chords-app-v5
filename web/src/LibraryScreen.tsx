@@ -217,12 +217,9 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const allShownSelected = shownIds.length > 0 && shownIds.every(id => selectedIds.has(id));
 
   return <div className="playlist-detail">
-    <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button>
-    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
-    {!reordering && <div className="playlist-detail-actions">
-      {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
-      {queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
-      {!selecting && <details ref={detailMenu} className="playlist-detail-menu" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
+    <div className="playlist-detail-top">
+      <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button>
+      {!reordering && !selecting && <details ref={detailMenu} className="playlist-detail-menu" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
         <summary aria-label="Playlist actions" title="Playlist actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></summary>
         <div className="playlist-detail-menu-items" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
           {groups.length > 1 && reorderEnabled && <button type="button" onClick={startReordering}>Reorder songs</button>}
@@ -231,6 +228,12 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
           {playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}
         </div>
       </details>}
+    </div>
+    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
+    {!reordering && <div className="playlist-detail-actions">
+      {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
+      {queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
+
     </div>}
     {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><div><strong>Reorder songs</strong><small>Drag songs or use the arrows, then save.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving...' : 'Save order'}</button></div></div>}
     {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}

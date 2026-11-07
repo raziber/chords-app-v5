@@ -14,3 +14,4 @@
 .playlist-detail .song-list-sort select{max-width:min(150px,38vw);text-overflow:ellipsis}
 .playlist-detail>.section-head{margin:12px 0 6px}
 @media(max-width:360px){.playlist-detail .song-list-toolbar{gap:4px 8px}.playlist-detail .song-list-search-label{flex-basis:110px}}
+.playlist-detail-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.playlist-detail-top .back-button{min-height:44px}.playlist-detail-top .playlist-detail-menu{flex:none}.playlist-detail-top .playlist-detail-menu-items{left:auto;right:0}
