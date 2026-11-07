@@ -167,7 +167,14 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const songScript = song ? fontScriptForSong(song) : 'latin';
   const needsAuth = !isDemo && !signedIn && view !== 'settings';
   return <main>
-    <header><div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>{isDemo && <small className="demo">Demo · saved only on this device</small>}<button className="header-queue" aria-label={`Open queue, ${queue.songs.length} songs`} onClick={() => setQueueOpen(true)}>☷<small>{queue.songs.length}</small></button><button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}>⚙</button></header>
+    <header className="app-header">
+      <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
+      {isDemo && <small className="demo">Demo &#183; saved only on this device</small>}
+      <div className="app-header-actions">
+        <button className="header-queue" aria-label={`Open queue, ${queue.songs.length} songs`} onClick={() => setQueueOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h10M17 15l4 3-4 3z" /></svg><small>{queue.songs.length}</small></button>
+        <button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="M19.4 13.5a8 8 0 0 0 0-3l1.5-1.2-1.5-2.6-1.8.6a8 8 0 0 0-2.6-1.5L14.7 4h-3l-.4 1.8a8 8 0 0 0-2.6 1.5l-1.8-.6-1.5 2.6 1.5 1.2a8 8 0 0 0 0 3l-1.5 1.2 1.5 2.6 1.8-.6a8 8 0 0 0 2.6 1.5l.4 1.8h3l.4-1.8a8 8 0 0 0 2.6-1.5l1.8.6 1.5-2.6z"/></svg></button>
+      </div>
+    </header>
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{needsAuth ? <AuthGate configured={Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       <div hidden={view !== 'home'}><SearchScreen key={searchSession} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>
