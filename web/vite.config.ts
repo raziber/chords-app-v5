@@ -11,6 +11,24 @@ export const normalizedBasePath = (value: string | undefined) => {
 
 export default defineConfig(({ mode }) => ({
   base: normalizedBasePath(loadEnv(mode, '.', 'VITE_').VITE_BASE_PATH),
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'remove-development-service-worker',
+    apply: 'serve',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: () => [{
+        tag: 'script',
+        injectTo: 'head-prepend',
+        children: `if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL).then(async registration => {
+            if (!registration || registration.scope !== new URL(import.meta.env.BASE_URL, location.href).href) return;
+            await registration.unregister();
+            if (navigator.serviceWorker.controller) location.reload();
+          });
+        }`,
+        attrs: { type: 'module' },
+      }],
+    },
+  }],
   test: { environment: 'node' },
 }));
