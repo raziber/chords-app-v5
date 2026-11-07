@@ -5,8 +5,6 @@ import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
 import { RawFallback, SongLines } from "./SongLines";
 import {
-  capoChordSteps,
-  capoSuggestion,
   instrumentForSong,
   mergeChordShapes,
   readSongPageDimension,
@@ -85,7 +83,6 @@ export function SongPage({
   onSubmitCorrection,
 }: Props) {
   const [steps, setSteps] = useState(0),
-    [usingCapoShapes, setUsingCapoShapes] = useState(false),
     [queueOpen, setQueueOpen] = useState(false),
     [showKeyNotes, setShowKeyNotes] = useState(false),
     [showTuningNotes, setShowTuningNotes] = useState(false),
@@ -144,11 +141,6 @@ export function SongPage({
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
   const direction = songDirection(activeSong);
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
-  const capoHint =
-    steps !== 0 && displayedKey && activeSong.tonality
-      ? capoSuggestion(activeSong.tonality, steps, activeSong.capo ?? 0)
-      : undefined;
-  const chordSteps = capoChordSteps(steps, capoHint?.capoShift ?? 0, usingCapoShapes);
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
@@ -249,8 +241,6 @@ export function SongPage({
           onBack={onBack}
           onArtist={onArtist}
           displayedKey={displayedKey}
-          usingCapoShapes={usingCapoShapes}
-          capoHint={capoHint}
           tuning={tuning}
           showKeyNotes={showKeyNotes}
           showTuningNotes={showTuningNotes}
@@ -321,13 +311,6 @@ export function SongPage({
                 </strong>
               </div>
             )}
-            {capoHint && (
-              <button type="button" className="capo-option" aria-pressed={usingCapoShapes}
-                onClick={() => setUsingCapoShapes((value) => !value)}>
-                <span className="capo-option-switch" aria-hidden="true" />
-                <span>Use <strong>original shapes</strong> <span className="capo-option-detail">? {capoHint.capo === 0 ? "no capo" : `capo ${capoHint.capo}`}</span></span>
-              </button>
-            )}
             {versions.length > 0 && (
               <details className="versions">
                 <summary>Versions ({versions.length})</summary>
@@ -370,7 +353,7 @@ export function SongPage({
                     <h3>{section.name}</h3>
                     <SongLines
                       lines={section.lines}
-                      steps={chordSteps}
+                      steps={steps}
                       shapes={activeSong.chord_shapes}
                       choose={chooseShape}
                       rtl={direction === "rtl"}

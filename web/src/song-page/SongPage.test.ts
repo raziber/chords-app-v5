@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SongPage } from './SongPage';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
-import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
-import { transposeChord } from '../music';
+import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
 import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -92,25 +91,6 @@ describe('embeddedShapesForChord', () => {
   });
 });
 
-describe('capo suggestions', () => {
-  it('preserves original shapes and moves the capo by the transpose amount', () => {
-    expect(capoSuggestion('E', 4)).toEqual({ capo: 4, capoShift: 4, shapeKey: 'E' });
-    expect(capoSuggestion('G#', -2, 4)).toEqual({ capo: 2, capoShift: -2, shapeKey: 'G#' });
-  });
-
-  it('skips invalid keys and capo positions outside the usable range', () => {
-    expect(capoSuggestion('not a key', 2)).toBeUndefined();
-    expect(capoSuggestion('E', -1)).toBeUndefined();
-    expect(capoSuggestion('E', 1, 7)).toBeUndefined();
-  });
-
-  it('switches between transposed chord names and the original chord shapes', () => {
-    const capo = capoSuggestion('E', 4)!;
-    expect(transposeChord('E', capoChordSteps(4, capo.capoShift, true))).toBe('E');
-    expect(transposeChord('E', capoChordSteps(4, capo.capoShift, false))).toBe('G#');
-  });
-});
-
 describe('chordShapeDisplay', () => {
   it('preserves a ukulele shape as four strings', () => {
     expect(chordShapeDisplay({ frets: [0, 2, 3, 2] }).frets).toEqual([2, 3, 2, 0]);
@@ -184,6 +164,7 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose down"');
     expect(markup).toContain('aria-label="Transpose 0 semitones"');
     expect(markup).toContain('aria-label="Transpose up"');
+    expect(markup).not.toContain('Use original shapes');
     expect(markup).toMatch(/aria-label="Reset transpose"[^>]*disabled/);
   });
 });

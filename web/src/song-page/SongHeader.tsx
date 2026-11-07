@@ -10,8 +10,6 @@ type Props = {
   onBack: () => void;
   onArtist: (artist: string) => void;
   displayedKey?: string;
-  usingCapoShapes: boolean;
-  capoHint?: { capo: number };
   tuning?: string;
   showKeyNotes: boolean;
   showTuningNotes: boolean;
@@ -24,8 +22,6 @@ export function SongHeader({
   onBack,
   onArtist,
   displayedKey,
-  usingCapoShapes,
-  capoHint,
   tuning,
   showKeyNotes,
   showTuningNotes,
@@ -78,11 +74,7 @@ export function SongHeader({
                 Key {displayedKey}
               </button>
             )}
-            {usingCapoShapes && capoHint ? (
-              <span>Capo {capoHint.capo}</span>
-            ) : (
-              activeSong.capo != null && <span>Capo {activeSong.capo}</span>
-            )}
+            {activeSong.capo != null && <span>Capo {activeSong.capo}</span>}
             {tuning && (
               <button
                 className="key-notes-trigger"

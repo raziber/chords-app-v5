@@ -1,5 +1,5 @@
 /** Song page transformations, parsing, and display helpers. */
-import { notesInKey, transposeChord } from "../music";
+import { transposeChord } from "../music";
 import type { ChordShape, Instrument, Line, Song } from "../types";
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
@@ -54,33 +54,6 @@ export function mergeChordShapes(embedded: ChordShape[], catalog: ChordShape[]):
     seen.add(key);
     return true;
   });
-}
-
-/** Keeps the song's original chord shapes and calculates the capo for its transposed key. */
-export function capoSuggestion(
-  shapeKey: string,
-  transposeSteps: number,
-  originalCapo = 0,
-): { capo: number; capoShift: number; shapeKey: string } | undefined {
-  if (
-    !notesInKey(shapeKey).length ||
-    !Number.isInteger(originalCapo) ||
-    originalCapo < 0 ||
-    originalCapo > 7
-  )
-    return undefined;
-  const capo = originalCapo + transposeSteps;
-  if (capo < 0 || capo > 7) return undefined;
-  return { capo, capoShift: transposeSteps, shapeKey };
-}
-
-/** Maps sounding-key transposition to the chord names used with a capo. */
-export function capoChordSteps(
-  transposeSteps: number,
-  capo: number,
-  useCapoShapes: boolean,
-): number {
-  return useCapoShapes ? transposeSteps - capo : transposeSteps;
 }
 
 export function songDirection(song: Song): "rtl" | "ltr" {
