@@ -221,6 +221,30 @@ export function SongPage({
           />
         ))}
         <SongHeader
+          actions={
+              <PersonalVersionTools
+                song={song}
+                originalSong={originalSong}
+                viewingOriginal={viewingOriginal}
+                setViewingOriginal={setViewingOriginal}
+                onSavePersonal={onSavePersonal}
+                onRestoreOriginal={onRestoreOriginal}
+                onSubmitCorrection={onSubmitCorrection}
+                renderMenu={(actions) => (
+                  <SongActionsMenu
+                    song={activeSong}
+                    playlists={library.playlists}
+                    refreshLibrary={onRefresh}
+                    onError={onError}
+                    addToQueue={onAddToQueue}
+                    liked={liked}
+                    onToggleLike={() => void changeLike()}
+                    onViewArtist={() => onArtist(activeSong.artist)}
+                    className="song-page-song-menu"
+                  >{actions}</SongActionsMenu>
+                )}
+              />
+          }
           activeSong={activeSong}
           onBack={onBack}
           onArtist={onArtist}
@@ -281,28 +305,6 @@ export function SongPage({
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>
                 </button>
               </div>
-              <PersonalVersionTools
-                song={song}
-                originalSong={originalSong}
-                viewingOriginal={viewingOriginal}
-                setViewingOriginal={setViewingOriginal}
-                onSavePersonal={onSavePersonal}
-                onRestoreOriginal={onRestoreOriginal}
-                onSubmitCorrection={onSubmitCorrection}
-                renderMenu={(actions) => (
-                  <SongActionsMenu
-                    song={activeSong}
-                    playlists={library.playlists}
-                    refreshLibrary={onRefresh}
-                    onError={onError}
-                    addToQueue={onAddToQueue}
-                    liked={liked}
-                    onToggleLike={() => void changeLike()}
-                    onViewArtist={() => onArtist(activeSong.artist)}
-                    className="song-page-song-menu"
-                  >{actions}</SongActionsMenu>
-                )}
-              />
             </div>
             {showKeyNotes && keyNotes.length > 0 && (
               <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>

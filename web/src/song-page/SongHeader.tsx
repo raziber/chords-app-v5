@@ -1,10 +1,11 @@
 /** Displays the song identity and interactive metadata. */
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { SongCover } from "../SongCover";
 import { safeSourceLink } from "./songPageUtils";
 import type { Song } from "../types";
 
 type Props = {
+  actions: ReactNode;
   activeSong: Song;
   onBack: () => void;
   onArtist: (artist: string) => void;
@@ -18,6 +19,7 @@ type Props = {
   setShowTuningNotes: Dispatch<SetStateAction<boolean>>;
 };
 export function SongHeader({
+  actions,
   activeSong,
   onBack,
   onArtist,
@@ -54,6 +56,7 @@ export function SongHeader({
       <button className="song-page-back" onClick={onBack} aria-label="Back">
         &#8249;
       </button>
+      <div className="song-page-hero-actions">{actions}</div>
       <SongCover title={activeSong.title} url={activeSong.album_cover_url} />
       <div className="song-page-hero-info">
         <span>Song</span>
