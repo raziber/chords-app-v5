@@ -1,4 +1,5 @@
 import { setDefaultResultOrder } from "node:dns";
+import { measureTab4uFetch } from "./tab4u-timing.js";
 
 const TAB4U_ORIGIN = "https://www.tab4u.com";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -226,18 +227,20 @@ async function fetchHtml(url, fetchImpl, timeoutMs, maxAttempts = 1) {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let phase = "response_headers";
     try {
-      const response = await fetchImpl(url, {
-        signal: controller.signal,
-        redirect: "manual",
-        headers: {
-          accept: "text/html",
-          "user-agent": "chords-app-v5 Tab4U parser experiment",
-        },
+      return await measureTab4uFetch(attempt, async () => {
+        const response = await fetchImpl(url, {
+          signal: controller.signal,
+          redirect: "manual",
+          headers: {
+            accept: "text/html",
+            "user-agent": "chords-app-v5 Tab4U parser experiment",
+          },
+        });
+        const contentType = response?.headers?.get?.("content-type") ?? "";
+        if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
+        phase = "response_body";
+        return { url, status: response.status, contentType, html: await readLimited(response) };
       });
-      const contentType = response?.headers?.get?.("content-type") ?? "";
-      if (!response?.ok || !/^text\/html\b/i.test(contentType)) throw unavailable();
-      phase = "response_body";
-      return { url, status: response.status, contentType, html: await readLimited(response) };
     } catch (error) {
       if (controller.signal.aborted) {
         console.warn(JSON.stringify({ event: "tab4u_timeout", phase, attempt }));
