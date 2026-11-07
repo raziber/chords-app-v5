@@ -10,3 +10,13 @@ Follow the repository's root `AGENTS.md` as well as these frontend guidelines.
 * Preserve existing behavior and accessibility when reorganizing UI. Avoid unrelated refactors; add focused tests when behavior changes or a regression risk warrants them.
 
 * Group a screen or feature and its closely related components, styles, and tests in a clearly named directory when that makes navigation easier. Keep shared code in a shared location; avoid creating directories for individual tiny components.
+
+## Interface direction
+
+The song page and the inline song-list controls in `src/songListView.tsx` and `src/song-list-view.css` are references for the current visual direction. For new or revised UI:
+
+* Keep the content prominent. Prefer a simple, open layout with clear spacing and alignment over wrapping ordinary controls in cards, bordered panels, or nested containers.
+* Use compact inline controls and progressive disclosure for secondary options. Show active choices and make them easy to clear; do not add headings or labels that repeat what the control already communicates.
+* Follow the existing dark palette, restrained typography, subtle separators, and selective lime accent. Use surfaces and borders when they clarify grouping or interaction, not as default decoration.
+* Preserve readable text, visible keyboard focus, meaningful accessible labels, and comfortable touch targets. Adapt naturally to narrow screens and long text.
+* Review the rendered interface and its open, selected, empty, and narrow-screen states when relevant. Existing older screens are not automatically the visual standard; follow explicit new design direction when provided.
