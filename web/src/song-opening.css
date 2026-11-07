@@ -4,34 +4,23 @@
   left: 50%;
   bottom: calc(88px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: min(420px, calc(100vw - 32px));
-  padding: 12px;
-  border-block: 1px solid #2b2d25;
-  background: #11120f;
-  box-shadow: 0 10px 30px #0008;
-  color: #f4f3ec;
+  width: 250px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  border-radius: 4px;
+  background: #242424;
+  box-shadow: 0 8px 24px #0009;
+  color: #e3e3e3;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
   pointer-events: none;
 }
-.song-opening > .cover,
-.song-opening-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
-  border-radius: 10px;
-  background: #313628;
-  color: #d9ff68;
-  font-size: 20px;
-  font-weight: 800;
-}
-.song-opening-text { display: grid; flex: 1; gap: 4px; min-width: 0; text-align: left; line-height: 1.25; }
-.song-opening-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 15px; font-weight: 750; }
-.song-opening-text > span { color: #a5a79e; font-size: 13px; }
-.song-opening-spinner { flex: none; width: 20px; height: 20px; margin-inline: 5px; border: 2px solid #505b3d; border-top-color: #d9ff68; border-radius: 50%; animation: song-opening-spin .8s linear infinite; }
+.song-opening-content { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; }
+.song-opening-text { display: grid; gap: 2px; min-width: 0; line-height: 20px; }
+.song-opening-text strong { font-size: 14px; font-weight: 600; }
+.song-opening-text > span { overflow: hidden; color: #a5a5a5; font-size: 12px; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.song-opening-spinner { flex: 0 0 16px; width: 16px; height: 16px; border: 2px solid #555; border-top-color: #c6c6c6; border-radius: 50%; animation: song-opening-spin .8s linear infinite; }
 @keyframes song-opening-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .song-opening-spinner { animation: none; } }
 @media (min-width: 760px) { .song-opening { bottom: 25px; } }
