@@ -139,6 +139,29 @@ export function buildIngestionPlan(input, now = new Date().toISOString()) {
   };
 }
 
+// Tab4U has its own parser version and never creates Ultimate Guitar aliases.
+export const TAB4U_CONTENT_VERSION = 1;
+
+/** Builds a catalog write for a validated, parsed Tab4U song, preserving an existing identity. */
+export function buildTab4uIngestionPlan(parsedSong, previous, now = new Date().toISOString()) {
+  const sourceUrl = canonicalSourceUrl(parsedSong.source_url);
+  const songId = previous?.songId ?? deterministicSongId(sourceUrl);
+  const song = { ...parsedSong, source_url: sourceUrl, id: songId, search_source: "tab4u" };
+  return {
+    song, content: song,
+    aliases: [{ aliasKey: sourceAliasKey(sourceUrl), aliasType: "source_url", aliasValue: sourceUrl, songId }],
+    searchRecords: buildSearchRecords(song, songId).map(record => ({ ...record, content_version: TAB4U_CONTENT_VERSION })),
+    chordShapes: [],
+    metadata: {
+      ...previous, songId, title: song.title, titleNormalized: normalizeText(song.title),
+      artist: song.artist, artistKey: artistKey(song.artist), artistSongKey: `${normalizeText(song.title)}#${songId}`,
+      source_url: sourceUrl, content_version: TAB4U_CONTENT_VERSION,
+      contentKey: `songs/${songId}/tab4u-v${TAB4U_CONTENT_VERSION}.json.gz`,
+      hydrated: true, ingestion_complete: false, created_at: previous?.created_at ?? now, updated_at: now,
+    },
+  };
+}
+
 export function createIngestionService(repository) {
   if (!repository) throw new Error("repository is required");
   return {

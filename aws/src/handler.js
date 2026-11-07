@@ -1,7 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { createAwsRepository, songDto } from "./adapters/aws-repository.js";
 import { artistKey, deterministicSongId, inferInstrument, normalizeChordName, normalizeText, normalizeTuning } from "./domain/normalize.js";
-import { createIngestionService } from "./domain/ingestion.js";
+import { buildTab4uIngestionPlan, createIngestionService, TAB4U_CONTENT_VERSION } from "./domain/ingestion.js";
 import { searchSongs } from "./services/search.js";
 import { createUgCollector, validateUgTabUrl } from "./services/ug-collector.js";
 import { createTab4uClient, validateTab4uSongUrl } from "./services/tab4u-client.js";
@@ -242,9 +242,16 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
       }
       if (route === "POST /songs/ingest") {
         if (body.tab4u_collect === true) {
-          const result = await tab4uClient.song(body.song_url);
+          const sourceUrl = validateTab4uSongUrl(body.song_url);
+          const cached = await repository.getBySourceUrl(sourceUrl);
+          if (cached?.content && cached.metadata?.content_version === TAB4U_CONTENT_VERSION && cached.metadata?.ingestion_complete !== false) {
+            return response(200, { song: publicSong(cached), source: "tab4u" });
+          }
+          const result = await tab4uClient.song(sourceUrl);
+          const plan = buildTab4uIngestionPlan(result.song, cached?.metadata);
+          await repository.persist(plan);
           if (result.song.artist_url) await saveProviderArtist({ name: result.song.artist, tab4uUrl: result.song.artist_url });
-          return response(200, { ...result, song: { ...result.song, id: deterministicSongId(result.song.source_url) } });
+          return response(200, { song: plan.song, source: "tab4u" });
         }
         const result = body.collect === true ? await ugCollector.collect(body.tab_url, body.votes, ingestion) : await ingestion.ingest(body);
         if (result.artist_profile?.artist_url) await saveProviderArtist({ name: result.artist_profile.name, ugUrl: result.artist_profile.artist_url });

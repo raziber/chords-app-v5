@@ -193,11 +193,18 @@ test("Tab4U experiment flags route through its server-side client", async () => 
 test("Tab4U collect mode returns a parsed reader song", async () => {
   const html = `<h1>אקורדים לשיר Song של <a class="artistTitle" href="../artists/12_artist.html">Artist</a></h1><div id="songContentTPL"><table><td class="chords"><span class="c_C">Am</span></td><td class="song">Line</td></table></div>`;
   let saved;
-  const handler = createHandler({ async upsertArtistProfile(value) { saved = value; } }, { fetchImpl: async () => ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }) });
+  let stored = { metadata: { songId: "existing-id", created_at: "original", votes: 7 }, content: null };
+  let fetches = 0;
+  const handler = createHandler({ async getBySourceUrl() { return stored; }, async persist(plan) { stored = { metadata: { ...plan.metadata, ingestion_complete: true }, content: plan.content }; }, async upsertArtistProfile(value) { saved = value; } }, { fetchImpl: async () => { fetches += 1; return ({ ok: true, status: 200, headers: { get(name) { return name === "content-type" ? "text/html; charset=UTF-8" : null; } }, async text() { return html; } }); } });
   const result = await handler(request({ song_url: "https://www.tab4u.com/tabs/songs/9_song.html", tab4u_collect: true }));
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).source, "tab4u");
-  assert.match(JSON.parse(result.body).song.id, /^[a-f0-9-]{36}$/);
+  assert.equal(JSON.parse(result.body).song.id, "existing-id");
+  assert.equal(stored.metadata.created_at, "original");
+  assert.equal(stored.metadata.votes, 7);
+  const again = await handler(request({ song_url: "https://www.tab4u.com/tabs/songs/9_song.html", tab4u_collect: true }));
+  assert.equal(JSON.parse(again.body).song.id, "existing-id");
+  assert.equal(fetches, 1);
   assert.equal(JSON.parse(result.body).song.sections[0].lines[0].chords[0].chord, "Am");
   assert.deepEqual(saved, { artistKey: "artist", name: "Artist", aliases: ["Artist"], ugUrl: undefined, tab4uUrl: "https://www.tab4u.com/tabs/artists/12_artist.html" });
 });

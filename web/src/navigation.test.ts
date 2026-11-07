@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong } from './navigation';
+import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong, loadSongForReader } from './navigation';
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -56,4 +56,16 @@ describe('reader back navigation', () => {
     expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://www.tab4u.com/tabs/songs/241_song.html', search_source: 'tab4u' }, false)).toBe(false);
     expect(usesLoadedSong({ id: '241', title: 'Song', artist: 'Artist', source_url: 'https://tabs.ultimate-guitar.com/tab/a/song-241', search_source: 'ultimate-guitar' }, false)).toBe(false);
   });
+  it('resolves a stored placeholder through its provider, but opens stored content directly', async () => {
+    const source_url = 'https://www.tab4u.com/tabs/songs/241_song.html';
+    const placeholder = { id: 'id', title: 'Song', artist: 'Artist', source_url };
+    const full = { ...placeholder, sections: [{ name: 'Verse', lines: [] }] };
+    const services = { song: vi.fn().mockResolvedValueOnce(placeholder).mockResolvedValueOnce(full), songFromSource: vi.fn().mockResolvedValue(full) };
+    const card = { id: 'id', title: 'Song', artist: 'Artist', search_source: 'catalog' as const };
+    await expect(loadSongForReader(card, false, services)).resolves.toEqual(full);
+    expect(services.songFromSource).toHaveBeenCalledTimes(1);
+    await expect(loadSongForReader(card, false, services)).resolves.toEqual(full);
+    expect(services.songFromSource).toHaveBeenCalledTimes(1);
+  });
+
 });
