@@ -236,7 +236,28 @@ export function SongPage({
                     onToggleLike={() => void changeLike()}
                     onViewArtist={() => onArtist(activeSong.artist)}
                     className="song-page-song-menu"
-                  >{actions}</SongActionsMenu>
+                  >{(close) => <>
+                    {versions.length > 0 && <><strong>Versions ({versions.length})</strong>
+                      {versions.map((version) => <button
+                        type="button"
+                        className="song-action-version"
+                        key={String(version.id)}
+                        onClick={() => {
+                          close();
+                          onSong({
+                            id: String(version.id),
+                            title: version.song_name || activeSong.title,
+                            artist: version.artist_name || activeSong.artist,
+                            source_url: version.tab_url,
+                            type: version.type,
+                            tonality: version.tonality_name,
+                            votes: version.votes,
+                          });
+                        }}
+                      >{version.type || "Chords"} · v{version.version || "—"}</button>)}
+                    </>}
+                    {actions(close)}
+                  </>}</SongActionsMenu>
                 )}
               />
           }
@@ -316,29 +337,6 @@ export function SongPage({
                   {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
                 </strong>
               </div>
-            )}
-            {versions.length > 0 && (
-              <details className="versions">
-                <summary>Versions ({versions.length})</summary>
-                {versions.map((version) => (
-                  <button
-                    key={String(version.id)}
-                    onClick={() =>
-                      onSong({
-                        id: String(version.id),
-                        title: version.song_name || activeSong.title,
-                        artist: version.artist_name || activeSong.artist,
-                        source_url: version.tab_url,
-                        type: version.type,
-                        tonality: version.tonality_name,
-                        votes: version.votes,
-                      })
-                    }
-                  >
-                    {version.type || "Chords"} · v{version.version || "—"}
-                  </button>
-                ))}
-              </details>
             )}
             <Metronome songId={activeSong.id} songBpm={activeSong.bpm} bpm={bpm} setBpm={setBpm} open={showMetronome} />
           </section>
