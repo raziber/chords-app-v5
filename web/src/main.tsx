@@ -40,7 +40,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const scrollPositions = useRef(new Map<number, number>()), pendingNavigationScroll = useRef<number>();
   const [navigationSerial, setNavigationSerial] = useState(0);
   useScreenWakeLock(view === 'reader' || view === 'tuner');
-  const headerHidden = useMobileHeaderScroll();
+  const headerHidden = useMobileHeaderScroll(view === 'reader' && Boolean(song));
   const refresh = useCallback(async () => { if (!isDemo && !getToken()) return; try { setLibrary(await api.library()); } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load your library.'); } }, []);
   useEffect(() => {
     const initialSharedId = sharedPlaylistIdFromLocation();

@@ -1,4 +1,4 @@
-﻿/** Tracks scroll direction for the mobile header without reacting to small movements. */
+/** Tracks scroll direction for the mobile header without reacting to small movements. */
 import { useEffect, useState } from 'react';
 
 const SCROLL_THRESHOLD = 12;
@@ -10,9 +10,11 @@ export function headerScrollState(position: number, anchor: number, hidden: bool
   return { anchor: position, hidden: position > anchor };
 }
 
-export function useMobileHeaderScroll() {
+export function useMobileHeaderScroll(enabled: boolean) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
+    setHidden(false);
+    if (!enabled) return;
     const mobile = window.matchMedia('(max-width: 759px)');
     let state = { anchor: Math.max(0, window.scrollY), hidden: false };
     const reset = () => { state = { anchor: Math.max(0, window.scrollY), hidden: false }; setHidden(false); };
@@ -25,6 +27,6 @@ export function useMobileHeaderScroll() {
     window.addEventListener('scroll', onScroll, { passive: true });
     mobile.addEventListener('change', reset);
     return () => { window.removeEventListener('scroll', onScroll); mobile.removeEventListener('change', reset); };
-  }, []);
-  return hidden;
+  }, [enabled]);
+  return enabled && hidden;
 }
