@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongPage } from './SongPage';
 import { ShapeModal } from './ChordShapeModal';
+import { PersonalVersionTools } from './PersonalVersionTools';
 import { capoChordSteps, capoSuggestion, chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
 import { transposeChord } from '../music';
 import type { ChordShape } from '../types';
@@ -177,8 +178,27 @@ describe('reader display sizing', () => {
     expect(markup).toContain('class="song-page-artist"');
     expect(markup).toContain('Similar songs');
     expect(markup).toContain('More from Artist');
-    expect(markup).toContain('Personal version');
-    expect(markup).toContain('Edit my version');
+    expect(markup).not.toContain('Personal version</summary>');
+    expect(markup).toContain('aria-label="Actions for Song"');
+  });
+});
+
+describe('personal version menu actions', () => {
+  it('offers the personal version actions through the menu and only restores an edited song', () => {
+    const original = { id: '1', title: 'Song', artist: 'Artist' };
+    const render = (song: typeof original, viewingOriginal = false) => renderToStaticMarkup(createElement(PersonalVersionTools, {
+      song, originalSong: original, viewingOriginal, setViewingOriginal: () => undefined,
+      onSavePersonal: async () => undefined, onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined, renderMenu: actions => actions(() => undefined),
+    }));
+    const unchanged = render(original);
+    expect(unchanged).toContain('Show original');
+    expect(unchanged).toContain('Edit my version');
+    expect(unchanged).toContain('Submit as correction');
+    expect(unchanged).not.toContain('Restore original');
+    const edited = render({ ...original }, true);
+    expect(edited).toContain('Show my version');
+    expect(edited).toContain('Restore original');
   });
 });
 

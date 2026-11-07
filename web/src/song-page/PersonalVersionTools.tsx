@@ -1,9 +1,10 @@
 /** Personal version editing, restoration, and correction submission. */
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { editableSongText, sectionsFromPersonalText } from "./songPageUtils";
 import type { Song } from "../types";
 
 type Props = {
+  renderMenu: (actions: (close: () => void) => ReactNode) => ReactNode;
   song: Song;
   originalSong: Song;
   viewingOriginal: boolean;
@@ -13,6 +14,7 @@ type Props = {
   onSubmitCorrection: (song: Song) => Promise<void>;
 };
 export function PersonalVersionTools({
+  renderMenu,
   song,
   originalSong,
   viewingOriginal,
@@ -28,12 +30,12 @@ export function PersonalVersionTools({
     [message, setMessage] = useState("");
   return (
     <>
-      <details className="personal-song-tools">
-        <summary>Personal version</summary>
-        <div>
+      {renderMenu((close) => <>
           <button
             type="button"
+            className="song-action-version"
             onClick={() => {
+              close();
               setViewingOriginal((value) => !value);
               setMessage("");
             }}
@@ -42,7 +44,9 @@ export function PersonalVersionTools({
           </button>
           <button
             type="button"
+            className="song-action-version"
             onClick={() => {
+              close();
               setDraft(editableSongText(song));
               setEditTitle(song.title);
               setEditArtist(song.artist);
@@ -55,7 +59,9 @@ export function PersonalVersionTools({
           {song !== originalSong && (
             <button
               type="button"
-              onClick={() =>
+              className="song-action-version"
+              onClick={() => {
+                close();
                 void onRestoreOriginal()
                   .then(() => {
                     setViewingOriginal(false);
@@ -65,29 +71,30 @@ export function PersonalVersionTools({
                     setMessage(
                       error instanceof Error ? error.message : "Could not restore the original.",
                     ),
-                  )
-              }
+                  );
+              }}
             >
               Restore original
             </button>
           )}
           <button
             type="button"
-            onClick={() =>
+            className="song-action-version"
+            onClick={() => {
+              close();
               void onSubmitCorrection(song)
                 .then(() => setMessage("Correction submitted for review."))
                 .catch((error) =>
                   setMessage(
                     error instanceof Error ? error.message : "Could not submit correction.",
                   ),
-                )
-            }
+                );
+            }}
           >
             Submit as correction
           </button>
-          {message && <small role="status">{message}</small>}
-        </div>
-      </details>
+      </>)}
+      {message && <small className="personal-version-status" role="status">{message}</small>}
       {editing && (
         <div className="modal-backdrop" onClick={() => setEditing(false)}>
           <section

@@ -266,27 +266,29 @@ export function SongPage({
                   </button>
                 </div>
               )}
-              <SongActionsMenu
-                song={activeSong}
-                playlists={library.playlists}
-                refreshLibrary={onRefresh}
-                onError={onError}
-                addToQueue={onAddToQueue}
-                liked={liked}
-                onToggleLike={() => void changeLike()}
-                onViewArtist={() => onArtist(activeSong.artist)}
-                className="song-page-song-menu"
+              <PersonalVersionTools
+                song={song}
+                originalSong={originalSong}
+                viewingOriginal={viewingOriginal}
+                setViewingOriginal={setViewingOriginal}
+                onSavePersonal={onSavePersonal}
+                onRestoreOriginal={onRestoreOriginal}
+                onSubmitCorrection={onSubmitCorrection}
+                renderMenu={(actions) => (
+                  <SongActionsMenu
+                    song={activeSong}
+                    playlists={library.playlists}
+                    refreshLibrary={onRefresh}
+                    onError={onError}
+                    addToQueue={onAddToQueue}
+                    liked={liked}
+                    onToggleLike={() => void changeLike()}
+                    onViewArtist={() => onArtist(activeSong.artist)}
+                    className="song-page-song-menu"
+                  >{actions}</SongActionsMenu>
+                )}
               />
             </div>
-            <PersonalVersionTools
-              song={song}
-              originalSong={originalSong}
-              viewingOriginal={viewingOriginal}
-              setViewingOriginal={setViewingOriginal}
-              onSavePersonal={onSavePersonal}
-              onRestoreOriginal={onRestoreOriginal}
-              onSubmitCorrection={onSubmitCorrection}
-            />
             {showKeyNotes && keyNotes.length > 0 && (
               <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
                 <small>Notes in {displayedKey}</small>
