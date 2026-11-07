@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from './api';
-import { closedPlaylistPicker, createPlaylistWithSong, reducePlaylistPicker } from './playlistPickerLogic';
+import { closedPlaylistPicker, createPlaylistWithSong, matchingPlaylists, reducePlaylistPicker } from './playlistPickerLogic';
 import type { Playlist, Song } from './types';
 import './playlist-picker.css';
 
@@ -18,13 +18,16 @@ type Props = {
 export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelection, inline = false, trigger = '+' }: Props) {
   const [state, dispatch] = useReducer(reducePlaylistPicker, closedPlaylistPicker);
   const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
   const [pending, setPending] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const available = playlists.filter(playlist => playlist.kind === 'user' && playlist.id !== 'liked');
+  const matches = matchingPlaylists(available, query);
 
   useEffect(() => {
     if (!state.open) {
       setName('');
+      setQuery('');
       return;
     }
     const dismissOutside = (event: PointerEvent) => {
@@ -41,15 +44,19 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
     };
   }, [state.open]);
 
+  const announce = (playlistName: string) => window.dispatchEvent(new CustomEvent('chords:playlist-added', { detail: playlistName }));
   const add = async (playlistId: string) => {
-    dispatch('dismiss');
-    onSelection?.();
+    if (pending) return;
+    setPending(true);
     try {
       await api.addSong(playlistId, song.id, song);
+      announce(available.find(playlist => playlist.id === playlistId)?.name ?? 'playlist');
+      dispatch('dismiss');
+      onSelection?.();
       void onRefresh();
     } catch (error) {
       onError(error instanceof Error ? error.message : 'Could not add this song.');
-    }
+    } finally { setPending(false); }
   };
 
   const create = async (event: FormEvent) => {
@@ -57,7 +64,8 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
     if (!name.trim() || pending) return;
     setPending(true);
     try {
-      await createPlaylistWithSong(api, name, song);
+      const playlist = await createPlaylistWithSong(api, name, song);
+      announce(playlist.name);
       setName('');
       dispatch('dismiss');
       onSelection?.();
@@ -77,7 +85,9 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
         <input id={`new-playlist-name-${song.id}`} autoFocus maxLength={80} value={name} onChange={event => setName(event.target.value)} />
         <div><button type="button" disabled={pending} onClick={() => dispatch('cancel-create')}>Back</button><button className="playlist-picker-save" disabled={pending || !name.trim()}>{pending ? 'Creating…' : 'Create & add'}</button></div>
       </form> : <>
-        {available.map(playlist => <button type="button" key={playlist.id} onClick={() => void add(playlist.id)}>Add to {playlist.name}</button>)}
+        {available.length > 6 && <input className="playlist-picker-search" type="search" aria-label="Search playlists" placeholder="Search playlists" value={query} onChange={event => setQuery(event.currentTarget.value)} />}
+        <div className="playlist-picker-list">{matches.map(playlist => <button type="button" key={playlist.id} disabled={pending} onClick={() => void add(playlist.id)}>{playlist.name}</button>)}</div>
+        {available.length > 0 && matches.length === 0 && <small>No playlists match.</small>}
         {!available.length && <small>No playlists yet.</small>}
         <button type="button" className="playlist-picker-create" onClick={() => dispatch('start-create')}>+ Create new playlist</button>
       </>}

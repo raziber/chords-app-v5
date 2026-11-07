@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closedPlaylistPicker, createPlaylistWithSong, reducePlaylistPicker } from './playlistPickerLogic';
+import { closedPlaylistPicker, createPlaylistWithSong, matchingPlaylists, reducePlaylistPicker } from './playlistPickerLogic';
 import type { Song } from './types';
 
 describe('playlist picker state', () => {
@@ -30,5 +30,14 @@ describe('createPlaylistWithSong', () => {
     expect(createPlaylist).toHaveBeenCalledWith('Practice');
     expect(addSong).toHaveBeenCalledWith('new-playlist', 'song-1', song);
     expect(createPlaylist.mock.invocationCallOrder[0]).toBeLessThan(addSong.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('playlist search', () => {
+  it('matches names case-insensitively and preserves their order', () => {
+    const lists = [{ id: '1', name: 'Practice', kind: 'user' as const }, { id: '2', name: 'Gig', kind: 'user' as const }, { id: '3', name: 'Practice band', kind: 'user' as const }];
+    expect(matchingPlaylists(lists, ' PRACTICE ').map(list => list.id)).toEqual(['1', '3']);
+    expect(matchingPlaylists(lists, 'missing')).toEqual([]);
+    expect(matchingPlaylists(lists, ' ')).toBe(lists);
   });
 });

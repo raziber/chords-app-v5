@@ -34,6 +34,8 @@ describe('playlist management controls', () => {
       closePlaylist: () => undefined,
     }));
 
+    expect(markup).toContain('aria-label="Playlist actions"');
+    expect(markup).toMatch(/<details[^>]*class="playlist-detail-menu"[\s\S]*>Duplicate<\/button>/);
     expect(markup).toContain('>Duplicate</button>');
     expect(markup).toContain('>Select songs</button>');
     expect(markup).toContain('A focused rehearsal set.');

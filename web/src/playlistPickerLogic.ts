@@ -23,3 +23,9 @@ export async function createPlaylistWithSong(
   await client.addSong(playlist.id, song.id, song);
   return playlist;
 }
+
+/** Matches playlist names without changing their original order. */
+export function matchingPlaylists(playlists: Playlist[], query: string): Playlist[] {
+  const term = query.trim().toLocaleLowerCase();
+  return term ? playlists.filter(playlist => playlist.name.toLocaleLowerCase().includes(term)) : playlists;
+}

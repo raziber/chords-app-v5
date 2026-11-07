@@ -32,7 +32,6 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
   const list = useSongListView(groups.map(group => group.primary), identity, 'Recommended');
   return <section className="artist-more" aria-labelledby="similar-songs-title">
     <div className="section-head"><h2 id="similar-songs-title">Similar songs</h2></div>
-    <p>Discover other artists through your playlists, listening history, and curated collections.</p>
     {loading && <p role="status">Loading similar songs…</p>}
     {(error || pool.partial) && <div className="screen-error" role="alert"><span>{error ?? 'Some suggestions could not be loaded.'}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
     {list.controls}

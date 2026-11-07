@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
@@ -141,9 +141,11 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     <div className="page-title"><div><p>YOUR MUSIC</p><h1>Library</h1></div><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <div className="screen-error" role="alert">{error}</div>}
     {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><h2 id="saved-artists-title">Saved artists</h2><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
+    <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
+    {!playlists.some(playlist => playlist.kind === 'user' || playlist.kind === 'saved') && <p className="library-hint">Create a playlist to collect songs for later.</p>}
     <div className="playlist-grid">
       {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={`${playlist.kind}:${playlist.id}`} playlist={playlist} songs={songs} open={() => playlist.kind === 'saved' && playlist.share_id ? openSharedPlaylist(playlist.share_id) : openPlaylist(playlist.id)} menuOpen={menuPlaylistId === playlist.id} toggleMenu={() => setMenuPlaylistId(menuPlaylistId === playlist.id ? undefined : playlist.id)} edit={() => { setMenuPlaylistId(undefined); setDialog({ mode: 'edit', playlist }); }} deletePlaylist={() => playlist.kind === 'saved' ? removeSavedPlaylist(playlist) : deletePlaylist(playlist)} pending={pending} />; })}
-    </div>
+    </div></section>
   </div>;
 
   return <>
@@ -163,6 +165,14 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, edit, delet
 }
 
 function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit, share, saveShared }: { playlist: Playlist; songs: Song[]; shared: boolean; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void; share: () => void; saveShared: () => void }) {
+  const detailMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (detailMenu.current && !detailMenu.current.contains(event.target as Node)) detailMenu.current.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, []);
   const [selecting, setSelecting] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [draftGroupKeys, setDraftGroupKeys] = useState<string[]>([]);
@@ -208,10 +218,21 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
 
   return <div className="playlist-detail">
     <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button><p>PLAYLIST</p>
-    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1>{!reordering && <div className="playlist-detail-actions">{shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}{groups.length > 1 && reorderEnabled && <button type="button" className="playlist-reorder-launch" onClick={startReordering}><span aria-hidden="true">⠿</span> Reorder songs</button>}<button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>{queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}{playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}</div>}</div>
-    {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><span aria-hidden="true">⠿</span><div><strong>Reorder songs</strong><small>Drag a song to preview its new position. Save when you’re done.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving…' : 'Save order'}</button></div></div>}
-    {!reordering && playlist.kind === 'user' && canEdit && <div className="playlist-cover-actions"><label className="edit-playlist">Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" className="delete-playlist" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</div>}
-    {!reordering && playlist.kind === 'user' && canEdit && <button type="button" className="edit-playlist" onClick={edit}>Edit playlist</button>}
+    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
+    {!reordering && <div className="playlist-detail-actions">
+      {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
+      {queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
+      {!selecting && <details ref={detailMenu} className="playlist-detail-menu" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
+        <summary aria-label="Playlist actions" title="Playlist actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></summary>
+        <div className="playlist-detail-menu-items" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
+          {groups.length > 1 && reorderEnabled && <button type="button" onClick={startReordering}>Reorder songs</button>}
+          <button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>
+          {playlist.kind === 'user' && canEdit && <><button type="button" onClick={edit}>Edit playlist</button><label>Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</>}
+          {playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}
+        </div>
+      </details>}
+    </div>}
+    {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><div><strong>Reorder songs</strong><small>Drag songs or use the arrows, then save.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving...' : 'Save order'}</button></div></div>}
     {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
     {!reordering && songList.controls}
     {selecting && canEdit && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}

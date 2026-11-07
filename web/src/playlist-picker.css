@@ -91,3 +91,4 @@
   background: transparent;
   box-shadow: none;
 }
+.playlist-picker-list{max-height:min(40vh,280px);overflow:auto;overscroll-behavior:contain}.playlist-picker-list button{display:block;width:100%;min-height:44px;padding:10px;text-align:left;border-radius:7px}.playlist-picker-list button:hover{background:#ffffff12}.playlist-picker-search{width:100%;min-height:42px;padding:8px 10px;border:0;border-bottom:1px solid #59604c;background:transparent;color:#f4f3ec;font:inherit}.playlist-added-notice{position:fixed;z-index:30;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(90vw,420px);padding:11px 16px;border-radius:10px;background:#303a29;color:#e4f4c4;box-shadow:0 8px 28px #0008;font-size:13px}@media(min-width:760px){.playlist-added-notice{bottom:24px}}

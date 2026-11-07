@@ -36,6 +36,17 @@ declare global { interface Window { google?: { accounts: { id: { initialize: (co
 function App() {
 const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [signedIn, setSignedIn] = useState(Boolean(getToken())); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
   const [recommendationDiscovery, setRecommendationDiscovery] = useState(loadRecommendationDiscovery);
+  const [playlistNotice, setPlaylistNotice] = useState('');
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const added = (event: Event) => {
+      setPlaylistNotice(`Added to ${(event as CustomEvent<string>).detail}`);
+      clearTimeout(timer);
+      timer = setTimeout(() => setPlaylistNotice(''), 3500);
+    };
+    window.addEventListener('chords:playlist-added', added);
+    return () => { window.removeEventListener('chords:playlist-added', added); clearTimeout(timer); };
+  }, []);
   const nextNavigationId = useRef(1), currentNavigationId = useRef(0);
   const scrollPositions = useRef(new Map<number, number>()), pendingNavigationScroll = useRef<number>();
   const [navigationSerial, setNavigationSerial] = useState(0);
@@ -178,6 +189,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
         <button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.1 2.1a7.7 7.7 0 0 1 2 .8l2.2-.7 2 2-.7 2.2a7.7 7.7 0 0 1 .8 2L21.5 12l-2.1 1.1a7.7 7.7 0 0 1-.8 2l.7 2.2-2 2-2.2-.7a7.7 7.7 0 0 1-2 .8L12 21.5l-1.1-2.1a7.7 7.7 0 0 1-2-.8l-2.2.7-2-2 .7-2.2a7.7 7.7 0 0 1-.8-2L2.5 12l2.1-1.1a7.7 7.7 0 0 1 .8-2l-.7-2.2 2-2 2.2.7a7.7 7.7 0 0 1 2-.8z"/></svg></button>
       </div>
     </header>
+    {playlistNotice && <div className="playlist-added-notice" role="status">{playlistNotice}</div>}
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{needsAuth ? <AuthGate configured={Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       <div hidden={view !== 'home'}><SearchScreen key={searchSession} query={searchQuery} onQueryChange={setSearchQuery} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>
