@@ -8,7 +8,7 @@ import {
   capoSuggestion,
   instrumentForSong,
   mergeChordShapes,
-  readReaderDimension,
+  readSongPageDimension,
   songDirection,
 } from "./songPageUtils";
 
@@ -97,23 +97,23 @@ export function SongPage({
   const [viewingOriginal, setViewingOriginal] = useState(false);
   const shapeLookupId = useRef(0);
   const [sidebarWidth, setSidebarWidth] = useState(() =>
-    readReaderDimension("chords.readerSidebar", 110, 80, 500),
+    readSongPageDimension("chords.readerSidebar", 110, 80, 500),
   );
   const [rightInset, setRightInset] = useState(() =>
-    readReaderDimension("chords.readerRightInset", 0, 0, 1200),
+    readSongPageDimension("chords.readerRightInset", 0, 0, 1200),
   );
   const layoutRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const main = layoutRef.current?.closest("main");
     if (!main) return;
-    main.style.setProperty("--reader-sidebar", `${sidebarWidth}px`);
-    main.style.setProperty("--reader-right-inset", `${rightInset}px`);
+    main.style.setProperty("--song-page-sidebar", `${sidebarWidth}px`);
+    main.style.setProperty("--song-page-right-inset", `${rightInset}px`);
     return () => {
-      main.style.removeProperty("--reader-sidebar");
-      main.style.removeProperty("--reader-right-inset");
+      main.style.removeProperty("--song-page-sidebar");
+      main.style.removeProperty("--song-page-right-inset");
     };
   }, [sidebarWidth, rightInset]);
-  const resizeReader = (side: "left" | "right", clientX: number) => {
+  const resizeSongPage = (side: "left" | "right", clientX: number) => {
     const main = layoutRef.current?.closest("main");
     if (!main) return;
     const bounds = main.getBoundingClientRect();
@@ -187,12 +187,12 @@ export function SongPage({
   };
   return (
     <>
-      <div className="reader-layout" ref={layoutRef}>
+      <div className="song-page-layout" ref={layoutRef}>
         {(["left", "right"] as const).map((side) => (
           <button
             key={side}
             type="button"
-            className={`reader-resize reader-resize-${side}`}
+            className={`song-page-resize song-page-resize-${side}`}
             aria-label={side === "left" ? "Resize navigation panel" : "Resize song page right edge"}
             title="Drag to resize"
             onPointerDown={(event) => {
@@ -200,13 +200,13 @@ export function SongPage({
             }}
             onPointerMove={(event) => {
               if (event.currentTarget.hasPointerCapture(event.pointerId))
-                resizeReader(side, event.clientX);
+                resizeSongPage(side, event.clientX);
             }}
             onKeyDown={(event) => {
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
                 const bounds = event.currentTarget.getBoundingClientRect();
-                resizeReader(
+                resizeSongPage(
                   side,
                   bounds.left + bounds.width / 2 + (event.key === "ArrowRight" ? 40 : -40),
                 );
@@ -227,8 +227,8 @@ export function SongPage({
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
         />
-        <section className="reader-controls" aria-label="Song controls">
-          <div className="reader-actions">
+        <section className="song-page-controls" aria-label="Song controls">
+          <div className="song-page-actions">
             <button
               className={liked ? "liked" : ""}
               onClick={changeLike}
@@ -251,7 +251,7 @@ export function SongPage({
               liked={liked}
               onToggleLike={() => void changeLike()}
               onViewArtist={() => onArtist(activeSong.artist)}
-              className="reader-song-menu"
+              className="song-page-song-menu"
             />
           </div>
           <PersonalVersionTools
@@ -378,7 +378,7 @@ export function SongPage({
           )}
           <Metronome songId={activeSong.id} songBpm={activeSong.bpm} />
         </section>
-        <div className="reader-content-grid">
+        <div className="song-page-content-grid">
           <div
             className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
             dir={direction}
@@ -408,10 +408,10 @@ export function SongPage({
           </div>
           <button
             type="button"
-            className="reader-artist-card"
+            className="song-page-artist-card"
             onClick={() => onArtist(activeSong.artist)}
           >
-            <span className="reader-artist-avatar" aria-hidden="true">
+            <span className="song-page-artist-avatar" aria-hidden="true">
               {activeSong.artist.trim().slice(0, 1).toUpperCase()}
             </span>
             <span>

@@ -1,4 +1,4 @@
-/** Song reader transformations, parsing, and display helpers. */
+/** Song page transformations, parsing, and display helpers. */
 import { notesInKey, transposeChord } from "../music";
 import type { ChordShape, Instrument, Line, Song } from "../types";
 
@@ -270,8 +270,8 @@ export function chordShapeDisplay(shape: ChordShape, minFretCount = 5): ChordSha
   return { frets: displayedFrets, fingers, baseFret, fretCount, barres };
 }
 
-/** Restore a bounded desktop reader layout preference. */
-export function readReaderDimension(
+/** Restore a bounded desktop song page layout preference. */
+export function readSongPageDimension(
   key: string,
   fallback: number,
   min: number,

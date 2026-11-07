@@ -37,10 +37,10 @@ export function SongHeader({
     const container = title?.parentElement;
     if (!title || !container) return;
     const fit = () => {
-      title.className = "reader-title-large";
+      title.className = "song-page-title-large";
       if (title.scrollWidth > title.clientWidth) {
-        title.className = "reader-title-small";
-        if (title.scrollWidth > title.clientWidth) title.className = "reader-title-wrapped";
+        title.className = "song-page-title-small";
+        if (title.scrollWidth > title.clientWidth) title.className = "song-page-title-wrapped";
       }
     };
     const observer = new ResizeObserver(fit);
@@ -50,18 +50,18 @@ export function SongHeader({
     return () => observer.disconnect();
   }, [activeSong.title]);
   return (
-    <section className="reader-hero" aria-label="Song details">
-      <button className="reader-back" onClick={onBack} aria-label="Back">
+    <section className="song-page-hero" aria-label="Song details">
+      <button className="song-page-back" onClick={onBack} aria-label="Back">
         &#8249;
       </button>
       <SongCover title={activeSong.title} url={activeSong.album_cover_url} />
-      <div className="reader-hero-info">
+      <div className="song-page-hero-info">
         <span>Song</span>
         <h1 ref={titleRef}>{activeSong.title}</h1>
-        <div className="reader-info-line">
+        <div className="song-page-info-line">
           <button
             type="button"
-            className="reader-artist"
+            className="song-page-artist"
             onClick={() => onArtist(activeSong.artist)}
           >
             {activeSong.artist}
