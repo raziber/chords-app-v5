@@ -175,7 +175,7 @@ describe('reader display sizing', () => {
 
     expect(markup).toContain('--lyrics-font-size:18px');
     expect(markup).toContain('--chord-font-size:22px');
-    expect(markup).toContain('class="song-page-artist"');
+    expect(markup).toMatch(/class="song-page-artist"[^>]*>Artist<\/button><h1[^>]*>Song<\/h1>/);
     expect(markup).toContain('Similar songs');
     expect(markup).toContain('More from Artist');
     expect(markup).not.toContain('Personal version</summary>');

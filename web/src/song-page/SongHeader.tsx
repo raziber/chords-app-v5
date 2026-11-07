@@ -59,16 +59,15 @@ export function SongHeader({
       <div className="song-page-hero-actions">{actions}</div>
       <SongCover title={activeSong.title} url={activeSong.album_cover_url} />
       <div className="song-page-hero-info">
-        <span>Song</span>
+        <button
+          type="button"
+          className="song-page-artist"
+          onClick={() => onArtist(activeSong.artist)}
+        >
+          {activeSong.artist}
+        </button>
         <h1 ref={titleRef}>{activeSong.title}</h1>
         <div className="song-page-info-line">
-          <button
-            type="button"
-            className="song-page-artist"
-            onClick={() => onArtist(activeSong.artist)}
-          >
-            {activeSong.artist}
-          </button>
           <div className="song-meta">
             {displayedKey && (
               <button
