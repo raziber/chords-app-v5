@@ -3,6 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {} }));
+vi.mock('./SongActionsMenu', async importOriginal => {
+  const actual = await importOriginal<typeof import('./SongActionsMenu')>();
+  return { ...actual, ActionMenu: ({ label, children }: { label: string; children: (close: () => void) => import('react').ReactNode }) => createElement('div', { className: 'playlist-detail-menu', 'aria-label': label }, children(() => undefined)) };
+});
 
 import { LibraryScreen, playlistManagementAccess } from './LibraryScreen';
 
@@ -36,7 +40,7 @@ describe('playlist management controls', () => {
 
     expect(markup).toMatch(/class="playlist-detail-top"[^>]*>.*aria-label="Playlist actions"/);
     expect(markup).toContain('aria-label="Playlist actions"');
-    expect(markup).toMatch(/<details[^>]*class="playlist-detail-menu"[\s\S]*>Duplicate<\/button>/);
+    expect(markup).toMatch(/class="playlist-detail-menu"[^>]*[\s\S]*>Duplicate<\/button>/);
     expect(markup).toContain('>Duplicate</button>');
     expect(markup).toContain('>Select songs</button>');
     expect(markup).toContain('A focused rehearsal set.');

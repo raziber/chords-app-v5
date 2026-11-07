@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
@@ -6,7 +6,7 @@ import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
 import { groupSongResults, songGroupKey } from './SearchScreen';
 import { movePlaylistGroupKey, serializePlaylistGroupOrder } from './playlistOrder';
-import { SongActionsMenu } from './SongActionsMenu';
+import { ActionMenu, SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
@@ -165,14 +165,6 @@ function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, edit, delet
 }
 
 function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit, share, saveShared }: { playlist: Playlist; songs: Song[]; shared: boolean; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void; share: () => void; saveShared: () => void }) {
-  const detailMenu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const dismiss = (event: PointerEvent) => {
-      if (detailMenu.current && !detailMenu.current.contains(event.target as Node)) detailMenu.current.open = false;
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, []);
   const [selecting, setSelecting] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [draftGroupKeys, setDraftGroupKeys] = useState<string[]>([]);
@@ -219,15 +211,15 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   return <div className="playlist-detail">
     <div className="playlist-detail-top">
       <button type="button" className="back-button" onClick={close}>‹ <span>Library</span></button>
-      {!reordering && !selecting && <details ref={detailMenu} className="playlist-detail-menu" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
-        <summary aria-label="Playlist actions" title="Playlist actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></summary>
-        <div className="playlist-detail-menu-items" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
-          {groups.length > 1 && reorderEnabled && <button type="button" onClick={startReordering}>Reorder songs</button>}
-          <button type="button" disabled={pending} onClick={() => void duplicate(playlist, queue)}>Duplicate</button>
-          {playlist.kind === 'user' && canEdit && <><button type="button" onClick={edit}>Edit playlist</button><label>Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) changeCover(playlist, file); event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" disabled={pending} onClick={() => removeCover(playlist)}>Remove cover</button>}</>}
-          {playlist.kind === 'user' && isOwner && <><button type="button" disabled={pending} onClick={share}>Sharing</button><button type="button" className="delete-playlist" disabled={pending} onClick={() => deletePlaylist(playlist)}>Delete</button></>}
-        </div>
-      </details>}
+      {!reordering && !selecting && <ActionMenu label="Playlist actions" className="playlist-detail-menu" heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
+        {closeMenu => <>
+          {groups.length > 1 && reorderEnabled && <button type="button" className="song-action-version" onClick={() => { closeMenu(); startReordering(); }}>Reorder songs</button>}
+          <button type="button" className="song-action-version" disabled={pending} onClick={() => { closeMenu(); void duplicate(playlist, queue); }}>Duplicate</button>
+          {playlist.kind === 'user' && canEdit && <><button type="button" className="song-action-version" onClick={() => { closeMenu(); edit(); }}>Edit playlist</button><label className="playlist-menu-cover song-action-version">Change cover<input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) { closeMenu(); changeCover(playlist, file); } event.currentTarget.value = ''; }} /></label>{playlist.cover_content_type && <button type="button" className="song-action-version" disabled={pending} onClick={() => { closeMenu(); removeCover(playlist); }}>Remove cover</button>}</>}
+          {playlist.kind === 'user' && isOwner && <><button type="button" className="song-action-version" disabled={pending} onClick={() => { closeMenu(); share(); }}>Sharing</button><button type="button" className="song-action-remove" disabled={pending} onClick={() => { closeMenu(); deletePlaylist(playlist); }}>Delete</button></>}
+        </>}
+      </ActionMenu>}
+
     </div>
     <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
     {!reordering && <div className="playlist-detail-actions">

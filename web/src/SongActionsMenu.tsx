@@ -41,8 +41,8 @@ type Props = {
   children?: (close: () => void) => ReactNode;
 };
 
-/** Provides consistent song-card actions and dismissal behavior across every song list. */
-export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, children }: Props) {
+/** Shared responsive action menu: desktop popover and accessible mobile sheet. */
+export function ActionMenu({ label, heading, className = '', children }: { label: string; heading: ReactNode; className?: string; children: (close: () => void) => ReactNode }) {
   const menu = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -141,17 +141,26 @@ export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addT
   }, [phase === 'closed', mobile]);
 
   return <div ref={menu} className={`song-versions-menu${phase !== 'closed' ? ' is-open' : ''}${className ? ` ${className}` : ''}${phase === 'closing' ? ' is-closing' : ''}${dragging ? ' is-dragging' : ''}${entered ? ' is-entered' : ''}`} style={{ '--sheet-drag': `${dragDistance}px`, '--desktop-menu-offset': `${desktopOffset}px` } as CSSProperties}>
-    <button type="button" className="song-actions-trigger" aria-label={`Actions for ${song.title}`} aria-haspopup="dialog" aria-expanded={phase === 'open'} onClick={() => { if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+    <button type="button" className="song-actions-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={phase === 'open'} onClick={() => { if (phase === 'closed') setPhase('open'); else close(); }}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
     {phase !== 'closed' && <><div className="song-actions-backdrop" aria-hidden="true" onClick={close} />
-    <div ref={panel} onAnimationEnd={event => { if (event.animationName === 'song-actions-slide-in') setEntered(true); }} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? `Actions for ${song.title}` : undefined} tabIndex={mobile ? -1 : undefined}>
-      <div className="song-actions-handle"><button type="button" aria-label="Close song actions" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={event => endDrag(event)} onPointerCancel={event => endDrag(event, true)} onClick={event => { if (event.detail === 0 || !suppressHandleClick.current) close(); }}/></div>
-      <div className="song-actions-heading"><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></div>
+    <div ref={panel} onAnimationEnd={event => { if (event.animationName === 'song-actions-slide-in') setEntered(true); }} className="song-actions-panel" role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined} aria-label={mobile ? label : undefined} tabIndex={mobile ? -1 : undefined}>
+      <div className="song-actions-handle"><button type="button" aria-label="Close actions" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={event => endDrag(event)} onPointerCancel={event => endDrag(event, true)} onClick={event => { if (event.detail === 0 || !suppressHandleClick.current) close(); }}/></div>
+      <div className="song-actions-heading">{heading}</div>
+      {children(close)}
+    </div></>}
+  </div>;
+}
+
+/** Provides song actions using the shared responsive menu. */
+export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, children }: Props) {
+  return <ActionMenu label={`Actions for ${song.title}`} className={className} heading={<><SongCover title={song.title} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></>}>
+    {close => <>
       {onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}>{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}
       <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
       <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add song to queue</button>
       {onViewArtist && <button type="button" className="song-action-artist" onClick={() => { close(); onViewArtist(); }}>View artist</button>}
       {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" className="song-action-version" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
       {children?.(close)}
-    </div></>}
-  </div>;
+    </>}
+  </ActionMenu>;
 }
