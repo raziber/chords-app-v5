@@ -266,6 +266,21 @@ export function SongPage({
                   </button>
                 </div>
               )}
+              <div className="transpose-pill" role="group" aria-label="Transpose">
+                <button type="button" aria-label="Transpose down" title="Transpose down"
+                  onClick={() => { setSteps((x) => Math.max(-11, x - 1)); setUsingCapoShapes(false); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-5-5 5 5 5-5" /></svg>
+                </button>
+                <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{steps > 0 ? `+${steps}` : steps}</output>
+                <button type="button" aria-label="Transpose up" title="Transpose up"
+                  onClick={() => { setSteps((x) => Math.min(11, x + 1)); setUsingCapoShapes(false); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-5 5 5-5 5 5" /></svg>
+                </button>
+                <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0}
+                  onClick={() => { setSteps(0); setUsingCapoShapes(false); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>
+                </button>
+              </div>
               <PersonalVersionTools
                 song={song}
                 originalSong={originalSong}
@@ -303,38 +318,6 @@ export function SongPage({
                 </strong>
               </div>
             )}
-            <div className="transpose">
-              <span>Transpose</span>
-              <button
-                aria-label="Transpose down"
-                onClick={() => {
-                  setSteps((x) => Math.max(-11, x - 1));
-                  setUsingCapoShapes(false);
-                }}
-              >
-                −
-              </button>
-              <b>{steps > 0 ? `+${steps}` : steps}</b>
-              <button
-                aria-label="Transpose up"
-                onClick={() => {
-                  setSteps((x) => Math.min(11, x + 1));
-                  setUsingCapoShapes(false);
-                }}
-              >
-                +
-              </button>
-              <button
-                className="transpose-reset"
-                onClick={() => {
-                  setSteps(0);
-                  setUsingCapoShapes(false);
-                }}
-                disabled={steps === 0}
-              >
-                Reset
-              </button>
-            </div>
             {capoHint && (
               <div className={`capo-suggestion${usingCapoShapes ? " active" : ""}`}>
                 <span>
