@@ -261,7 +261,7 @@ export function SongPage({
                 onClick={changeLike}
                 aria-label={liked ? "Unlike song" : "Like song"}
               >
-                &#9829;
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.5-4.9-8.5-11a4.75 4.75 0 0 1 8.5-2.9A4.75 4.75 0 0 1 20.5 10c0 6.1-8.5 11-8.5 11Z" /></svg>
               </button>
               <PlaylistPicker
                 trigger={<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
