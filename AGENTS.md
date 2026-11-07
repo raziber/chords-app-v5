@@ -172,6 +172,8 @@ Use the relevant skill for detailed Git workflow.
 
 ## Preview / Production
 
+For project work, start or reuse the `web/` Vite development server so the owner can review changes with live reload at `http://localhost:5173/`. Check whether the correct server is already running before starting another, leave it running when practical, and report any access or startup limitations.
+
 Development preview:
 
 `https://raziber.github.io/chords-app-v5/dev/`
