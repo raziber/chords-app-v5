@@ -9,6 +9,7 @@
 
 /* Paired chord and lyric rows wrap together so every chord stays on its lyric column. */
 .sheet{overflow-x:hidden}
+.sheet section:first-child{margin-top:4px}
 .song-lines{min-width:0;width:100%}
 .chorded-line{min-width:0;max-width:100%;overflow:hidden}
 .chorded-line .chords{height:1.5em;min-width:0;width:100%;overflow:hidden}
