@@ -96,6 +96,11 @@
   font-weight: 400;
 }
 
+.song-card.interactive-song-card:hover .song-card-artist,
+.song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) .song-card-artist {
+  color: #e0e0e0;
+}
+
 .song-card-artist:hover {
   text-decoration: underline;
 }
