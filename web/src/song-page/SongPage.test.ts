@@ -213,7 +213,9 @@ describe('queue history controls', () => {
       onSubmitCorrection: async () => undefined,
     }));
 
-    expect(markup).toContain('>‹ Previous</button>');
-    expect(markup).not.toContain('disabled="">‹ Previous');
+    expect(markup).toContain('aria-label="Previous song"');
+    expect(markup).toContain('aria-label="Open queue, 1 song"');
+    expect(markup).toContain('aria-label="Next song"');
+    expect(markup).not.toMatch(/aria-label="Previous song"[^>]*disabled/);
   });
 });

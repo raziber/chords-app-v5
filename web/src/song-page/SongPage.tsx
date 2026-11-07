@@ -249,6 +249,23 @@ export function SongPage({
                 onRefresh={onRefresh}
                 onError={onError}
               />
+              {queue.songs.length > 0 && (
+                <div className="queue-controls" aria-label="Queue navigation">
+                  <button type="button" aria-label="Previous song" title="Previous song"
+                    disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM18 5v14L9 12z" /></svg>
+                  </button>
+                  <button type="button" aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`} title="Open queue"
+                    aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>
+                  </button>
+                  <button type="button" aria-label="Next song" title="Next song"
+                    disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0}
+                    onClick={() => onQueueMove(queue.currentIndex + 1)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z" /></svg>
+                  </button>
+                </div>
+              )}
               <SongActionsMenu
                 song={activeSong}
                 playlists={library.playlists}
@@ -335,29 +352,6 @@ export function SongPage({
                     These chord shapes sound in {displayedKey} with capo {capoHint.capo}.
                   </small>
                 )}
-              </div>
-            )}
-            {queue.songs.length > 0 && (
-              <div className="queue-controls">
-                <button
-                  type="button"
-                  disabled={queue.history.length === 0}
-                  onClick={() => onQueueHistory(queue.history.length - 1)}
-                >
-                  ‹ Previous
-                </button>
-                <button type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
-                  Queue · {queue.songs.length}
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0
-                  }
-                  onClick={() => onQueueMove(queue.currentIndex + 1)}
-                >
-                  Next ›
-                </button>
               </div>
             )}
             {versions.length > 0 && (
