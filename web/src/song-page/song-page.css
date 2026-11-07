@@ -59,8 +59,7 @@
 }
 
 /* One background continues behind the darker song content. */
-.song-page-layout{background:linear-gradient(180deg,hsl(var(--cover-hue, 0) var(--cover-saturation-1, 0%) 33.14%) 0,hsl(var(--cover-hue, 0) var(--cover-saturation-2, 0%) 7.65%) 350px,hsl(var(--cover-hue, 0) var(--cover-saturation-3, 0%) 6.47%) 1000px);border-radius:8px 8px 0 0}
+.song-page-layout{background:linear-gradient(180deg,color-mix(in srgb,var(--cover-color, #777) 45%,black) 0,color-mix(in srgb,var(--cover-color, #777) 15%,black) 350px,color-mix(in srgb,var(--cover-color, #777) 8%,black) 1000px);border-radius:8px 8px 0 0}
 .song-page-body{background:rgba(0, 0, 0, 0.226)}
 @media(max-width:759px){.song-page-layout{border-radius:0}}
 
-.song-page-layout[data-colored-cover="true"]{--cover-saturation-1:66.86%;--cover-saturation-2:74.36%;--cover-saturation-3:9.09%}
