@@ -11,6 +11,9 @@ type Props = {
   onArtist: (artist: string) => void;
   displayedKey?: string;
   tuning?: string;
+  bpm: number;
+  showMetronome: boolean;
+  setShowMetronome: Dispatch<SetStateAction<boolean>>;
   showKeyNotes: boolean;
   showTuningNotes: boolean;
   setShowKeyNotes: Dispatch<SetStateAction<boolean>>;
@@ -23,6 +26,9 @@ export function SongHeader({
   onArtist,
   displayedKey,
   tuning,
+  bpm,
+  showMetronome,
+  setShowMetronome,
   showKeyNotes,
   showTuningNotes,
   setShowKeyNotes,
@@ -74,6 +80,9 @@ export function SongHeader({
                 Key {displayedKey}
               </button>
             )}
+            <button type="button" className="key-notes-trigger key-meta-pill" aria-expanded={showMetronome} aria-controls="song-metronome" onClick={() => setShowMetronome((value) => !value)}>
+              {bpm} BPM
+            </button>
             {activeSong.capo != null && <span>Capo {activeSong.capo}</span>}
             {tuning && (
               <button

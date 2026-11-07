@@ -160,6 +160,8 @@ describe('reader display sizing', () => {
     expect(markup).toContain('More from Artist');
     expect(markup).not.toContain('Personal version</summary>');
     expect(markup).toMatch(/class="song-page-hero-actions".*aria-label="Actions for Song"/);
+    expect(markup).toMatch(/aria-expanded="false" aria-controls="song-metronome"[^>]*>100 BPM<\/button>/);
+    expect(markup).toMatch(/id="song-metronome" hidden/);
     expect(markup).toContain('aria-label="Transpose"');
     expect(markup).toContain('aria-label="Transpose down"');
     expect(markup).toContain('aria-label="Transpose 0 semitones"');

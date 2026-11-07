@@ -18,6 +18,7 @@ import { PersonalVersionTools } from "./PersonalVersionTools";
 import type { SongFont } from "../hebrewFont";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { Metronome } from "../Metronome";
+import { DEFAULT_BPM, songBpm } from "../tempo";
 import { notesInKey, transposeChord, tuningNotes } from "../music";
 import { PlaylistPicker } from "../PlaylistPicker";
 import { SongActionsMenu } from "../SongActionsMenu";
@@ -85,6 +86,8 @@ export function SongPage({
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
     [showKeyNotes, setShowKeyNotes] = useState(false),
+    [showMetronome, setShowMetronome] = useState(false),
+    [bpm, setBpm] = useState(() => songBpm(song.bpm) ?? DEFAULT_BPM),
     [showTuningNotes, setShowTuningNotes] = useState(false),
     [shape, setShape] = useState<{
       name: string;
@@ -242,6 +245,9 @@ export function SongPage({
           onArtist={onArtist}
           displayedKey={displayedKey}
           tuning={tuning}
+          bpm={bpm}
+          showMetronome={showMetronome}
+          setShowMetronome={setShowMetronome}
           showKeyNotes={showKeyNotes}
           showTuningNotes={showTuningNotes}
           setShowKeyNotes={setShowKeyNotes}
@@ -334,7 +340,7 @@ export function SongPage({
                 ))}
               </details>
             )}
-            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} />
+            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} bpm={bpm} setBpm={setBpm} open={showMetronome} />
           </section>
           <div className="song-page-content-grid">
             <div
