@@ -322,20 +322,11 @@ export function SongPage({
               </div>
             )}
             {capoHint && (
-              <div className="capo-suggestion" role="group" aria-label="Chord display">
-                <div className="capo-suggestion-heading">
-                  <strong>Chord display</strong>
-                  <span>Sounds in {displayedKey}</span>
-                </div>
-                <div className="capo-options">
-                  <button type="button" aria-pressed={!usingCapoShapes} onClick={() => setUsingCapoShapes(false)}>
-                    <strong>{displayedKey} chords</strong><small>Transposed</small>
-                  </button>
-                  <button type="button" aria-pressed={usingCapoShapes} onClick={() => setUsingCapoShapes(true)}>
-                    <strong>{capoHint.shapeKey} shapes</strong><small>{capoHint.capo === 0 ? "No capo" : `Capo ${capoHint.capo}`}</small>
-                  </button>
-                </div>
-              </div>
+              <button type="button" className="capo-option" aria-pressed={usingCapoShapes}
+                onClick={() => setUsingCapoShapes((value) => !value)}>
+                <span className="capo-option-switch" aria-hidden="true" />
+                <span>Use <strong>{capoHint.shapeKey} shapes</strong> <span className="capo-option-detail">? {capoHint.capo === 0 ? "no capo" : `capo ${capoHint.capo}`}</span></span>
+              </button>
             )}
             {versions.length > 0 && (
               <details className="versions">
