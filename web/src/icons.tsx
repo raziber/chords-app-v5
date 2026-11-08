@@ -10,7 +10,7 @@ export function NextIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true">
 export function QueueFilledIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>; }
 export function PreviousIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM18 5v14L9 12z" /></svg>; }
 export function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
-export function HeartIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.5-4.9-8.5-11a4.75 4.75 0 0 1 8.5-2.9A4.75 4.75 0 0 1 20.5 10c0 6.1-8.5 11-8.5 11Z" /></svg>; }
+export function HeartIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z" /></svg>; }
 
 /** Shared tuning-fork symbol for tuner entry points and controls. */
 export function TuningForkIcon({ className }: { className?: string }) {

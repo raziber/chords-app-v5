@@ -99,5 +99,5 @@
 :is(.song-result,.library-song) > .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover){background:#ffffff09}
 
 .song-actions-panel>button.song-action-like::before{display:none}
-.song-actions-panel .song-action-like svg{flex:none;width:16px;height:16px;fill:currentColor;color:#898989}
+.song-actions-panel .song-action-like svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:#898989}
 @media(max-width:759px){.song-actions-panel .song-action-like svg{width:40px;height:40px;padding:8px}}
