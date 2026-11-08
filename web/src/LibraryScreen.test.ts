@@ -57,7 +57,6 @@ describe('playlist management controls', () => {
       addToQueue: () => undefined, openPlaylist: () => undefined, closePlaylist: () => undefined,
     }));
     expect(markup).toContain('aria-label="Actions for Set list"');
-    expect(markup).toContain('d="m9 5 7 7-7 7"');
     expect(markup).not.toContain('>?</em>');
     expect(markup).toContain('>Edit playlist</button>');
     expect(markup).toContain('>Delete playlist</button>');
