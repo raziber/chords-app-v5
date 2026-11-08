@@ -1,0 +1,24 @@
+/** Shared decorative interface icons. Controls provide their accessible labels. */
+export function SettingsIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.1 2.1a7.7 7.7 0 0 1 2 .8l2.2-.7 2 2-.7 2.2a7.7 7.7 0 0 1 .8 2L21.5 12l-2.1 1.1a7.7 7.7 0 0 1-.8 2l.7 2.2-2 2-2.2-.7a7.7 7.7 0 0 1-2 .8L12 21.5l-1.1-2.1a7.7 7.7 0 0 1-2-.8l-2.2.7-2-2 .7-2.2a7.7 7.7 0 0 1-.8-2L2.5 12l2.1-1.1a7.7 7.7 0 0 1 .8-2l-.7-2.2 2-2 2.2.7a7.7 7.7 0 0 1 2-.8z"/></svg>; }
+export function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>; }
+export function FilterIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>; }
+export function MoreIcon() { return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>; }
+export function ResetIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>; }
+export function UpIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-5 5 5-5 5 5" /></svg>; }
+export function DownIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-5-5 5 5 5-5" /></svg>; }
+export function NextIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z" /></svg>; }
+export function QueueFilledIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>; }
+export function PreviousIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM18 5v14L9 12z" /></svg>; }
+export function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
+export function HeartIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.5-4.9-8.5-11a4.75 4.75 0 0 1 8.5-2.9A4.75 4.75 0 0 1 20.5 10c0 6.1-8.5 11-8.5 11Z" /></svg>; }
+
+/** Shared tuning-fork symbol for tuner entry points and controls. */
+export function TuningForkIcon({ className }: { className?: string }) {
+  return <svg className={className} width="22" height="22" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+    <g transform="rotate(-45 14 14)" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 3v7.5a6 6 0 0 0 12 0V3" />
+      <path d="M14 16.5V23" />
+      <circle cx="14" cy="25" r="2" />
+    </g>
+  </svg>;
+}

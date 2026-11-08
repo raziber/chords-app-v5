@@ -1,3 +1,4 @@
+import { SearchIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { CatalogPlaylists } from './CatalogPlaylists';

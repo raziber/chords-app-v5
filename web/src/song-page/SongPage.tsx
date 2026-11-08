@@ -1,3 +1,4 @@
+import { HeartIcon, PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon, DownIcon, UpIcon, ResetIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
 import { useCoverColor } from "./coverColor";
@@ -285,10 +286,10 @@ export function SongPage({
                 onClick={changeLike}
                 aria-label={liked ? "Unlike song" : "Like song"}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.5-4.9-8.5-11a4.75 4.75 0 0 1 8.5-2.9A4.75 4.75 0 0 1 20.5 10c0 6.1-8.5 11-8.5 11Z" /></svg>
+                <HeartIcon />
               </button>
               <PlaylistPicker
-                trigger={<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
+                trigger={<PlusIcon />}
                 song={activeSong}
                 playlists={library.playlists}
                 onRefresh={onRefresh}
@@ -298,32 +299,32 @@ export function SongPage({
                 <div className="queue-controls" aria-label="Queue navigation">
                   <button type="button" aria-label="Previous song" title="Previous song"
                     disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM18 5v14L9 12z" /></svg>
+                    <PreviousIcon />
                   </button>
                   <button type="button" aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`} title="Open queue"
                     aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>
+                    <QueueFilledIcon />
                   </button>
                   <button type="button" aria-label="Next song" title="Next song"
                     disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0}
                     onClick={() => onQueueMove(queue.currentIndex + 1)}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z" /></svg>
+                    <NextIcon />
                   </button>
                 </div>
               )}
               <div className="transpose-pill" role="group" aria-label="Transpose">
                 <button type="button" aria-label="Transpose down" title="Transpose down"
                   onClick={() => { setSteps((x) => Math.max(-11, x - 1)); }}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-5-5 5 5 5-5" /></svg>
+                  <DownIcon />
                 </button>
                 <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{steps > 0 ? `+${steps}` : steps}</output>
                 <button type="button" aria-label="Transpose up" title="Transpose up"
                   onClick={() => { setSteps((x) => Math.min(11, x + 1)); }}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-5 5 5-5 5 5" /></svg>
+                  <UpIcon />
                 </button>
                 <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0}
                   onClick={() => { setSteps(0); }}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>
+                  <ResetIcon />
                 </button>
               </div>
             </div>

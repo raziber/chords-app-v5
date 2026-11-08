@@ -1,3 +1,5 @@
+import './icon-images.css';
+import { SearchIcon, QueueFilledIcon, SettingsIcon } from './icons';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, getToken, isDemo, setSessionRefresher, setToken } from './api';
@@ -206,11 +208,11 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   return <main>
     <header className={`app-header${headerHidden ? ' is-scroll-hidden' : ''}`}>
       <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
-      <label className="header-search" htmlFor="header-song-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="header-song-search" type="search" placeholder="Search songs or artists" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); if (view !== 'home' || catalogPlaylistId) navigate('home'); }}/></label>
+      <label className="header-search" htmlFor="header-song-search"><SearchIcon /><input id="header-song-search" type="search" placeholder="Search songs or artists" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); if (view !== 'home' || catalogPlaylistId) navigate('home'); }}/></label>
       {isDemo && <small className="demo">Demo &#183; saved only on this device</small>}
       <div className="app-header-actions">
-        <button className="header-queue" aria-label={`Open queue, ${queue.songs.length} songs`} onClick={() => setQueueOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h10M17 15l4 3-4 3z" /></svg><small>{queue.songs.length}</small></button>
-        <button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.1 2.1a7.7 7.7 0 0 1 2 .8l2.2-.7 2 2-.7 2.2a7.7 7.7 0 0 1 .8 2L21.5 12l-2.1 1.1a7.7 7.7 0 0 1-.8 2l.7 2.2-2 2-2.2-.7a7.7 7.7 0 0 1-2 .8L12 21.5l-1.1-2.1a7.7 7.7 0 0 1-2-.8l-2.2.7-2-2 .7-2.2a7.7 7.7 0 0 1-.8-2L2.5 12l2.1-1.1a7.7 7.7 0 0 1 .8-2l-.7-2.2 2-2 2.2.7a7.7 7.7 0 0 1 2-.8z"/></svg></button>
+        <button className="header-queue" aria-label={`Open queue, ${queue.songs.length} songs`} onClick={() => setQueueOpen(true)}><QueueFilledIcon /><small>{queue.songs.length}</small></button>
+        <button className="header-settings" aria-label="Settings" onClick={() => view === 'reader' ? setReaderSettingsOpen(true) : navigate('settings')}><SettingsIcon /></button>
       </div>
     </header>
     {openingSong && <SongOpening song={openingSong}/>}
