@@ -1,6 +1,6 @@
 /** Shared decorative interface icons. Controls provide their accessible labels. */
 export function SettingsIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.1 2.1a7.7 7.7 0 0 1 2 .8l2.2-.7 2 2-.7 2.2a7.7 7.7 0 0 1 .8 2L21.5 12l-2.1 1.1a7.7 7.7 0 0 1-.8 2l.7 2.2-2 2-2.2-.7a7.7 7.7 0 0 1-2 .8L12 21.5l-1.1-2.1a7.7 7.7 0 0 1-2-.8l-2.2.7-2-2 .7-2.2a7.7 7.7 0 0 1-.8-2L2.5 12l2.1-1.1a7.7 7.7 0 0 1 .8-2l-.7-2.2 2-2 2.2.7a7.7 7.7 0 0 1 2-.8z"/></svg>; }
-export function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>; }
+export function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }}><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>; }
 export function FilterIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>; }
 export function MoreIcon() { return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>; }
 export function ResetIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6" /></svg>; }
