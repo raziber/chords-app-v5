@@ -1,10 +1,10 @@
 body,main{min-height:100vh;min-height:100dvh}button{touch-action:manipulation}main{padding-top:env(safe-area-inset-top)}.brand{padding:10px}.header-settings{font-size:20px;padding:12px}@media(max-width:390px){.brand{font-size:22px}.demo{font-size:10px;margin-right:4px;padding:4px 6px}}
 
 header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17,18,15,.92);backdrop-filter:blur(12px)}
-.brand-lockup{display:flex;align-items:center;min-width:0}.brand-lockup .brand{display:inline-flex;align-items:center;gap:7px;padding:10px 4px 10px 0}.brand-icon{display:inline-block;width:27px;height:27px;flex:none;background:currentColor;mask:url('./assets/logo.svg') center/contain no-repeat;-webkit-mask:url('./assets/logo.svg') center/contain no-repeat}.brand-lockup .brand-icon{color:#d9ff68;margin:0}.app-version{color:#afb6a3;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.brand-lockup{display:flex;align-items:center;min-width:0}.brand-lockup .brand{display:inline-flex;align-items:center;gap:7px;padding:10px 4px 10px 0}.brand-icon{display:inline-block;width:27px;height:27px;flex:none;background:currentColor;mask:url('./assets/logo.svg') center/contain no-repeat;-webkit-mask:url('./assets/logo.svg') center/contain no-repeat}.brand-lockup .brand-icon{color:#d9b77a;margin:0}.app-version{color:#afb6a3;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
 @media(max-width:390px){.brand-lockup .brand{font-size:20px}.app-version{font-size:10px}.demo{max-width:95px;line-height:1.1;text-align:center}}
 
-.font-select{width:min(100%,320px);min-height:44px;padding:9px 38px 9px 12px;border:1px solid #515747;border-radius:10px;background:#292c24;color:#f4f3ec;font:inherit;cursor:pointer}.font-select:focus-visible{outline:2px solid #d9ff68;outline-offset:3px}
+.font-select{width:min(100%,320px);min-height:44px;padding:9px 38px 9px 12px;border:1px solid #515747;border-radius:10px;background:#292c24;color:#f4f3ec;font:inherit;cursor:pointer}.font-select:focus-visible{outline:2px solid #d9b77a;outline-offset:3px}
 .reader-settings-backdrop{background:#0007;align-items:end}.settings-quick{width:min(520px,100%);text-align:left;border-radius:20px 20px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}.settings-quick h2{font-size:28px;margin:4px 0 18px}.settings-quick .setting{margin:0}.settings-quick .font-select{width:100%}@media(min-width:760px){.reader-settings-backdrop{align-items:center}.settings-quick{border-radius:20px}}
 
 /* Shared header: compact song-page-style controls and a readable demo notice. */
@@ -25,7 +25,7 @@ header{position:sticky;top:env(safe-area-inset-top);z-index:5;background:rgba(17
 .header-search{display:none}
 @media(min-width:760px){
   .header-search{display:flex;align-items:center;gap:10px;flex:1;max-width:440px;min-width:100px;height:44px;margin-inline:auto;padding:0 14px;border:1px solid #3a3e30;border-radius:999px;background:#22241d;color:#abb09d}
-  .header-search:focus-within{border-color:#a6bd6e}
+  .header-search:focus-within{border-color:#ae9060}
   .header-search svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
   .header-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f3ec}
   .app-header .demo{margin-left:0}

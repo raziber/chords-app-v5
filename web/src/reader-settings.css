@@ -6,14 +6,14 @@
 }
 
 .reader-size-setting output {
-  color: #d9ff68;
+  color: #d9b77a;
   font-size: 13px;
   font-weight: 800;
 }
 
 .reader-size-setting input {
   width: 100%;
-  accent-color: #d9ff68;
+  accent-color: #d9b77a;
 }
 
 .settings-quick {
