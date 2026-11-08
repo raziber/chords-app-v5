@@ -26,4 +26,3 @@ export function TuningForkIcon({ className }: { className?: string }) {
 
 export function BackIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d="m15 5-7 7 7 7" /></svg>; }
 export function CloseIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }}><path d="M5 5l14 14M19 5 5 19" /></svg>; }
-
