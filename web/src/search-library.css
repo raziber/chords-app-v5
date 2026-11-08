@@ -101,3 +101,6 @@
 .song-actions-panel>button.song-action-like::before{display:none}
 .song-actions-panel .song-action-like svg{flex:none;width:16px;height:16px;color:#898989}
 @media(max-width:759px){.song-actions-panel .song-action-like svg{width:40px;height:40px;padding:8px}}
+
+.playlist-card .playlist-card-menu{position:relative;top:auto;right:auto;transform:none;flex:none}
+@media(max-width:759px){.playlist-card-menu .song-actions-heading .playlist-cover{width:43px;height:43px;flex-basis:43px;border-radius:3px}}

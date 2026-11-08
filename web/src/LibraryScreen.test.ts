@@ -50,6 +50,17 @@ describe('playlist management controls', () => {
     expect(markup).toContain('Change cover');
   });
 
+  it('uses the shared actions menu for owned playlist cards', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: { playlists: [{ id: 'set', name: 'Set list', kind: 'user' as const }], items: [], songs: [] },
+      refresh: () => undefined, openSong: () => undefined, openArtist: () => undefined,
+      addToQueue: () => undefined, openPlaylist: () => undefined, closePlaylist: () => undefined,
+    }));
+    expect(markup).toContain('aria-label="Actions for Set list"');
+    expect(markup).toContain('>Edit playlist</button>');
+    expect(markup).toContain('>Delete playlist</button>');
+  });
+
   it('shows saved shared playlists as library references without owned playlist controls', () => {
     const markup = renderToStaticMarkup(createElement(LibraryScreen, {
       data: {

@@ -34,7 +34,6 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [undo, setUndo] = useState<{ playlistId: string; songId: string; songTitle: string }>();
-  const [menuPlaylistId, setMenuPlaylistId] = useState<string>();
 
   const loadShared = async (signal?: AbortSignal) => {
     if (!sharedPlaylistId) { setSharedData(undefined); return; }
@@ -116,7 +115,6 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
 
   const deletePlaylist = (playlist: Playlist) => {
     if (!window.confirm(`Delete “${playlist.name}”? Songs themselves will stay in your library.`)) return;
-    setMenuPlaylistId(undefined);
     void run(async () => {
       await api.deletePlaylist(playlist.id);
       if (selectedPlaylistId === playlist.id) closePlaylist();
@@ -144,7 +142,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
     {!playlists.some(playlist => playlist.kind === 'user' || playlist.kind === 'saved') && <p className="library-hint">Create a playlist to collect songs for later.</p>}
     <div className="playlist-grid">
-      {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={`${playlist.kind}:${playlist.id}`} playlist={playlist} songs={songs} open={() => playlist.kind === 'saved' && playlist.share_id ? openSharedPlaylist(playlist.share_id) : openPlaylist(playlist.id)} menuOpen={menuPlaylistId === playlist.id} toggleMenu={() => setMenuPlaylistId(menuPlaylistId === playlist.id ? undefined : playlist.id)} edit={() => { setMenuPlaylistId(undefined); setDialog({ mode: 'edit', playlist }); }} deletePlaylist={() => playlist.kind === 'saved' ? removeSavedPlaylist(playlist) : deletePlaylist(playlist)} pending={pending} />; })}
+      {playlists.map((playlist) => { const songs = songsFor(playlist.id); return <PlaylistCard key={`${playlist.kind}:${playlist.id}`} playlist={playlist} songs={songs} open={() => playlist.kind === 'saved' && playlist.share_id ? openSharedPlaylist(playlist.share_id) : openPlaylist(playlist.id)} edit={() => setDialog({ mode: 'edit', playlist })} deletePlaylist={() => playlist.kind === 'saved' ? removeSavedPlaylist(playlist) : deletePlaylist(playlist)} pending={pending} />; })}
     </div></section>
   </div>;
 
@@ -160,8 +158,10 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
   </>;
 }
 
-function PlaylistCard({ playlist, songs, open, menuOpen, toggleMenu, edit, deletePlaylist, pending }: { playlist: Playlist; songs: Song[]; open: () => void; menuOpen: boolean; toggleMenu: () => void; edit: () => void; deletePlaylist: () => void; pending: boolean }) {
-  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong>{playlist.description && <small>{playlist.description}</small>}{playlist.kind === 'saved' && <small>Saved shared playlist</small>}<small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">›</em></button>{(playlist.kind === 'user' || playlist.kind === 'saved') && <div className="playlist-actions"><button type="button" className="playlist-menu" aria-label={`Actions for ${playlist.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}>•••</button>{menuOpen && <div className="playlist-action-menu" role="menu">{playlist.kind === 'user' && <><button type="button" role="menuitem" onClick={edit}>Edit playlist</button><button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Delete playlist</button></>}{playlist.kind === 'saved' && <button type="button" role="menuitem" className="danger" disabled={pending} onClick={deletePlaylist}>Remove from library</button>}</div>}</div>}</article>;
+function PlaylistCard({ playlist, songs, open, edit, deletePlaylist, pending }: { playlist: Playlist; songs: Song[]; open: () => void; edit: () => void; deletePlaylist: () => void; pending: boolean }) {
+  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong>{playlist.description && <small>{playlist.description}</small>}{playlist.kind === 'saved' && <small>Saved shared playlist</small>}<small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">?</em></button>{(playlist.kind === 'user' || playlist.kind === 'saved') && <ActionMenu className="playlist-card-menu" label={`Actions for ${playlist.name}`} heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
+    {close => <>{playlist.kind === 'user' && <button type="button" className="song-action-version" onClick={() => { close(); edit(); }}>Edit playlist</button>}<button type="button" className="song-action-remove" disabled={pending} onClick={() => { close(); deletePlaylist(); }}>{playlist.kind === 'saved' ? 'Remove from library' : 'Delete playlist'}</button></>}
+  </ActionMenu>}</article>;
 }
 
 function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, addToQueue, removeSong, reorder, duplicate, bulkEdit, deletePlaylist, changeCover, removeCover, pending, error, playlists, refreshLibrary, onError, edit, share, saveShared }: { playlist: Playlist; songs: Song[]; shared: boolean; close: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; reorder: (songIds: string[]) => Promise<boolean>; duplicate: (playlist: Playlist, songs: Song[]) => Promise<void>; bulkEdit: (source: Playlist, targetId: string | undefined, songs: Song[], mode: 'remove' | 'copy' | 'move') => Promise<boolean>; deletePlaylist: (playlist: Playlist) => void; changeCover: (playlist: Playlist, file: File) => void; removeCover: (playlist: Playlist) => void; pending: boolean; error?: string; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; edit: () => void; share: () => void; saveShared: () => void }) {
