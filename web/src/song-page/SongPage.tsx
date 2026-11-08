@@ -286,7 +286,7 @@ export function SongPage({
                 onClick={changeLike}
                 aria-label={liked ? "Unlike song" : "Like song"}
               >
-                <HeartIcon />
+                <HeartIcon filled={liked} />
               </button>
               <PlaylistPicker
                 trigger={<PlusIcon />}
