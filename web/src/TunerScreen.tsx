@@ -35,14 +35,14 @@ function ToneHistory({ points }: { points: HistoryPoint[] }) {
   const segments: string[] = []; let current = '';
   for (const point of plot) {
     if (point.cents === null) { if (current) segments.push(current); current = ''; continue; }
-    const x = 12 + Math.max(0, 276 - ((now - point.time) / 3000) * 276);
-    const y = 48 - (Math.max(-50, Math.min(50, point.cents)) / 50) * 34;
+    const x = Math.max(0, 300 - ((now - point.time) / 3000) * 300);
+    const y = 60 - (Math.max(-50, Math.min(50, point.cents)) / 50) * 58;
     current += `${current ? ' L' : 'M'} ${x.toFixed(1)} ${y.toFixed(1)}`;
   }
   if (current) segments.push(current);
-  return <div className="tone-history"><svg viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Recent pitch accuracy">
-    <line x1="12" y1="14" x2="288" y2="14" /><line className="history-center" x1="12" y1="48" x2="288" y2="48" /><line x1="12" y1="82" x2="288" y2="82" />
-    <text x="286" y="43">0</text>{segments.map((path, index) => <path key={index} d={path} />)}
+  return <div className="tone-history"><svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-label="Recent pitch accuracy">
+    <line x1="0" y1="2" x2="300" y2="2" /><line className="history-center" x1="0" y1="60" x2="300" y2="60" /><line x1="0" y1="118" x2="300" y2="118" />
+    {segments.map((path, index) => <path key={index} d={path} />)}
   </svg></div>;
 }
 
