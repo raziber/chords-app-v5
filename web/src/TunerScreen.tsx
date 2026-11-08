@@ -23,7 +23,7 @@ function TunerDial({ reading }: { reading: TunerReading }) {
         {(value % 50 === 0) && <text className="meter-label" x={label.x} y={label.y}>{value > 0 ? `+${value}` : value}</text>}
       </g>; })}
       {visible && <line className="meter-needle" x1={markerInner.x} y1={markerInner.y} x2={markerOuter.x} y2={markerOuter.y} />}
-      <text className="meter-note" x="150" y="153">{reading.note ?? '—'}</text>
+      <text className="meter-note" x="150" y="153">{reading.note ?? '–'}</text>
       <text className="meter-cents" x="150" y="185">{visible ? `${cents > 0 ? '+' : ''}${cents.toFixed(1)} cents` : ''}</text>
     </svg>
   </div>;
