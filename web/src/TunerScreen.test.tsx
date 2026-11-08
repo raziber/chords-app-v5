@@ -20,8 +20,10 @@ describe('tuner entry experience', () => {
     expect(icon).not.toContain('role="img"');
   });
 
-  it('keeps a microphone retry action available after automatic start fails', () => {
-    expect(tunerScreen).toContain("'Try microphone again'");
-    expect(tunerScreen).toContain('disabled={starting}');
+  it('uses standard tuning and only offers retry when microphone access fails', () => {
+    expect(tunerScreen).toContain('new TunerProcessor(context.sampleRate)');
+    expect(tunerScreen).toContain('{microphoneError &&');
+    expect(tunerScreen).not.toContain('tuner-reference');
+    expect(tunerScreen).not.toContain('Stop tuner');
   });
 });

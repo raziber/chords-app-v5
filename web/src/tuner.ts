@@ -1,4 +1,4 @@
-/** Browser-side pitch detection and note mapping; A4 reference is supplied by the local tuner preference. */
+/** Browser-side pitch detection and note mapping; The tuner uses standard A4 tuning by default. */
 export type TunerState = 'silence' | 'acquiring' | 'locked' | 'in-tune' | 'unstable';
 export type TunerReading = { frequencyHz: number | null; note: string | null; octave: number | null; cents: number | null; confidence: number; state: TunerState };
 export type PitchCandidate = { frequencyHz: number; confidence: number; periodicityError: number; spectralSupport: number };
