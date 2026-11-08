@@ -7,7 +7,7 @@ export function ResetIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"
 export function UpIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-5 5 5-5 5 5" /></svg>; }
 export function DownIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-5-5 5 5 5-5" /></svg>; }
 export function NextIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z" /></svg>; }
-export function QueueFilledIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>; }
+export function QueueFilledIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor", stroke: "none" }}><path d="M3 5h18v2H3zm0 5h18v2H3zm0 5h11v2H3zm13-1 5 3-5 3z" /></svg>; }
 export function PreviousIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM18 5v14L9 12z" /></svg>; }
 export function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
 export function HeartIcon({ filled = true }: { filled?: boolean }) { return <svg viewBox="0 0 24 24" aria-hidden="true" style={{ fill: filled ? "currentColor" : "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }}><path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z" /></svg>; }

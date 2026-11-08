@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { HeartIcon } from './icons';
+import { HeartIcon, QueueFilledIcon } from './icons';
 
 describe('HeartIcon', () => {
   it('uses the same heart shape with fill reflecting the liked state', () => {
@@ -14,3 +14,11 @@ describe('HeartIcon', () => {
   });
 });
 
+
+describe('QueueFilledIcon', () => {
+  it('sets its filled appearance independent of its container', () => {
+    const markup = renderToStaticMarkup(<QueueFilledIcon />);
+    expect(markup).toContain('fill:currentColor');
+    expect(markup).toContain('stroke:none');
+  });
+});
