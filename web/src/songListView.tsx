@@ -1,4 +1,5 @@
-import { SearchIcon, FilterIcon } from './icons';
+import { FilterIcon } from './icons';
+import { SearchField } from './SharedUI';
 /** Provides reusable temporary search, sorting, and filtering for song collections. */
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { Song, SongSource } from './types';
@@ -82,7 +83,7 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
 
   return <section className="song-list-controls" aria-label="Song list controls">
     <div className="song-list-toolbar">
-      {searchable && <label className="song-list-search-label"><span className="song-list-control-label">Search in songs</span><span className="song-list-search"><SearchIcon /><input type="search" aria-label="Search in songs" value={filters.search} onChange={event => filter('search', event.currentTarget.value)} placeholder="Title or artist" />{filters.search && <button type="button" aria-label="Clear song search" onClick={() => filter('search', '')}>&#215;</button>}</span></label>}
+      {searchable && <div className="song-list-search-label"><SearchField className="song-list-search" label="Search in songs" placeholder="Title or artist" value={filters.search} onChange={value => filter('search', value)} clearLabel="Clear song search" /></div>}
       <label className="song-list-sort"><span className="song-list-control-label">Sort:</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A&#8211;Z</option>{options.artists.length > 1 && <option value="artist">Artist A&#8211;Z</option>}{options.keys.length > 1 && <option value="key">Key A&#8211;Z</option>}{bpmCount > 1 && <option value="bpm">BPM low&#8211;high</option>}</select></label>
       {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <button type="button" className="song-list-filter-trigger" aria-expanded={filtersOpen} aria-controls={filterPanelId} onClick={() => setFiltersOpen(!filtersOpen)}><FilterIcon />Filters {activeFacets.length > 0 && <b>{activeFacets.length}</b>}</button>}
     </div>

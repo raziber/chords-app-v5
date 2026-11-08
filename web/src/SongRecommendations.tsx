@@ -1,3 +1,4 @@
+import { ErrorMessage } from './SharedUI';
 import { useEffect, useState } from 'react';
 import { loadRecommendationPool, type RecommendationPool } from './recommendationPool';
 import { recommendSimilarSongs } from './recommendations';
@@ -33,7 +34,7 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
   return <section className="artist-more" aria-labelledby="similar-songs-title">
     <div className="section-head"><h2 id="similar-songs-title">Similar songs</h2></div>
     {loading && <p role="status">Loading similar songs…</p>}
-    {(error || pool.partial) && <div className="screen-error" role="alert"><span>{error ?? 'Some suggestions could not be loaded.'}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
+    {(error || pool.partial) && <ErrorMessage message={error ?? 'Some suggestions could not be loaded.'} onRetry={() => setRetry(value => value + 1)} />}
     {list.controls}
     {!loading && !error && !ranked.length && <p>No related songs from other artists found yet.</p>}
     {!loading && ranked.length > 0 && !list.songs.length && <p>No songs match the current filters.</p>}

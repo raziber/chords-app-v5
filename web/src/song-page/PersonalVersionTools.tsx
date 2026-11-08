@@ -1,3 +1,5 @@
+import { CloseButton } from '../SharedUI';
+import { DialogBackdrop } from '../DialogBackdrop';
 /** Personal version editing, restoration, and correction submission. */
 import { useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { editableSongText, sectionsFromPersonalText } from "./songPageUtils";
@@ -96,7 +98,7 @@ export function PersonalVersionTools({
       </>)}
       {message && <small className="personal-version-status" role="status">{message}</small>}
       {editing && (
-        <div className="modal-backdrop" onClick={() => setEditing(false)}>
+        <DialogBackdrop close={() => setEditing(false)}>
           <section
             className="modal"
             role="dialog"
@@ -104,14 +106,7 @@ export function PersonalVersionTools({
             aria-labelledby="personal-song-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <button
-              type="button"
-              className="close"
-              onClick={() => setEditing(false)}
-              aria-label="Close editor"
-            >
-              ×
-            </button>
+            <CloseButton onClick={() => setEditing(false)} label="Close editor" />
             <h2 id="personal-song-title">Edit personal version</h2>
             <label>
               Title
@@ -160,7 +155,7 @@ export function PersonalVersionTools({
               Save personal version
             </button>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
     </>
   );

@@ -24,7 +24,7 @@ export function PlaylistCover({ playlist, songs, size = 'row' }: { playlist: Pla
   }, [playlist.id, playlist.kind, playlist.owner_id, playlist.share_id, playlist.cover_content_type, playlist.cover_revision]);
 
   if (custom) return <span className={`playlist-cover playlist-cover-${size}`}><img src={custom} alt="" /></span>;
-  if (playlist.kind === 'liked') return <span className={`playlist-cover playlist-cover-${size} playlist-cover-liked`} aria-hidden="true">♥</span>;
+  if (playlist.kind === 'liked') return <span className={`playlist-cover playlist-cover-${size} playlist-cover-liked`} aria-hidden="true"><HeartIcon /></span>;
   if (!available.length) return <span className={`playlist-cover playlist-cover-${size} playlist-cover-empty`} aria-hidden="true">♫</span>;
 
   return <span className={`playlist-cover playlist-cover-${size}${available.length >= 4 ? ' playlist-cover-grid' : ''}`} aria-hidden="true">

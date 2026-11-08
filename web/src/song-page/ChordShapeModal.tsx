@@ -1,3 +1,5 @@
+import { CloseButton } from '../SharedUI';
+import { DialogBackdrop } from '../DialogBackdrop';
 /** Chord shape picker and fretboard diagram. */
 import { chordShapeDisplay, type ChordShapeDisplay } from "./songPageUtils";
 import type { ChordShape } from "../types";
@@ -20,7 +22,7 @@ export function ShapeModal({
   const shape = shapes[index],
     display = shape ? chordShapeDisplay(shape) : undefined;
   return (
-    <div className="modal-backdrop" onClick={close}>
+    <DialogBackdrop close={close}>
       <div
         className="modal chord-sheet"
         role="dialog"
@@ -28,9 +30,7 @@ export function ShapeModal({
         aria-label={`${title} chord shape`}
         onClick={(event) => event.stopPropagation()}
       >
-        <button className="close" onClick={close} aria-label="Close">
-          ×
-        </button>
+        <CloseButton onClick={close} label="Close" />
         <p>CHORD</p>
         <h2>{title}</h2>
         {display ? (
@@ -61,7 +61,7 @@ export function ShapeModal({
         </div>
         {loading && shapes.length > 0 && <small role="status">Loading more positions…</small>}
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }
 

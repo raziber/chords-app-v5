@@ -1,3 +1,4 @@
+import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
@@ -78,19 +79,19 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   };
 
   if (selectedPlaylistId) return <div className="playlist-detail catalog-playlist-detail">
-    <button type="button" className="back-button" onClick={closePlaylist}>‹ <span>Home</span></button>
+    <BackButton onClick={closePlaylist}>Home</BackButton>
     <p>CURATED PLAYLIST</p>
     <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1>{selected && <button type="button" disabled={duplicating} onClick={() => void duplicate()}>{duplicating ? 'Duplicating…' : 'Duplicate'}</button>}</div>
     {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
     {notice && <div className="playlist-notice" role="status">{notice}</div>}
-    {error && <div className="screen-error" role="alert"><span>{error}</span>{selected?.next_token && <button type="button" onClick={() => void loadMore()}>Retry</button>}</div>}
+    {error && <ErrorMessage message={error} onRetry={selected?.next_token ? () => void loadMore() : undefined} />}
     {selected && <>{songList.controls}<div className="section-head"><h2>{songList.isFiltered ? `${songList.songs.length} of ${selected.songs.length} songs` : `${selected.songs.length} songs shown`}</h2></div><div className="song-list">{songList.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.songs.length > 0 && songList.songs.length === 0 && <div className="empty">No songs match the current filters.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
   </div>;
 
   if (isDemo) return null;
   return <section className="catalog-playlists" aria-labelledby="curated-playlists-title">
     <div className="section-head"><h2 id="curated-playlists-title">Curated playlists</h2>{loading && <i role="status">Loading…</i>}</div>
-    {error && <div className="screen-error" role="alert">{error}</div>}
+    {error && <ErrorMessage message={error} />}
     <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><PlaylistCover playlist={{ ...playlist, kind: 'user' }} songs={playlist.preview_songs ?? []} size="large"/><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>
   </section>;
 }

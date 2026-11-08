@@ -1,3 +1,4 @@
+import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
@@ -168,14 +169,14 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   const visibleGroups = songList.songs.map(song => groupsByKey.get(songGroupKey(song))).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
     {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
-      <button type="button" className="back-button" onClick={onBack}>‹ <span>Back</span></button>
+      <BackButton onClick={onBack}>Back</BackButton>
       <div className="artist-heading"><p>ARTIST</p><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
     </>}
     {partial && !error && <div className="artist-source-status" role="status"><span>Some sources are unavailable{failedSources.length ? ` (${failedSources.join(', ')})` : ''}. Results from available sources are shown.</span><button type="button" disabled={retryingSources} onClick={() => void retryUnavailableSources()}>{retryingSources ? 'Retrying…' : 'Retry unavailable sources'}</button></div>}
-    {retryError && <div className="screen-error" role="alert"><span>{retryError}</span><button type="button" onClick={() => void retryUnavailableSources()}>Retry</button></div>}
+    {retryError && <ErrorMessage message={retryError} onRetry={() => void retryUnavailableSources()} />}
     {loading && <div className="artist-loading" role="status">Loading songs…</div>}
-    {error && <div className="screen-error" role="alert"><span>{error}</span><button type="button" onClick={loadFirstPage}>Retry</button></div>}
-    {moreError && <div className="screen-error" role="alert"><span>{moreError}</span><button type="button" onClick={() => void loadMore()}>Retry</button></div>}
+    {error && <ErrorMessage message={error} onRetry={loadFirstPage} />}
+    {moreError && <ErrorMessage message={moreError} onRetry={() => void loadMore()} />}
     {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
     {songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
