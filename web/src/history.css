@@ -6,7 +6,7 @@
 }
 
 .setting-heading button {
-  color: #d9b77a;
+  color: var(--accent);
   font-size: 13px;
   font-weight: 750;
 }

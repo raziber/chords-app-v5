@@ -2,7 +2,7 @@
   display: grid;
   min-height: 64px;
   place-items: center;
-  color: #c9ad7d;
+  color: var(--accent-muted);
   font-size: 13px;
   font-style: italic;
 }

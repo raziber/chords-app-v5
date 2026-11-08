@@ -6,14 +6,14 @@
 }
 
 .reader-size-setting output {
-  color: #d9b77a;
+  color: var(--accent);
   font-size: 13px;
   font-weight: 800;
 }
 
 .reader-size-setting input {
   width: 100%;
-  accent-color: #d9b77a;
+  accent-color: var(--accent);
 }
 
 .settings-quick {
@@ -37,3 +37,6 @@
 }
 /* Settings follow the same quiet, content-first hierarchy as the reader. */
 .settings .setting,.settings-quick .setting{margin:0;padding:20px 0;border-radius:0;border-bottom:1px solid #30342b;background:transparent}.settings-quick .setting{padding:14px 0}
+.accent-setting > div { display: flex; align-items: center; gap: 14px; }
+.accent-setting input { width: 56px; height: 44px; padding: 3px; border: 1px solid #515747; border-radius: 8px; background: #292c24; cursor: pointer; }
+.accent-setting button { min-height: 44px; color: var(--accent); font-weight: 700; }
