@@ -4,7 +4,7 @@ import './tuner.css';
 
 type HistoryPoint = { time: number; cents: number | null };
 const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
-function pointOnDial(cents: number, radius: number) {
+export function pointOnDial(cents: number, radius: number) {
   const angle = (-125 + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * 250 - 90) * Math.PI / 180;
   return { x: 150 + radius * Math.cos(angle), y: 150 + radius * Math.sin(angle) };
 }
@@ -12,18 +12,17 @@ function pointOnDial(cents: number, radius: number) {
 function TunerDial({ reading }: { reading: TunerReading }) {
   const visible = reading.note !== null && reading.cents !== null;
   const cents = reading.cents ?? 0;
-  const tip = pointOnDial(cents, 112);
+  const start = pointOnDial(-50, 125), end = pointOnDial(50, 125);
+  const markerInner = pointOnDial(cents, 108), markerOuter = pointOnDial(cents, 130);
   const ticks = Array.from({ length: 11 }, (_, index) => -50 + index * 10);
   return <div className={`meter-card ${reading.state}`}>
     <svg className="tuner-meter" viewBox="0 0 300 300" role="img" aria-label={visible ? `${reading.note}${reading.octave}, ${Math.round(cents)} cents` : 'Waiting for a note'}>
-      <path className="meter-arc" d="M 34 219 A 125 125 0 1 1 266 219" />
-      <path className="meter-good" d="M 137 27 A 125 125 0 0 1 163 27" />
+      <path className="meter-arc" d={`M ${start.x} ${start.y} A 125 125 0 1 1 ${end.x} ${end.y}`} />
       {ticks.map(value => { const outer = pointOnDial(value, 125), inner = pointOnDial(value, value % 50 === 0 ? 106 : 112), label = pointOnDial(value, 92); return <g key={value}>
         <line className={value % 50 === 0 ? 'meter-tick major' : 'meter-tick'} x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y} />
         {(value % 50 === 0) && <text className="meter-label" x={label.x} y={label.y}>{value > 0 ? `+${value}` : value}</text>}
       </g>; })}
-      {visible && <line className="meter-needle" x1="150" y1="150" x2={tip.x} y2={tip.y} />}
-      <circle className="needle-pin" cx="150" cy="150" r="5" />
+      {visible && <line className="meter-needle" x1={markerInner.x} y1={markerInner.y} x2={markerOuter.x} y2={markerOuter.y} />}
       <text className="meter-note" x="150" y="153">{reading.note ?? '—'}</text>
       <text className="meter-cents" x="150" y="185">{visible ? `${cents > 0 ? '+' : ''}${cents.toFixed(1)} cents` : ''}</text>
     </svg>

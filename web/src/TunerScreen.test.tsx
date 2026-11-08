@@ -3,12 +3,24 @@ import { renderToStaticMarkup } from 'react-dom/server';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 import { TuningForkIcon } from './TuningForkIcon';
+import { pointOnDial } from './TunerScreen';
 
 const tunerScreen = readFileSync(new URL('./TunerScreen.tsx', import.meta.url), 'utf8');
 
 describe('tuner entry experience', () => {
   it('starts microphone capture when the tuner screen mounts and cleans it up when leaving', () => {
     expect(tunerScreen).toMatch(/useEffect\(\(\) => \{ void start\(\); return \(\) => stop\(false\); \}, \[start, stop\]\)/);
+  });
+
+  it('aligns the arc, ticks and marker on the same dial geometry', () => {
+    for (const cents of [-50, 0, 50]) {
+      const point = pointOnDial(cents, 125);
+      expect(Math.hypot(point.x - 150, point.y - 150)).toBeCloseTo(125);
+    }
+    expect(pointOnDial(0, 125)).toEqual({ x: 150, y: 25 });
+    expect(tunerScreen).toContain('pointOnDial(-50, 125)');
+    expect(tunerScreen).toContain('pointOnDial(50, 125)');
+    expect(tunerScreen).not.toContain('needle-pin');
   });
 
   it('renders the shared tuner symbol as a tuning fork', () => {
