@@ -10,4 +10,4 @@
   object-fit: cover;
 }
 
-.cover.cover-placeholder, .playlist-cover.playlist-cover-empty { color: #fff; text-shadow: 0 1px 4px #000, 0 1px 10px #000; }
+.cover.cover-placeholder, .playlist-cover.playlist-cover-empty { color: #111; text-shadow: 0 0 3px var(--accent), 0 0 6px var(--accent), 0 0 10px var(--accent); }
