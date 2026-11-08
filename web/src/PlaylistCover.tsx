@@ -4,6 +4,7 @@ import type { Playlist, Song } from './types';
 import { api } from './api';
 import { validAlbumCoverUrl } from './SongCover';
 import './PlaylistCover.css';
+import { placeholderGradient } from './placeholderGradient';
 
 export function playlistCoverUrls(songs: Song[]): string[] {
   return [...new Set(songs.map((song) => validAlbumCoverUrl(song.album_cover_url)).filter((url): url is string => Boolean(url)))].slice(0, 4);
@@ -25,7 +26,7 @@ export function PlaylistCover({ playlist, songs, size = 'row' }: { playlist: Pla
 
   if (custom) return <span className={`playlist-cover playlist-cover-${size}`}><img src={custom} alt="" /></span>;
   if (playlist.kind === 'liked') return <span className={`playlist-cover playlist-cover-${size} playlist-cover-liked`} aria-hidden="true"><HeartIcon /></span>;
-  if (!available.length) return <span className={`playlist-cover playlist-cover-${size} playlist-cover-empty`} aria-hidden="true">♫</span>;
+  if (!available.length) return <span className={`playlist-cover playlist-cover-${size} playlist-cover-empty`} style={{ background: placeholderGradient(playlist.id) }} aria-hidden="true">♫</span>;
 
   return <span className={`playlist-cover playlist-cover-${size}${available.length >= 4 ? ' playlist-cover-grid' : ''}`} aria-hidden="true">
     {(available.length >= 4 ? available.slice(0, 4) : available.slice(0, 1)).map((url) =>

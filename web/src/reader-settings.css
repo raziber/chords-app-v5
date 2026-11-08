@@ -40,3 +40,5 @@
 .accent-setting > div { display: flex; align-items: center; gap: 14px; }
 .accent-setting input { width: 56px; height: 44px; padding: 3px; border: 1px solid #515747; border-radius: 8px; background: #292c24; cursor: pointer; }
 .accent-setting button { min-height: 44px; color: var(--accent); font-weight: 700; }
+
+.quick-settings-more { min-height: 44px; margin-top: 12px; color: var(--accent); font-weight: 700; }

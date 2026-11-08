@@ -9,3 +9,5 @@
   display: block;
   object-fit: cover;
 }
+
+.cover-placeholder, .playlist-cover-empty { color: #fff; text-shadow: 0 1px 4px #000, 0 1px 10px #000; }

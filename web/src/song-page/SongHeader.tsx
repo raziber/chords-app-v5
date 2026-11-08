@@ -57,7 +57,7 @@ export function SongHeader({
         &#8249;
       </button>
       <div className="song-page-hero-actions">{actions}</div>
-      <SongCover title={activeSong.title} url={activeSong.album_cover_url} />
+      <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
       <div className="song-page-hero-info">
         <button
           type="button"
