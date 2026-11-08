@@ -1,3 +1,4 @@
+import { ForwardIcon } from './icons';
 import { DialogBackdrop } from './DialogBackdrop';
 import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useMemo, useState } from 'react';
@@ -161,7 +162,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
 }
 
 function PlaylistCard({ playlist, songs, open, edit, deletePlaylist, pending }: { playlist: Playlist; songs: Song[]; open: () => void; edit: () => void; deletePlaylist: () => void; pending: boolean }) {
-  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong>{playlist.description && <small>{playlist.description}</small>}{playlist.kind === 'saved' && <small>Saved shared playlist</small>}<small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true">?</em></button>{(playlist.kind === 'user' || playlist.kind === 'saved') && <ActionMenu className="playlist-card-menu" label={`Actions for ${playlist.name}`} heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
+  return <article className="playlist-card"><button type="button" className="playlist-open" onClick={open}><PlaylistCover playlist={playlist} songs={songs} /><span><strong>{playlist.name}</strong>{playlist.description && <small>{playlist.description}</small>}{playlist.kind === 'saved' && <small>Saved shared playlist</small>}<small>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</small></span><em aria-hidden="true"><ForwardIcon /></em></button>{(playlist.kind === 'user' || playlist.kind === 'saved') && <ActionMenu className="playlist-card-menu" label={`Actions for ${playlist.name}`} heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
     {close => <>{playlist.kind === 'user' && <button type="button" className="song-action-version" onClick={() => { close(); edit(); }}>Edit playlist</button>}<button type="button" className="song-action-remove" disabled={pending} onClick={() => { close(); deletePlaylist(); }}>{playlist.kind === 'saved' ? 'Remove from library' : 'Delete playlist'}</button></>}
   </ActionMenu>}</article>;
 }
