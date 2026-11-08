@@ -8,6 +8,7 @@ import {
   instrumentForSong,
   mergeChordShapes,
   readSongPageDimension,
+  safeSourceLink,
   songDirection,
 } from "./songPageUtils";
 
@@ -139,6 +140,7 @@ export function SongPage({
     }
   };
   const activeSong = viewingOriginal ? originalSong : song;
+  const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
   const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
@@ -237,6 +239,7 @@ export function SongPage({
                     onViewArtist={() => onArtist(activeSong.artist)}
                     className="song-page-song-menu"
                   >{(close) => <>
+                    {sourceLink && <a className="song-action-source" href={sourceLink.url} target="_blank" rel="noopener noreferrer" onClick={close}>Open in {sourceLink.label} &#8599;</a>}
                     {versions.length > 0 && <><strong>Versions ({versions.length})</strong>
                       {versions.map((version) => <button
                         type="button"

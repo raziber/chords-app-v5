@@ -1,7 +1,6 @@
 /** Displays the song identity and interactive metadata. */
 import { useEffect, useRef, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { SongCover } from "../SongCover";
-import { safeSourceLink } from "./songPageUtils";
 import type { Song } from "../types";
 
 type Props = {
@@ -35,7 +34,6 @@ export function SongHeader({
   setShowTuningNotes,
 }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const sourceLink = safeSourceLink(activeSong.source_url);
   useEffect(() => {
     const title = titleRef.current;
     const container = title?.parentElement;
@@ -92,17 +90,6 @@ export function SongHeader({
               >
                 {tuning}
               </button>
-            )}
-            <span>♬ {activeSong.votes ?? 0}</span>
-            {sourceLink && (
-              <a
-                className="source-link"
-                href={sourceLink.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {sourceLink.label} ↗
-              </a>
             )}
           </div>
         </div>
