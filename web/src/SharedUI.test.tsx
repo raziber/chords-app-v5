@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BackButton, CloseButton, ErrorMessage, SearchField } from './SharedUI';
+import { BackButton, CloseButton, ErrorMessage, recentSearchMenuVisible, SearchField } from './SharedUI';
 
 const noop = () => undefined;
 describe('shared interface controls', () => {
@@ -9,6 +9,12 @@ describe('shared interface controls', () => {
     expect(markup).toContain('aria-label="Search songs"');
     expect(markup).toContain('aria-label="Clear search"');
     expect(markup).toContain('value="Song"');
+  });
+  it('shows recent searches only while an empty field is focused', () => {
+    expect(recentSearchMenuVisible(true, '', 2)).toBe(true);
+    expect(recentSearchMenuVisible(true, 'song', 2)).toBe(false);
+    expect(recentSearchMenuVisible(false, '', 2)).toBe(false);
+    expect(recentSearchMenuVisible(true, '', 0)).toBe(false);
   });
   it('labels navigation and exposes retryable errors as alerts', () => {
     expect(renderToStaticMarkup(<BackButton onClick={noop}>Library</BackButton>)).toContain('Library');

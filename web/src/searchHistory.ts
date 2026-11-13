@@ -30,4 +30,5 @@ export const removeSearch = (history: string[], query: string): string[] =>
 
 export function saveSearchHistory(history: string[], storage: WritableStorage | undefined = defaultStorage()): void {
   storage?.setItem(STORAGE_KEY, JSON.stringify(history));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('chords:search-history'));
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { CatalogPlaylists } from './CatalogPlaylists';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
-import { loadSearchHistory, recordSearch, removeSearch, saveSearchHistory } from './searchHistory';
+import { loadSearchHistory, recordSearch, saveSearchHistory } from './searchHistory';
 import { mergeUniqueSongs, normalizedSourceUrl } from './songIdentity';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
@@ -73,6 +73,11 @@ export function ultimateGuitarSearchUrl(query: string): string {
   return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query.trim())}`;
 }
 
+/** The home song list is omitted until a search, a result, or a loading or error state exists. */
+export function showHomeSongSection(query: string, resultCount: number, pending: boolean, failed: boolean): boolean {
+  return Boolean(query.trim() || resultCount || pending || failed);
+}
+
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const wasAborted = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError';
 
@@ -82,7 +87,6 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
 
 export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
   const [results, setResults] = useState<Song[]>([]);
-  const [recentSearches, setRecentSearches] = useState(loadSearchHistory);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
@@ -95,7 +99,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     let catalogSucceeded = false;
     let catalogHasResults = false;
     const provider = term.trim() ? liveSearchProvider(term) : undefined;
-    if (provider && id === requestId.current) setRecentSearches(current => recordSearch(current, term));
+    if (provider && id === requestId.current) saveSearchHistory(recordSearch(loadSearchHistory(), term));
     const tab4uRequest = provider === 'tab4u' ? api.searchTab4u(term, controller.signal) : undefined;
     const ugRequest = provider === 'ultimate-guitar' ? api.searchUg(term, 1, controller.signal) : undefined;
     if (provider) setIsSearchingLive(true);
@@ -124,7 +128,6 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   };
 
   useEffect(() => { const id = ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined; setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
-  useEffect(() => saveSearchHistory(recentSearches), [recentSearches]);
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
 
   const changeQuery = (value: string) => {
@@ -157,28 +160,21 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   const visibleGroups = songList.songs.map(song => groupedResults.find(group => group.primary === song)!);
   const artists = matchingArtists(results, query);
 
+  const showSongs = showHomeSongSection(query, results.length, isLoading || isSearchingLive, Boolean(error));
   return <div className="search-screen home-stage stage-shell">
-    <div hidden={Boolean(selectedPlaylistId)}>
-    <section className="song-page-hero home-hero" aria-label="Search">
-      <div className="song-page-hero-info">
-        <p>PLAY WHAT YOU LOVE</p>
-        <h1>Find the next song in your hands.</h1>
-        <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" />
-      </div>
-    </section>
-    </div>
     <div className="song-page-body">
     <div hidden={Boolean(selectedPlaylistId)}>
-    {!query.trim() && recentSearches.length > 0 && <section className="search-history" aria-labelledby="search-history-title"><div><h2 id="search-history-title">Recent searches</h2><button type="button" onClick={() => setRecentSearches([])}>Clear all</button></div><ul>{recentSearches.map(term => <li key={term}><button type="button" onClick={() => changeQuery(term)}>{term}</button><button type="button" aria-label={`Remove ${term} from search history`} onClick={() => setRecentSearches(current => removeSearch(current, term))}>×</button></li>)}</ul></section>}
-    <div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
+    <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" recent />
+    {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}
     {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><span aria-hidden="true">♪</span><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
     {songList.controls}
     <div className="song-list" aria-busy={isLoading}>{visibleGroups.map(group => <SearchSongCard key={songGroupKey(group.primary)} group={group} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div>
-    {!isLoading && !isSearchingLive && !error && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
+    {!isLoading && !isSearchingLive && !error && query.trim() && results.length === 0 && <p className="empty-search">No songs found. Try another search.</p>}
     {!isLoading && results.length > 0 && visibleGroups.length === 0 && <p className="empty-search">No songs match the current filters.</p>}
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     <InfiniteScrollTrigger hasMore={Boolean((nextToken || ugHasMore) && !error)} isLoading={isLoadingMore} onLoad={() => void loadMore()}/>
+    </>}
     </div>
     {(!query.trim() || selectedPlaylistId) && <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
     </div>

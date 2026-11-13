@@ -218,7 +218,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   return <main>
     <header className={`app-header${headerHidden ? ' is-scroll-hidden' : ''}`}>
       <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
-      <SearchField className="header-search" id="header-song-search" label="Search songs or artists" placeholder="Search songs or artists" value={searchQuery} onChange={value => { setSearchQuery(value); if (view !== 'home' || catalogPlaylistId) navigate('home'); }}/>
+      <SearchField className="header-search" id="header-song-search" label="Search songs or artists" placeholder="Search songs or artists" value={searchQuery} onChange={value => { setSearchQuery(value); if (view !== 'home' || catalogPlaylistId) navigate('home'); }} clearLabel="Clear search" recent />
       {isDemo && <small className="demo">Demo &#183; saved only on this device</small>}
       <div className="app-header-actions">
         <button className="header-queue" aria-label={`Open queue, ${queue.songs.length} songs`} onClick={() => setQueueOpen(true)}><QueueFilledIcon /><small>{queue.songs.length}</small></button>
