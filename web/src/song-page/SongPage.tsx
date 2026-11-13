@@ -322,31 +322,33 @@ export function SongPage({
               </span>
             </button>
           </div>
-          {sheetReady && <SongRecommendations
-            song={activeSong}
-            librarySongs={library.songs ?? []}
-            libraryItems={library.items}
-            history={history}
-            discovery={recommendationDiscovery}
-            openSong={onSong}
-            openArtist={onArtist}
-            addToQueue={onAddToQueue}
-            playlists={library.playlists}
-            refreshLibrary={onRefresh}
-            onError={onError}
-          />}
-          {sheetReady && <ArtistScreen
-            artist={activeSong.artist}
-            currentSong={activeSong}
-            compact
-            openSong={onSong}
-            openArtist={onArtist}
-            addToQueue={onAddToQueue}
-            playlists={library.playlists}
-            savedArtists={library.artists ?? []}
-            refreshLibrary={onRefresh}
-            onError={onError}
-          />}
+          {sheetReady && <div className="song-page-recommendations">
+            <ArtistScreen
+              artist={activeSong.artist}
+              currentSong={activeSong}
+              compact
+              openSong={onSong}
+              openArtist={onArtist}
+              addToQueue={onAddToQueue}
+              playlists={library.playlists}
+              savedArtists={library.artists ?? []}
+              refreshLibrary={onRefresh}
+              onError={onError}
+            />
+            <SongRecommendations
+              song={activeSong}
+              librarySongs={library.songs ?? []}
+              libraryItems={library.items}
+              history={history}
+              discovery={recommendationDiscovery}
+              openSong={onSong}
+              openArtist={onArtist}
+              addToQueue={onAddToQueue}
+              playlists={library.playlists}
+              refreshLibrary={onRefresh}
+              onError={onError}
+            />
+          </div>}
         </div>
       </div>
       {shape && (

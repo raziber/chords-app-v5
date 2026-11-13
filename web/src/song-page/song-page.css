@@ -81,3 +81,16 @@
 }
 
 .song-page-info-line .key-meta-pill{padding:6px 9px;border:0;border-radius:999px;background:#0003;color:#f4f3ec;font-size:12px}.song-page-info-line .key-meta-pill:hover{color:var(--accent)}.song-page-info-line .key-meta-pill[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent-border)}
+
+/* Similar songs and more from the artist share one row. Narrow screens swipe between them. */
+.song-page-recommendations{display:flex;align-items:stretch;gap:16px;margin-top:8px;border-top:1px solid #30342b;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.song-page-recommendations::-webkit-scrollbar{display:none}
+.song-page-recommendations::after{content:'';flex:0 0 56px}
+.song-page-recommendations>.artist-more{flex:0 0 calc(100% - 56px);min-width:0;margin-top:0;border-top:0;scroll-snap-align:start;scroll-snap-stop:always}
+.song-page-recommendations .artist-more .song-list{max-width:none}
+.song-page-recommendations .section-head h2{overflow-wrap:anywhere}
+@media(min-width:760px){
+  .song-page-recommendations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;overflow:visible;scroll-snap-type:none}
+  .song-page-recommendations::after{content:none}
+  .song-page-recommendations>.artist-more{flex:none;scroll-snap-align:none}
+}
