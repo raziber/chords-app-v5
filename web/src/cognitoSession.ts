@@ -19,6 +19,40 @@ function sessionManager(): UserManager {
   });
 }
 
+const tokenSkewMs = 30_000;
+
+export type StoredCognitoSession = { idToken: string; usable: boolean; refreshable: boolean };
+
+/** Reads the saved Cognito user synchronously so startup can skip the sign-in screen. */
+export function peekStoredCognitoSession(now = Date.now()): StoredCognitoSession | undefined {
+  if (!cognitoEnabled || typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return undefined;
+  const raw = localStorage.getItem(`oidc.user:${issuer}:${clientId}`);
+  if (!raw) return undefined;
+  try {
+    const user = JSON.parse(raw) as { id_token?: unknown; refresh_token?: unknown; expires_at?: unknown };
+    if (typeof user.id_token !== 'string' || !user.id_token) return undefined;
+    const usable = typeof user.expires_at === 'number' && user.expires_at * 1000 > now + tokenSkewMs;
+    return { idToken: user.id_token, usable, refreshable: typeof user.refresh_token === 'string' && user.refresh_token.length > 0 };
+  } catch { return undefined; }
+}
+
+/** True while the browser is returning from the Cognito redirect and the code has not been exchanged. */
+export function cognitoCallbackPending(): boolean {
+  if (!cognitoEnabled || typeof window === 'undefined') return false;
+  const query = new URLSearchParams(window.location.search);
+  return query.has('code') && query.has('state');
+}
+
+/** Decides whether the first paint can enter the app, must wait to renew, or should ask for sign-in. */
+export function openingSignIn(hasToken: boolean, now = Date.now()): { signedIn: boolean; settled: boolean } {
+  if (!cognitoEnabled) return { signedIn: hasToken, settled: true };
+  if (cognitoCallbackPending()) return { signedIn: false, settled: false };
+  const stored = peekStoredCognitoSession(now);
+  if (stored?.usable) return { signedIn: true, settled: true };
+  if (stored?.refreshable) return { signedIn: false, settled: false };
+  return { signedIn: false, settled: true };
+}
+
 /** Completes a redirect or restores the saved session, refreshing expired credentials. */
 export async function restoreCognitoSession(): Promise<string | undefined> {
   const manager = sessionManager();

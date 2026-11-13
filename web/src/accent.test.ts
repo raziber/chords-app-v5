@@ -4,6 +4,7 @@ import { DEFAULT_ACCENT, loadAccent, readableAccent } from './accent';
 describe('accent preference', () => {
   it('loads a valid saved color and falls back for invalid or inaccessible storage', () => {
     expect(loadAccent({ getItem: () => '#abcdef' })).toBe('#abcdef');
+    expect(loadAccent({ getItem: () => '#d9b77a' })).toBe(DEFAULT_ACCENT);
     expect(loadAccent({ getItem: () => 'invalid' })).toBe(DEFAULT_ACCENT);
     expect(loadAccent({ getItem: () => { throw new Error('blocked'); } })).toBe(DEFAULT_ACCENT);
   });

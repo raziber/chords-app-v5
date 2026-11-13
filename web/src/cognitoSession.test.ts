@@ -13,6 +13,22 @@ describe('renewable sign-in sessions', () => {
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+  it('opens a usable saved session immediately and waits only when it must renew', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null });
+    const session = await import('./cognitoSession');
+    const key = 'oidc.user:https://issuer.example:client';
+    const now = 1_700_000_000_000;
+    store.set(key, JSON.stringify({ id_token: 'still-good', refresh_token: 'refresh', expires_at: Math.floor(now / 1000) + 3600 }));
+    expect(session.openingSignIn(false, now)).toEqual({ signedIn: true, settled: true });
+    store.set(key, JSON.stringify({ id_token: 'old', refresh_token: 'refresh', expires_at: Math.floor(now / 1000) - 60 }));
+    expect(session.openingSignIn(false, now)).toEqual({ signedIn: false, settled: false });
+    store.delete(key);
+    expect(session.openingSignIn(false, now)).toEqual({ signedIn: false, settled: true });
+    window.location.search = '?code=temporary&state=verified';
+    expect(session.openingSignIn(false, now)).toEqual({ signedIn: false, settled: false });
+  });
+
   it('restores an existing session and renews an expired session', async () => {
     const session = await import('./cognitoSession');
     methods.getUser.mockResolvedValueOnce({ expired: false, id_token: 'active' }).mockResolvedValueOnce({ expired: true });

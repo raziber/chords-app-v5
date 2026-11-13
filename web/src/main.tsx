@@ -7,8 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createRoot } from 'react-dom/client';
 import { api, getToken, isDemo, setSessionRefresher, setToken } from './api';
 import { ArtistScreen } from './ArtistScreen';
-import { shouldPromptGoogleOneTap } from './authLayout';
-import { clearCognitoSession, cognitoEnabled, refreshCognitoSession, restoreCognitoSession, startCognitoSignIn } from './cognitoSession';
+import { shouldPromptGoogleOneTap, showSignInGate } from './authLayout';
+import { clearCognitoSession, cognitoEnabled, openingSignIn, peekStoredCognitoSession, refreshCognitoSession, restoreCognitoSession, startCognitoSignIn } from './cognitoSession';
 import { fontOptions, fontScriptForSong, getFontPreferences, saveFontPreference, type FontPreferences, type FontScript, type SongFont } from './hebrewFont';
 import { LibraryScreen } from './LibraryScreen';
 import { SongPage } from './song-page/SongPage';
@@ -44,7 +44,7 @@ declare global { interface Window { google?: { accounts: { id: { initialize: (co
 function App() {
   const [accent, setAccent] = useState(loadAccent);
   useLayoutEffect(() => { applyAccent(accent); }, [accent]);
-const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [signedIn, setSignedIn] = useState(!cognitoEnabled && Boolean(getToken())); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
+const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [authStart] = useState(() => { const opening = isDemo ? { signedIn: false, settled: true } : openingSignIn(Boolean(getToken())); const stored = peekStoredCognitoSession(); if (!isDemo && stored?.usable) setToken(stored.idToken); return opening; }); const [signedIn, setSignedIn] = useState(authStart.signedIn); const [sessionSettled, setSessionSettled] = useState(authStart.settled); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
   const [recommendationDiscovery, setRecommendationDiscovery] = useState(loadRecommendationDiscovery);
   const [playlistNotice, setPlaylistNotice] = useState('');
   useEffect(() => {
@@ -135,12 +135,16 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
       setSessionRefresher(refreshCognitoSession);
       void restoreCognitoSession().then(async credential => {
         if (!active) return;
-        setToken(credential ?? '');
-        setSignedIn(Boolean(credential));
+        if (credential) setToken(credential);
+        const activeCredential = credential || getToken();
+        setSignedIn(Boolean(activeCredential));
+        setSessionSettled(true);
         setGoogleReady(true);
-        if (credential) await refresh();
+        if (activeCredential) await refresh();
       }).catch(() => {
-        if (active) { setToken(''); setSignedIn(false); setGoogleReady(true); setGoogleError('Could not restore your session. Please sign in again.'); }
+        if (!active) return;
+        if (getToken()) { setSignedIn(true); setSessionSettled(true); setGoogleReady(true); return; }
+        setToken(''); setSignedIn(false); setSessionSettled(true); setGoogleReady(true); setGoogleError('Could not restore your session. Please sign in again.');
       });
       return () => { active = false; window.removeEventListener('chords:session-expired', expired); setSessionRefresher(); };
     }
@@ -209,7 +213,8 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const changeDisplaySize = (kind: keyof ReaderDisplayPreferences, value: number) => { captureDisplayPosition(); setDisplayPreferences(current => { const next = { ...current, [kind]: value }; saveReaderDisplayPreferences(next); return next; }); };
   const changeRecommendationDiscovery = (value: number) => setRecommendationDiscovery(Math.max(0, Math.min(100, value)));
   const songScript = song ? fontScriptForSong(song) : 'latin';
-  const needsAuth = !isDemo && !signedIn && view !== 'settings';
+  const sessionPending = !sessionSettled && !signedIn;
+  const needsAuth = showSignInGate({ demo: isDemo, signedIn, sessionPending, view });
   return <main>
     <header className={`app-header${headerHidden ? ' is-scroll-hidden' : ''}`}>
       <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
@@ -223,7 +228,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     {openingSong && <SongOpening song={openingSong}/>}
     {playlistNotice && <div className="playlist-added-notice" role="status">{playlistNotice}</div>}
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
-    <section className="content">{needsAuth ? <AuthGate configured={cognitoEnabled || Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
+    <section className="content">{sessionPending && view !== 'settings' ? <SessionSplash /> : needsAuth ? <AuthGate configured={cognitoEnabled || Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       <div hidden={view !== 'home'}><SearchScreen key={searchSession} query={searchQuery} onQueryChange={setSearchQuery} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>
       <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} selectedPlaylistId={libraryPlaylistId} sharedPlaylistId={sharedPlaylistId} openPlaylist={openPlaylist} openSharedPlaylist={openSharedPlaylist} closePlaylist={() => history.back()}/></div>
       {view === 'reader' && song && originalSong && <SongPage song={song} originalSong={originalSong} history={songHistory} recommendationDiscovery={recommendationDiscovery} onSavePersonal={async edited => { const saved = await api.savePersonalSong(edited.id, edited); setSong(saved); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: saved, originalSong }, '', '#song'); }} onRestoreOriginal={async () => { await api.restoreOriginalSong(song.id); setSong(originalSong); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: originalSong, originalSong }, '', '#song'); }} onSubmitCorrection={async edited => { await api.submitSongCorrection(edited.id, edited); }} library={library} songFont={fontPreferences[songScript]} displayPreferences={displayPreferences} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {artist && <div hidden={view !== 'artist'}><ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/></div>} {view === 'tuner' && <TunerScreen/>}
@@ -234,6 +239,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     <Navigation active={view} navigate={navigate}/>
   </main>;
 }
+function SessionSplash() { return <div className="session-splash" role="status" aria-label="Opening Chords"><span className="brand-icon" aria-hidden="true" /></div>; }
 function AuthGate({ configured, ready, error }: { configured: boolean; ready: boolean; error?: string }) { const button = useRef<HTMLDivElement>(null); const [signInError, setSignInError] = useState<string>(); useEffect(() => { if (!cognitoEnabled && configured && ready && button.current && window.google) window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: 280 }); }, [configured, ready]); return <div className="auth-gate"><p>YOUR MUSIC, EVERYWHERE</p><h1>Sign in to<br/>start playing.</h1><span>{configured ? 'Chords uses Google only to securely access your saved library.' : 'Add the public API URL and Google client ID to .env.local to connect your library.'}</span>{(error || signInError) && <div className="auth-error" role="alert">{error || signInError}</div>}{configured && (cognitoEnabled ? <button type="button" className="google-sign-in" disabled={!ready} onClick={() => void startCognitoSignIn().catch(() => setSignInError('Could not start sign-in. Please try again.'))}><img src={googleSignInButton} alt="Sign in with Google" width="180" height="40"/></button> : <div ref={button}/>)}</div>; }
 function FontSetting({ script, value, onChange }: { script: FontScript; value: SongFont; onChange: (value: SongFont) => void }) { const label = script === 'hebrew' ? 'Hebrew lyrics font' : 'English lyrics font'; return <div className="setting"><label htmlFor={`${script}-font`}><strong>{label}</strong></label><small>Only fonts compatible with {script === 'hebrew' ? 'Hebrew' : 'English'} song sheets are shown.</small><select id={`${script}-font`} className="font-select" value={value} onChange={event => onChange(event.target.value as SongFont)}>{fontOptions[script].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>; }
 function ReaderSizeSetting({ kind, value, onChange }: { kind: keyof ReaderDisplayPreferences; value: number; onChange: (value: number) => void }) { const label = kind === 'lyrics' ? 'Lyrics & text size' : 'Chord size'; return <div className="setting reader-size-setting"><div><label htmlFor={`${kind}-size`}><strong>{label}</strong></label><output htmlFor={`${kind}-size`}>{value}px</output></div><input id={`${kind}-size`} type="range" min={READER_SIZE_RANGE.min} max={READER_SIZE_RANGE.max} step={READER_SIZE_RANGE.step} value={value} onChange={event => onChange(event.currentTarget.valueAsNumber)}/></div>; }

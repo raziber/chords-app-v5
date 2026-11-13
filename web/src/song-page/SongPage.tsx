@@ -188,7 +188,7 @@ export function SongPage({
   return (
     <>
       <div
-        className="song-page-layout"
+        className="song-page-layout stage-shell"
         ref={layoutRef}
         style={{ "--cover-color": coverColor } as CSSProperties}
       >

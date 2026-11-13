@@ -1,12 +1,13 @@
 ﻿import { useId } from 'react';
 
 /** Device-local accent preference and accessible colors for the dark interface. */
-export const DEFAULT_ACCENT = '#d9b77a';
+export const DEFAULT_ACCENT = '#e88617';
+const replacedDefaultAccent = '#d9b77a';
 export const ACCENT_STORAGE_KEY = 'chords.settings.accent';
 const validColor = (value: string | null): value is string => Boolean(value && /^#[0-9a-f]{6}$/i.test(value));
 
 export function loadAccent(storage: Pick<Storage, 'getItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): string {
-  try { const value = storage?.getItem(ACCENT_STORAGE_KEY) ?? null; return validColor(value) ? value : DEFAULT_ACCENT; }
+  try { const value = storage?.getItem(ACCENT_STORAGE_KEY) ?? null; if (value?.toLowerCase() === replacedDefaultAccent) return DEFAULT_ACCENT; return validColor(value) ? value : DEFAULT_ACCENT; }
   catch { return DEFAULT_ACCENT; }
 }
 
@@ -19,7 +20,7 @@ export function readableAccent(value: string): string {
     return sum + [0.2126, 0.7152, 0.0722][index] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   }, 0);
   let adjusted = rgb;
-  for (let amount = 0; luminance(adjusted) < 0.36 && amount < 1; amount += 0.01) adjusted = rgb.map(channel => Math.round(channel + (255 - channel) * amount));
+  for (let amount = 0; luminance(adjusted) < 0.34 && amount < 1; amount += 0.01) adjusted = rgb.map(channel => Math.round(channel + (255 - channel) * amount));
   return `#${adjusted.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 

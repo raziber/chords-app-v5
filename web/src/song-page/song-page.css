@@ -54,14 +54,29 @@
 
 /* Let the mobile reader fill the screen while keeping its contents readable. */
 @media(max-width:759px){
-  .song-page-layout{width:calc(100% + 40px);margin-inline:-20px}
+  .stage-shell{width:calc(100% + 40px);margin-inline:-20px}
   .song-page-hero{border-radius:0}
 }
 
-/* One background continues behind the darker song content. */
-.song-page-layout{--song-page-padding:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--cover-color, var(--accent)) 45%,black) 0,color-mix(in srgb,var(--cover-color, var(--accent)) 15%,black) 350px,color-mix(in srgb,var(--cover-color, var(--accent)) 8%,black) 1000px);border-radius:8px 8px 0 0;padding-inline:var(--song-page-padding)}
-.song-page-layout .song-page-hero{padding-inline:0}
+/* One background continues behind the darker song content and the home stage. */
+.stage-shell{--song-page-padding:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--cover-color, var(--accent)) 45%,black) 0,color-mix(in srgb,var(--cover-color, var(--accent)) 15%,black) 350px,color-mix(in srgb,var(--cover-color, var(--accent)) 8%,black) 1000px);border-radius:8px 8px 0 0;padding-inline:var(--song-page-padding)}
+.stage-shell .song-page-hero{padding-inline:0}
 .song-page-body{margin-inline:calc(-1 * var(--song-page-padding));padding-inline:var(--song-page-padding);background:rgba(0, 0, 0, 0.226)}
-@media(max-width:759px){.song-page-layout{border-radius:0}}
+@media(max-width:759px){.stage-shell{border-radius:0}}
+
+/* Home uses the song page stage, hero type, and desktop navigation rail. */
+.home-stage .song-page-hero{min-height:0;align-items:flex-start;padding:32px 0 24px}
+.home-stage .song-page-hero-info{gap:14px}
+.home-stage .home-hero p{margin:0;color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.04em}
+.home-stage .song-page-hero-info h1{font-size:clamp(32px,5vw,48px);white-space:normal;overflow-wrap:anywhere;letter-spacing:-.045em;line-height:.96}
+.home-stage .search{margin-top:4px;background:#0003;border-color:#0000}
+.home-stage .search-history{margin:4px 0 8px;padding:0;border:0;border-radius:0;background:transparent}
+.home-stage .section-head h2{font-size:12px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--accent-muted)}
+@media(min-width:760px){
+  main:has(.home-stage){max-width:none}
+  .content:has(.home-stage){max-width:none;margin-left:110px}
+  main:has(.home-stage) .nav{left:20px;top:110px;bottom:20px;width:96px;align-content:start;justify-items:center;padding:12px 0;background:#191b17;border:1px solid #30342a;border-radius:12px;backdrop-filter:none}
+}
+@media(max-width:759px){.content:has(.home-stage){padding-top:0}}
 
 .song-page-info-line .key-meta-pill{padding:6px 9px;border:0;border-radius:999px;background:#0003;color:#f4f3ec;font-size:12px}.song-page-info-line .key-meta-pill:hover{color:var(--accent)}.song-page-info-line .key-meta-pill[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent-border)}
