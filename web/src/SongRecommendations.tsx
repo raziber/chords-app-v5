@@ -32,14 +32,14 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
   const groups = groupSongResults(ranked);
   const list = useSongListView(groups.map(group => group.primary), identity, 'Recommended');
   return <section className="artist-more" aria-labelledby="similar-songs-title">
-    <div className="section-head"><h2 id="similar-songs-title">Similar songs</h2></div>
+    <div className="section-head"><h2 id="similar-songs-title">More like this</h2></div>
     {loading && <p role="status">Loading similar songs…</p>}
     {(error || pool.partial) && <ErrorMessage message={error ?? 'Some suggestions could not be loaded.'} onRetry={() => setRetry(value => value + 1)} />}
     {list.controls}
     {!loading && !error && !ranked.length && <p>No related songs from other artists found yet.</p>}
     {!loading && ranked.length > 0 && !list.songs.length && <p>No songs match the current filters.</p>}
     <div className="song-list">{list.songs.map(item => <div className="song-result" key={songIdentity(item)}>
-      <SongCard song={item} openSong={() => openSong(item, list.songs, 'Similar songs')} openArtist={openArtist}/>
+      <SongCard song={item} openSong={() => openSong(item, list.songs, 'More like this')} openArtist={openArtist}/>
       <SongActionsMenu song={item} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
     </div>)}</div>
   </section>;
