@@ -33,13 +33,15 @@ export function ShapeModal({
         <CloseButton onClick={close} label="Close" />
         <p>CHORD</p>
         <h2>{title}</h2>
-        {display ? (
-          <ChordDiagram title={title} display={display} />
-        ) : (
-          <small>
-            {loading ? "Loading chord positions…" : "No fingering was supplied for this chord."}
-          </small>
-        )}
+        <div className="chord-diagram-slot">
+          {display ? (
+            <ChordDiagram title={title} display={display} />
+          ) : (
+            <small>
+              {loading ? "Loading chord positions…" : "No fingering was supplied for this chord."}
+            </small>
+          )}
+        </div>
         <div className="shape-picker">
           <button
             onClick={() => select(Math.max(0, index - 1))}
@@ -59,7 +61,7 @@ export function ShapeModal({
             ›
           </button>
         </div>
-        {loading && shapes.length > 0 && <small role="status">Loading more positions…</small>}
+        <small className="chord-shape-status" role="status">{loading && shapes.length > 0 ? "Loading more positions…" : ""}</small>
       </div>
     </DialogBackdrop>
   );

@@ -8,7 +8,6 @@ import { RawFallback, SongLines } from "./SongLines";
 import {
   instrumentForSong,
   mergeChordShapes,
-  readSongPageDimension,
   safeSourceLink,
   songDirection,
 } from "./songPageUtils";
@@ -99,47 +98,6 @@ export function SongPage({
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
   const shapeLookupId = useRef(0);
-  const [sidebarWidth, setSidebarWidth] = useState(() =>
-    readSongPageDimension("chords.readerSidebar", 110, 80, 500),
-  );
-  const [rightInset, setRightInset] = useState(() =>
-    readSongPageDimension("chords.readerRightInset", 0, 0, 1200),
-  );
-  const layoutRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const main = layoutRef.current?.closest("main");
-    if (!main) return;
-    main.style.setProperty("--song-page-sidebar", `${sidebarWidth}px`);
-    main.style.setProperty("--song-page-right-inset", `${rightInset}px`);
-    return () => {
-      main.style.removeProperty("--song-page-sidebar");
-      main.style.removeProperty("--song-page-right-inset");
-    };
-  }, [sidebarWidth, rightInset]);
-  const resizeSongPage = (side: "left" | "right", clientX: number) => {
-    const main = layoutRef.current?.closest("main");
-    if (!main) return;
-    const bounds = main.getBoundingClientRect();
-    const available = bounds.width - 40;
-    const contentBounds = layoutRef.current!.getBoundingClientRect();
-    const currentInset = bounds.right - 20 - contentBounds.right;
-    const currentSidebar = contentBounds.left - bounds.left - 20;
-    if (side === "left") {
-      const next = Math.max(
-        80,
-        Math.min(500, available - currentInset - 360, Math.round(clientX - bounds.left - 20)),
-      );
-      setSidebarWidth(next);
-      localStorage.setItem("chords.readerSidebar", String(next));
-    } else {
-      const next = Math.max(
-        0,
-        Math.min(1200, available - currentSidebar - 360, Math.round(bounds.right - 20 - clientX)),
-      );
-      setRightInset(next);
-      localStorage.setItem("chords.readerRightInset", String(next));
-    }
-  };
   const activeSong = viewingOriginal ? originalSong : song;
   const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
@@ -189,35 +147,8 @@ export function SongPage({
     <>
       <div
         className="song-page-layout stage-shell"
-        ref={layoutRef}
         style={{ "--cover-color": coverColor } as CSSProperties}
       >
-        {(["left", "right"] as const).map((side) => (
-          <button
-            key={side}
-            type="button"
-            className={`song-page-resize song-page-resize-${side}`}
-            aria-label={side === "left" ? "Resize navigation panel" : "Resize song page right edge"}
-            title="Drag to resize"
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={(event) => {
-              if (event.currentTarget.hasPointerCapture(event.pointerId))
-                resizeSongPage(side, event.clientX);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                event.preventDefault();
-                const bounds = event.currentTarget.getBoundingClientRect();
-                resizeSongPage(
-                  side,
-                  bounds.left + bounds.width / 2 + (event.key === "ArrowRight" ? 40 : -40),
-                );
-              }
-            }}
-          />
-        ))}
         <SongHeader
           actions={
               <PersonalVersionTools
