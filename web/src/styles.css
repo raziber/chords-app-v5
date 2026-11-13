@@ -19,7 +19,10 @@ html{overflow-x:clip;overflow-y:scroll}*:where(input[type=search])::-webkit-sear
 @media(min-width:760px){.tuner-page{width:auto;margin:0}.tuner-layout{width:min(100%,620px);margin-inline:auto}}
 .artist-heading{display:flex;align-items:flex-start;gap:14px;margin:0 0 20px}
 .artist-heading h1{flex:1;min-width:0}
-.library-screen .page-title h1,.settings>h1,.tuner-page>h1,.artist-heading h1,.playlist-detail-title h1,.library-screen .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;line-height:1}
+.library-screen .page-title h1,.settings>h1,.tuner-page>h1,.artist-heading h1,.playlist-detail-title h1,.library-screen .section-head h2,.home-stage .catalog-playlists .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;line-height:1}
+.catalog-playlist-detail .playlist-detail-title{align-items:flex-start;margin-top:0}
+.catalog-playlist-detail .playlist-detail-title h1{flex:1}
+.catalog-playlist-detail .back-button{min-height:26px;padding-top:0}
 .library-screen .section-head,.playlist-detail .section-head{margin:0 0 16px}
 .playlist-detail{padding-top:0}
 .tuner-page .meter-card{padding-top:8px}

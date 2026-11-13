@@ -79,9 +79,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   };
 
   if (selectedPlaylistId) return <div className="playlist-detail catalog-playlist-detail">
-    <BackButton onClick={closePlaylist}>Home</BackButton>
-    <p>CURATED PLAYLIST</p>
-    <div className="playlist-detail-title"><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1>{selected && <button type="button" disabled={duplicating} onClick={() => void duplicate()}>{duplicating ? 'Duplicating…' : 'Duplicate'}</button>}</div>
+    <div className="playlist-detail-title"><BackButton onClick={closePlaylist}>Home</BackButton><h1>{selected?.playlist.name ?? selectedPlaylistId}</h1>{selected && <button type="button" disabled={duplicating} onClick={() => void duplicate()}>{duplicating ? 'Duplicating…' : 'Duplicate'}</button>}</div>
     {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
     {notice && <div className="playlist-notice" role="status">{notice}</div>}
     {error && <ErrorMessage message={error} onRetry={selected?.next_token ? () => void loadMore() : undefined} />}

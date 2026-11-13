@@ -68,8 +68,8 @@
 .home-stage.stage-shell{background:none;border-radius:0;padding-inline:0}
 .home-stage .song-page-body{margin-inline:0;padding-inline:0;background:none}
 .home-stage .search{margin:0 0 16px}
-.home-stage .catalog-playlists .section-head{margin:0 0 16px}
-.home-stage .catalog-playlists .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;text-transform:none}
+.home-stage .catalog-playlists .section-head{align-items:flex-start;margin:0 0 16px}
+.home-stage .catalog-playlists .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;line-height:1;text-transform:none}
 @media(min-width:760px){
   main:has(.home-stage){max-width:none}
   .content:has(.home-stage){max-width:none;margin-left:110px;padding-top:20px}
