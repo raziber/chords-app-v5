@@ -55,6 +55,7 @@ type Props = {
   onQueueClear: () => void;
   onRefresh: () => void;
   onError: (message: string) => void;
+  sheetPending?: boolean;
   onSavePersonal: (song: Song) => Promise<void>;
   onRestoreOriginal: () => Promise<void>;
   onSubmitCorrection: (song: Song) => Promise<void>;
@@ -80,6 +81,7 @@ export function SongPage({
   onQueueClear,
   onRefresh,
   onError,
+  sheetPending = false,
   onSavePersonal,
   onRestoreOriginal,
   onSubmitCorrection,
@@ -104,6 +106,7 @@ export function SongPage({
   const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
   const direction = songDirection(activeSong);
+  const sheetReady = !sheetPending || Boolean(activeSong.sections?.length || activeSong.raw_content);
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const instrument = instrumentForSong(activeSong);
@@ -286,7 +289,7 @@ export function SongPage({
                 } as CSSProperties
               }
             >
-              {activeSong.sections?.length ? (
+              {sheetReady && activeSong.sections?.length ? (
                 activeSong.sections.map((section, index) => (
                   <section key={`${section.name}-${index}`}>
                     <h3>{section.name}</h3>
@@ -299,8 +302,10 @@ export function SongPage({
                     />
                   </section>
                 ))
-              ) : (
+              ) : sheetReady ? (
                 <RawFallback raw={activeSong.raw_content} />
+              ) : (
+                <p className="song-sheet-pending" role="status">Loading chords…</p>
               )}
             </div>
             <button
@@ -317,7 +322,7 @@ export function SongPage({
               </span>
             </button>
           </div>
-          <SongRecommendations
+          {sheetReady && <SongRecommendations
             song={activeSong}
             librarySongs={library.songs ?? []}
             libraryItems={library.items}
@@ -329,8 +334,8 @@ export function SongPage({
             playlists={library.playlists}
             refreshLibrary={onRefresh}
             onError={onError}
-          />
-          <ArtistScreen
+          />}
+          {sheetReady && <ArtistScreen
             artist={activeSong.artist}
             currentSong={activeSong}
             compact
@@ -341,7 +346,7 @@ export function SongPage({
             savedArtists={library.artists ?? []}
             refreshLibrary={onRefresh}
             onError={onError}
-          />
+          />}
         </div>
       </div>
       {shape && (

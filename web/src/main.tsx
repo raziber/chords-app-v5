@@ -12,7 +12,6 @@ import { clearCognitoSession, cognitoEnabled, openingSignIn, peekStoredCognitoSe
 import { fontOptions, fontScriptForSong, getFontPreferences, saveFontPreference, type FontPreferences, type FontScript, type SongFont } from './hebrewFont';
 import { LibraryScreen } from './LibraryScreen';
 import { SongPage } from './song-page/SongPage';
-import { SongOpening } from './SongOpening';
 import { QueueSheet } from './song-page/QueueSheet';
 import { SearchScreen } from './SearchScreen';
 import { activateQueuedSong, addSongToQueue, clearQueue, loadQueue, queueFromSource, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong, saveQueue } from './songQueue';
@@ -59,7 +58,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   }, []);
   const nextNavigationId = useRef(1), currentNavigationId = useRef(0);
   const songRequestId = useRef(0);
-  const [openingSong, setOpeningSong] = useState<Song>();
+  const [sheetPending, setSheetPending] = useState(false);
   const scrollPositions = useRef(new Map<number, number>()), pendingNavigationScroll = useRef<number>();
   const [navigationSerial, setNavigationSerial] = useState(0);
   useScreenWakeLock(view === 'reader' || view === 'tuner');
@@ -72,7 +71,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     history.scrollRestoration = 'manual';
     const pop = (event: PopStateEvent) => {
       songRequestId.current += 1;
-      setOpeningSong(undefined);
+      setSheetPending(false);
       scrollPositions.current.set(currentNavigationId.current, window.scrollY);
       const state = event.state as AppHistoryState | null;
       currentNavigationId.current = state?.navigationId ?? 0;
@@ -187,7 +186,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   }, [refresh]);
   /** Saves the current viewport before changing the active browser-history entry. */
   const changeRoute = (state: AppHistoryState, url: string) => {
-    if (state.view !== 'reader') { songRequestId.current += 1; setOpeningSong(undefined); }
+    if (state.view !== 'reader') { songRequestId.current += 1; setSheetPending(false); }
     scrollPositions.current.set(currentNavigationId.current, window.scrollY);
     pendingNavigationScroll.current = 0;
     const navigationId = nextNavigationId.current++;
@@ -195,7 +194,40 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     history.pushState({ ...state, navigationId }, '', url);
     setNavigationSerial(current => current + 1);
   };
-  const openSong = async (item: Song, fallbackSongs?: Song[], queueSource?: string) => { const requestId = ++songRequestId.current; setOpeningSong(item); setNotice(undefined); try { const loaded = await loadSongForReader(item, isDemo, api); if (requestId !== songRequestId.current) return; const personal = await api.personalSong(loaded.id); if (requestId !== songRequestId.current) return; const shown = personal ?? loaded; setQueue(current => fallbackSongs && queueNeedsFallback(current) ? queueFromSource(fallbackSongs, item, queueSource || 'Queue') : queueWithCurrentSong(current, item)); setSongHistory(current => recordSong(current, isDemo ? loaded : item)); setOriginalSong(loaded); setSong(shown); setView('reader'); changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song'); } catch (error) { if (requestId !== songRequestId.current) return; const message = error instanceof Error ? error.message : 'Could not open this song.'; if (message.includes('session expired')) { setToken(''); setSignedIn(false); } setNotice(message.includes('TAB4U_UNAVAILABLE') ? 'Tab4U is temporarily unavailable. Please try again.' : message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message); } finally { if (requestId === songRequestId.current) setOpeningSong(undefined); } };
+  const openSong = async (item: Song, fallbackSongs?: Song[], queueSource?: string) => {
+    const requestId = ++songRequestId.current;
+    const returnView = view;
+    const returnSong = song;
+    const returnOriginal = originalSong;
+    setNotice(undefined);
+    setOriginalSong(item);
+    setSong(item);
+    setSheetPending(true);
+    setView('reader');
+    pendingNavigationScroll.current = 0;
+    try {
+      const loaded = await loadSongForReader(item, isDemo, api);
+      if (requestId !== songRequestId.current) return;
+      const personal = await api.personalSong(loaded.id);
+      if (requestId !== songRequestId.current) return;
+      const shown = personal ?? loaded;
+      setQueue(current => fallbackSongs && queueNeedsFallback(current) ? queueFromSource(fallbackSongs, item, queueSource || 'Queue') : queueWithCurrentSong(current, item));
+      setSongHistory(current => recordSong(current, isDemo ? loaded : item));
+      setOriginalSong(loaded);
+      setSong(shown);
+      changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song');
+    } catch (error) {
+      if (requestId !== songRequestId.current) return;
+      const message = error instanceof Error ? error.message : 'Could not open this song.';
+      if (message.includes('session expired')) { setToken(''); setSignedIn(false); }
+      setNotice(message.includes('TAB4U_UNAVAILABLE') ? 'Tab4U is temporarily unavailable. Please try again.' : message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message);
+      setView(returnView);
+      setSong(returnSong);
+      setOriginalSong(returnOriginal);
+    } finally {
+      if (requestId === songRequestId.current) setSheetPending(false);
+    }
+  };
   useEffect(() => saveQueue(queue), [queue]);
   useEffect(() => saveSongHistory(songHistory), [songHistory]);
   const openQueueIndex = (index: number) => { const next = activateQueuedSong(queue, index); if (next === queue) return; setQueue(next); void openSong(next.songs[0]); };
@@ -225,13 +257,12 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
         <button className="header-settings" aria-label="Settings" onClick={() => setReaderSettingsOpen(true)}><SettingsIcon /></button>
       </div>
     </header>
-    {openingSong && <SongOpening song={openingSong}/>}
     {playlistNotice && <div className="playlist-added-notice" role="status">{playlistNotice}</div>}
     {notice && <div className="toast" role="status">{notice}<button aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button></div>}
     <section className="content">{sessionPending && view !== 'settings' ? <SessionSplash /> : needsAuth ? <AuthGate configured={cognitoEnabled || Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       <div hidden={view !== 'home'}><SearchScreen key={searchSession} query={searchQuery} onQueryChange={setSearchQuery} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>
       <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} selectedPlaylistId={libraryPlaylistId} sharedPlaylistId={sharedPlaylistId} openPlaylist={openPlaylist} openSharedPlaylist={openSharedPlaylist} closePlaylist={() => history.back()}/></div>
-      {view === 'reader' && song && originalSong && <SongPage song={song} originalSong={originalSong} history={songHistory} recommendationDiscovery={recommendationDiscovery} onSavePersonal={async edited => { const saved = await api.savePersonalSong(edited.id, edited); setSong(saved); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: saved, originalSong }, '', '#song'); }} onRestoreOriginal={async () => { await api.restoreOriginalSong(song.id); setSong(originalSong); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: originalSong, originalSong }, '', '#song'); }} onSubmitCorrection={async edited => { await api.submitSongCorrection(edited.id, edited); }} library={library} songFont={fontPreferences[songScript]} displayPreferences={displayPreferences} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {artist && <div hidden={view !== 'artist'}><ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/></div>} {view === 'tuner' && <TunerScreen/>}
+      {view === 'reader' && song && originalSong && <SongPage key={song.source_url || song.id} song={song} originalSong={originalSong} sheetPending={sheetPending} history={songHistory} recommendationDiscovery={recommendationDiscovery} onSavePersonal={async edited => { const saved = await api.savePersonalSong(edited.id, edited); setSong(saved); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: saved, originalSong }, '', '#song'); }} onRestoreOriginal={async () => { await api.restoreOriginalSong(song.id); setSong(originalSong); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: originalSong, originalSong }, '', '#song'); }} onSubmitCorrection={async edited => { await api.submitSongCorrection(edited.id, edited); }} library={library} songFont={fontPreferences[songScript]} displayPreferences={displayPreferences} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {artist && <div hidden={view !== 'artist'}><ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/></div>} {view === 'tuner' && <TunerScreen/>}
       {view === 'settings' && <Settings accent={accent} onAccent={setAccent} signedIn={signedIn} fontPreferences={fontPreferences} displayPreferences={displayPreferences} recommendationDiscovery={recommendationDiscovery} history={songHistory} onClearHistory={() => setSongHistory([])} onSong={item => openSong(item)} onFont={changeFont} onDisplaySize={changeDisplaySize} onRecommendationDiscovery={changeRecommendationDiscovery} onSignOut={() => { if (cognitoEnabled) void clearCognitoSession().catch(() => setNotice('Could not revoke the remote session.')); else window.google?.accounts.id.disableAutoSelect(); setToken(''); setSignedIn(false); setNotice('Signed out.'); }}/>}</>}
     </section>
     {queueOpen && <QueueSheet queue={queue} move={index => { openQueueIndex(index); setQueueOpen(false); }} restore={index => { openQueueHistoryIndex(index); setQueueOpen(false); }} remove={removeQueueIndex} reorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} clear={() => setQueue(current => clearQueue(current))} close={() => setQueueOpen(false)}/>}

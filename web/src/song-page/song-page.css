@@ -32,7 +32,7 @@
 
 /* The song page uses the fixed desktop rail. */
 @media(min-width:760px){.song-page-back{display:none}main:has(.song-page-layout){max-width:none}.content:has(.song-page-layout){max-width:none;margin-left:110px}.song-page-layout{position:relative;width:min(var(--song-page-width),100%);margin-inline:auto}}
-.chord-diagram-slot{display:grid;place-items:center;height:300px}.chord-diagram-slot .diagram{width:auto;height:auto;max-width:100%;max-height:100%;margin:0}.chord-shape-status{display:block;min-height:1.25em;margin:8px 0 0;color:#a5a79e;font-size:13px;text-align:center}
+.song-sheet-pending{min-height:12em;margin:0;color:#a5a79e;font-size:14px}.chord-diagram-slot{display:grid;place-items:center;height:300px}.chord-diagram-slot .diagram{width:auto;height:auto;max-width:100%;max-height:100%;margin:0}.chord-shape-status{display:block;min-height:1.25em;margin:8px 0 0;color:#a5a79e;font-size:13px;text-align:center}
 .song-page-hero-info{flex:1}.song-page-hero-info h1{font-size:76px;white-space:nowrap;overflow-wrap:normal;letter-spacing:-.045em}.song-page-hero-info h1.song-page-title-small,.song-page-hero-info h1.song-page-title-wrapped{font-size:48px}.song-page-hero-info h1.song-page-title-wrapped{white-space:normal;overflow-wrap:anywhere}.song-page-info-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.song-page-info-line .song-meta{align-items:center}.song-page-info-line .song-meta span{background:#0003;color:#f4f3ec}.song-page-hero-info>.song-page-artist{color:#fff}.song-page-hero-info>.song-page-artist:hover,.song-page-hero-info>.song-page-artist:focus-visible{color:var(--accent)}
 @media(max-width:650px){.song-page-hero-info h1{font-size:42px}.song-page-hero-info h1.song-page-title-small,.song-page-hero-info h1.song-page-title-wrapped{font-size:28px}}
 .song-page-hero-info h1{min-width:0;width:100%}
@@ -67,7 +67,7 @@
 /* Home stays on the plain page background, with the navigation and content starting on the same line. */
 .home-stage.stage-shell{background:none;border-radius:0;padding-inline:0}
 .home-stage .song-page-body{margin-inline:0;padding-inline:0;background:none}
-.home-stage .search{margin:0 0 16px;background:#191a16;border-color:#30342a}
+.home-stage .search{margin:0 0 16px}
 .home-stage .catalog-playlists .section-head{margin:0 0 16px}
 .home-stage .catalog-playlists .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;text-transform:none}
 @media(min-width:760px){
