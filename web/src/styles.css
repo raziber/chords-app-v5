@@ -10,3 +10,16 @@ html{overflow-x:clip;overflow-y:scroll}*:where(input[type=search])::-webkit-sear
 .modal,.playlist-dialog{border-color:#414141;border-radius:10px;background:#202020;box-shadow:0 12px 32px #0008}
 
 .close{display:grid;place-items:center;width:40px;height:40px;padding:0;color:#b9bcb4}.close svg{width:20px;height:20px}.close:hover{color:#f4f3ec}
+
+/* Library, tuner, settings, and artist pages use the same title line as search. */
+.library-screen .page-title,.settings,.tuner-page>h1,.artist-heading{margin-top:0}
+.library-screen .page-title{align-items:center;margin:0 0 20px}
+.settings{padding-top:0}
+.tuner-page>h1{margin:0 0 4px}
+@media(min-width:760px){.tuner-page{width:auto;margin:0}.tuner-layout{width:min(100%,620px);margin-inline:auto}}
+.artist-heading{display:flex;align-items:center;gap:14px;margin:0 0 20px}
+.artist-heading h1{flex:1;min-width:0}
+.library-screen .page-title h1,.settings>h1,.tuner-page>h1,.artist-heading h1,.playlist-detail-title h1,.library-screen .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;line-height:1.15}
+.library-screen .section-head,.playlist-detail .section-head{margin:0 0 16px}
+.playlist-detail{padding-top:0}
+.tuner-page .meter-card{padding-top:8px}
