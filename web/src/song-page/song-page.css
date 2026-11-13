@@ -64,14 +64,20 @@
 .song-page-body{margin-inline:calc(-1 * var(--song-page-padding));padding-inline:var(--song-page-padding);background:rgba(0, 0, 0, 0.226)}
 @media(max-width:759px){.stage-shell{border-radius:0}}
 
-/* Home uses the song page stage and desktop navigation rail. */
-.home-stage .search{margin:4px 0 16px;background:#0003;border-color:#0000}
-.home-stage .section-head h2{font-size:12px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--accent-muted)}
+/* Home stays on the plain page background, with the navigation and content starting on the same line. */
+.home-stage.stage-shell{background:none;border-radius:0;padding-inline:0}
+.home-stage .song-page-body{margin-inline:0;padding-inline:0;background:none}
+.home-stage .search{margin:0 0 16px;background:#191a16;border-color:#30342a}
+.home-stage .catalog-playlists .section-head{margin:0 0 16px}
+.home-stage .catalog-playlists .section-head h2{color:#f4f3ec;font-size:26px;font-weight:750;letter-spacing:-.03em;text-transform:none}
 @media(min-width:760px){
   main:has(.home-stage){max-width:none}
-  .content:has(.home-stage){max-width:none;margin-left:110px}
-  main:has(.home-stage) .nav{left:20px;top:110px;bottom:20px;width:96px;align-content:start;justify-items:center;padding:12px 0;background:#191b17;border:1px solid #30342a;border-radius:12px;backdrop-filter:none}
+  .content:has(.home-stage){max-width:none;margin-left:110px;padding-top:20px}
+  main:has(.home-stage) .nav{left:20px;top:calc(72px + 20px);bottom:20px;width:96px;align-content:start;justify-items:center;padding:12px 0;background:#191b17;border:1px solid #30342a;border-radius:12px;backdrop-filter:none}
 }
-@media(max-width:759px){.content:has(.home-stage){padding-top:0}}
+@media(max-width:759px){
+  .content:has(.home-stage){padding-top:8px}
+  .home-stage.stage-shell{width:auto;margin-inline:0}
+}
 
 .song-page-info-line .key-meta-pill{padding:6px 9px;border:0;border-radius:999px;background:#0003;color:#f4f3ec;font-size:12px}.song-page-info-line .key-meta-pill:hover{color:var(--accent)}.song-page-info-line .key-meta-pill[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent-border)}
