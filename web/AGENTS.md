@@ -13,7 +13,7 @@ Follow the repository's root `AGENTS.md` as well as these frontend guidelines.
 
 ## Interface direction
 
-The song page and the inline song-list controls in `src/songListView.tsx` and `src/song-list-view.css` are references for the current visual direction. For new or revised UI:
+The song page in `src/screens/song/` and the inline song-list controls in `src/components/song-list/` are references for the current visual direction. Shared controls live in `src/components/`, and screen-independent logic lives in `src/lib/`. For new or revised UI:
 
 * Keep the content prominent. Prefer a simple, open layout with clear spacing and alignment over wrapping ordinary controls in cards, bordered panels, or nested containers.
 * Use compact inline controls and progressive disclosure for secondary options. Show active choices and make them easy to clear; do not add headings or labels that repeat what the control already communicates.

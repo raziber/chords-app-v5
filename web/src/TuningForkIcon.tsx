@@ -1,1 +1,0 @@
-export { TuningForkIcon } from './icons';
