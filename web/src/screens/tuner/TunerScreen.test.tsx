@@ -6,8 +6,15 @@ import { TuningForkIcon } from './TuningForkIcon';
 import { pointOnDial } from './TunerScreen';
 
 const tunerScreen = readFileSync(new URL('./TunerScreen.tsx', import.meta.url), 'utf8');
+const tunerCss = readFileSync(new URL('./tuner.css', import.meta.url), 'utf8');
 
 describe('tuner entry experience', () => {
+  it('stays in the shared page column', () => {
+    expect(tunerCss).not.toMatch(/main:has\(\.tuner-page\)/);
+    expect(tunerCss).not.toMatch(/\.content:has\(\.tuner-page\)/);
+    expect(tunerCss).not.toMatch(/calc\(100% \+ 40px\)/);
+  });
+
   it('starts microphone capture when the tuner screen mounts and cleans it up when leaving', () => {
     expect(tunerScreen).toMatch(/useEffect\(\(\) => \{ void start\(\); return \(\) => stop\(false\); \}, \[start, stop\]\)/);
   });
