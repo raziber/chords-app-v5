@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 
-const containment = readFileSync(new URL('./containment.css', import.meta.url), 'utf8');
-const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
-const reader = readFileSync(new URL('./song-page/song-page.css', import.meta.url), 'utf8');
-const songCard = readFileSync(new URL('./song-card.css', import.meta.url), 'utf8');
+const containment = readFileSync(new URL('./styles/containment.css', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('./styles/styles.css', import.meta.url), 'utf8');
+const reader = readFileSync(new URL('./screens/song/song-page.css', import.meta.url), 'utf8');
+const songCard = readFileSync(new URL('./components/song-card.css', import.meta.url), 'utf8');
 
 describe('page layout', () => {
   it('allows song list columns and cards to shrink around long titles', () => {
