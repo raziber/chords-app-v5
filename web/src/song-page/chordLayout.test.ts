@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from "node:fs";
 import { characterStops, lyricAnchorX, parseFont } from "@chords/font-width";
-import { layoutChordRows, saveChordAnchors } from "./chordLayout";
+import { layoutChordRows, measuredChordsSupported, saveChordAnchors } from "./chordLayout";
 
 const roboto = parseFont(readFileSync(new URL("../../../font-width/fixtures/RobotoMono-Regular.ttf", import.meta.url)));
 const inter = parseFont(readFileSync(new URL("../../../font-width/fixtures/Inter-Regular-latin.ttf", import.meta.url)));
-const cousine = parseFont(readFileSync(new URL("../../../font-width/fixtures/Cousine-Hebrew.ttf", import.meta.url)));
-const openSans = parseFont(readFileSync(new URL("../../../font-width/fixtures/OpenSans-Regular.ttf", import.meta.url)));
 
 const lyrics = "Paper moons above the street";
 
@@ -37,13 +35,9 @@ describe("saved chord anchors", () => {
     expect(lyricAnchorX(stops, saved[0].center) * (22 / inter.unitsPerEm)).toBeCloseTo(fittedChord.left + fittedChord.width / 2, 5);
   });
 
-  it("projects a Hebrew line from Cousine onto Open Sans", () => {
-    const text = "שלום עליכם";
-    const saved = saveChordAnchors(cousine, text, [{ chord: "Am", position: 0 }]);
-    const row = layoutChordRows(openSans, text, saved, ["Am"], 20, 28, true, 360, true);
-
-    expect(saved[0].start).toEqual({ index: 0, offset: 0 });
-    expect(row[0].chords[0].left + row[0].chords[0].width / 2).toBeGreaterThan(180);
-    expect(row[0].lyrics).toBe(text);
+  it("measures English sheets and leaves Hebrew sheets on the column layout", () => {
+    expect(measuredChordsSupported(false, [{ text: "Paper moons" }])).toBe(true);
+    expect(measuredChordsSupported(true, [{ text: "שלום" }])).toBe(false);
+    expect(measuredChordsSupported(false, [{ text: "שלום עליכם" }])).toBe(false);
   });
 });

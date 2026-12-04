@@ -1,15 +1,20 @@
 /**
  * Chord placement projected from the default fonts.
  *
- * A song is measured once in the default font for its script: Roboto Mono
- * for a left-to-right song, Cousine for a right-to-left song. Each chord
- * keeps the chart column, plus the lyric character under its start and the
- * lyric character under its center. Drawing uses those saved points in
- * whatever font and lyric size the reader is using, and keeps the center
- * on that character when the chord size changes.
+ * English songs are measured once in Roboto Mono, the default Latin font.
+ * Each chord keeps the chart column, plus the lyric character under its
+ * start and the lyric character under its center. Drawing uses those saved
+ * points in Inter or Roboto Mono, and keeps the center on that character
+ * when the chord size changes. Hebrew sheets keep the column layout.
  */
 
 import { characterStops, chordLyricAnchors, lyricAnchorX, measureText, type LayoutFont, type LyricPoint } from "@chords/font-width";
+
+/** Measured placement is for English sheets. Hebrew text keeps the column layout. */
+export function measuredChordsSupported(rtl: boolean, lines: { text?: string }[]): boolean {
+  if (rtl) return false;
+  return !lines.some(line => /[\u0590-\u05ff]/.test(line.text ?? ""));
+}
 
 export type { LayoutFont, LyricPoint };
 

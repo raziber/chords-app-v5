@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SongFont } from "../hebrewFont";
 import { transposeChord } from "../music";
-import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
+import { layoutChordRows, measuredChordsSupported, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
 import { displayFont, loadReaderFonts, referenceFont, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
 import type { ChordShape, Line } from "../types";
@@ -30,6 +30,7 @@ export function SongLines({
   const [columns, setColumns] = useState(48);
   const [width, setWidth] = useState(0);
   const [fonts, setFonts] = useState<ReaderFonts>();
+  const supported = measuredChordsSupported(rtl, lines);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -43,12 +44,13 @@ export function SongLines({
     return () => observer.disconnect();
   }, [lyricSize]);
   useEffect(() => {
+    if (!supported) return;
     let live = true;
     loadReaderFonts().then(loaded => { if (live) setFonts(loaded); }).catch(() => undefined);
     return () => { live = false; };
-  }, []);
-  const saved = useMemo(() => fonts ? saveLineAnchors(lines, referenceFont(fonts, rtl)) : undefined, [fonts, lines, rtl]);
-  const measured = fonts ? displayFont(fonts, songFont, rtl) : undefined;
+  }, [supported]);
+  const saved = useMemo(() => supported && fonts ? saveLineAnchors(lines, referenceFont(fonts)) : undefined, [supported, fonts, lines]);
+  const measured = supported && fonts ? displayFont(fonts, songFont) : undefined;
   const rendered: import("react").ReactNode[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
