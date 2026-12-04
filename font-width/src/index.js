@@ -50,6 +50,70 @@ export function glyphAdvances(font, text) {
   return layout(font, text).advances
 }
 
+/**
+ * Pen position of each input code point after shaping the whole string.
+ * `start` and `end` are design units. A ligature is shared across the base
+ * characters it replaced, and a combining mark occupies a zero-width slot.
+ *
+ * @param {{ unitsPerEm: number } | Uint8Array | ArrayBuffer} font
+ * @param {string | Array<string | number>} text
+ * @returns {{ index: number, character: string, start: number, end: number }[]}
+ */
+export function characterStops(font, text) {
+  return layout(font, text).characters
+}
+
+/**
+ * String index of the lyric character under the center of a chord.
+ *
+ * The chord's left edge lines up with the lyric character at `startIndex`
+ * (a UTF-16 index). The center sits half the chord's advance to the right
+ * of that edge. `lyricSize` and `chordSize` share a unit; only their ratio
+ * changes the result. A center that lands on a boundary belongs to the
+ * character that starts there. Past the end of the line, the result is
+ * `lyrics.length`.
+ *
+ * @param {{ unitsPerEm: number } | Uint8Array | ArrayBuffer} font
+ * @param {string | Array<string | number>} lyrics
+ * @param {string | Array<string | number>} chord
+ * @param {number} [startIndex]
+ * @param {{ lyricSize?: number, chordSize?: number }} [options]
+ * @returns {number}
+ */
+export function chordCenterIndex(font, lyrics, chord, startIndex = 0, options = {}) {
+  const lyricText = asString(lyrics)
+  const chordText = asString(chord)
+  const lyricSize = options.lyricSize ?? 1
+  const chordSize = options.chordSize ?? lyricSize
+  if (!(lyricSize > 0) || !(chordSize > 0)) {
+    throw new FontWidthError("Lyric and chord sizes must be positive")
+  }
+  const parsed = unwrap(font)
+  const line = measureGlyphs(parsed, lyricText)
+  const left = anchorStart(line.characters, lyricText, startIndex)
+  const chordWidth = measureGlyphs(parsed, chordText).width * (chordSize / lyricSize)
+  return indexAt(line.characters, lyricText, left + chordWidth / 2)
+}
+
+function anchorStart(stops, lyrics, startIndex) {
+  const index = Number.isFinite(startIndex) ? startIndex : 0
+  if (!stops.length || index <= 0) return 0
+  if (index >= lyrics.length) return stops[stops.length - 1].end
+  let start = 0
+  for (const stop of stops) {
+    if (stop.index <= index) start = stop.start
+    else break
+  }
+  return start
+}
+
+function indexAt(stops, lyrics, center) {
+  for (const stop of stops) {
+    if (center < stop.end) return stop.index
+  }
+  return lyrics.length
+}
+
 function layout(font, text) {
   const parsed = unwrap(font)
   return measureGlyphs(parsed, asString(text))

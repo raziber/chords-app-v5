@@ -22,6 +22,35 @@
         <div id="box"><span id="ink"></span></div>
       </div>
       <p id="readout" aria-live="polite"></p>
+
+      <h2>Chord center</h2>
+      <p class="lead">
+        The chord’s left edge lines up with the lyric character you click. The orange line is the chord’s center, and the dark character is the one underneath.
+      </p>
+      <div class="pair">
+        <label class="field">
+          <span>Lyrics</span>
+          <input id="lyrics" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="Hello world today" />
+        </label>
+        <label class="field">
+          <span>Chord</span>
+          <input id="chord" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="Am7" />
+        </label>
+      </div>
+      <div class="pair">
+        <label class="size">
+          <span>Lyric size <output id="lyric-size-label">48px</output></span>
+          <input id="lyric-size" type="range" min="16" max="96" value="48" />
+        </label>
+        <label class="size">
+          <span>Chord size <output id="chord-size-label">48px</output></span>
+          <input id="chord-size" type="range" min="16" max="96" value="48" />
+        </label>
+      </div>
+      <div class="stage">
+        <div id="sheet"></div>
+      </div>
+      <p id="center-readout" aria-live="polite"></p>
     </main>
     <script type="module" src="./demo.js"></script>
   </body>

@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { FontWidthError, glyphAdvances, measureText, parseFont } from "../src/index.js"
+import {
+  FontWidthError,
+  characterStops,
+  chordCenterIndex,
+  glyphAdvances,
+  measureText,
+  parseFont,
+} from "../src/index.js"
 import { buildFont } from "./sfnt.js"
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -74,7 +81,50 @@ test("matches HarfBuzz advances for Latin Inter text", () => {
     assert.equal(measureText(bytes, text), width, text)
   }
   assert.deepEqual(glyphAdvances(font, "AV"), [1273, 1413])
+  const arrow = characterStops(font, "->")
+  assert.deepEqual(
+    arrow.map((stop) => [stop.character, stop.start, stop.end]),
+    [
+      ["-", 0, 977],
+      [">", 977, 1954],
+    ],
+  )
+  const accented = characterStops(font, "e\u0301")
+  assert.equal(accented[0].end, 1194)
+  assert.equal(accented[1].start, 1194)
+  assert.equal(accented[1].end, 1194)
+  assert.equal(chordCenterIndex(font, "->x", "A", 0), 0)
+  assert.equal(chordCenterIndex(font, "->x", "AV", 0), 1)
   assert.deepEqual(glyphAdvances(font, "->"), [1954])
   assert.deepEqual(glyphAdvances(font, "(A)"), [747, 1413, 747])
   assert.deepEqual(glyphAdvances(font, "i\u0307"), [496, 0])
+})
+
+test("finds the lyric character under the chord center", () => {
+  const bytes = buildFont({
+    advances: [100, 500, 500],
+    characters: [
+      { code: 65, glyph: 1 },
+      { code: 86, glyph: 2 },
+    ],
+    kern: [{ left: 1, right: 2, value: -100 }],
+  })
+  const font = parseFont(bytes)
+  assert.deepEqual(
+    characterStops(font, "AV").map((stop) => [stop.index, stop.start, stop.end]),
+    [
+      [0, 0, 400],
+      [1, 400, 900],
+    ],
+  )
+  assert.equal(chordCenterIndex(font, "AAAA", "A", 0), 0)
+  assert.equal(chordCenterIndex(font, "AAAA", "AA", 0), 1)
+  assert.equal(chordCenterIndex(font, "AAAA", "A", 2), 2)
+  assert.equal(chordCenterIndex(font, "AAAA", "AA", 2), 3)
+  assert.equal(chordCenterIndex(font, "AAAA", "AAAA", 2), 4)
+  assert.equal(chordCenterIndex(font, "AAAA", "", 2), 2)
+  assert.equal(chordCenterIndex(font, "", "A", 0), 0)
+  assert.equal(chordCenterIndex(font, "AV", "AV", 0), 1)
+  assert.equal(chordCenterIndex(font, "AAAA", "A", 0, { lyricSize: 10, chordSize: 20 }), 1)
+  assert.throws(() => chordCenterIndex(font, "A", "A", 0, { lyricSize: 0 }), FontWidthError)
 })

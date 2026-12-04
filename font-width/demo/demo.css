@@ -19,11 +19,32 @@ main {
   padding: 28px 20px 48px;
 }
 
-h1 {
+h1,
+h2 {
   margin: 0 0 8px;
-  font-size: 28px;
   font-weight: 650;
   letter-spacing: -0.03em;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  margin-top: 40px;
+  font-size: 22px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
 }
 
 .lead {
@@ -114,7 +135,86 @@ h1 {
   line-height: 1.4;
 }
 
-#readout strong {
+#readout strong,
+#center-readout strong {
   color: #1c1b17;
   font-weight: 650;
+}
+
+#center-readout {
+  margin: 8px 0 0;
+  color: #4d4a43;
+  line-height: 1.45;
+}
+
+#sheet {
+  position: relative;
+  min-height: 96px;
+}
+
+.chord-name {
+  position: absolute;
+  margin: 0;
+  font-family: Measured, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: pre;
+  color: #9a3412;
+}
+
+.center-mark {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: #c2410c;
+  pointer-events: none;
+}
+
+.lyric-line,
+.lyric-center-char {
+  position: absolute;
+  left: 0;
+  margin: 0;
+  font-family: Measured, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.lyric-center-char {
+  color: #fff;
+  text-align: left;
+}
+
+.lyric-char {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lyric-char.is-start {
+  box-shadow: inset 0 -3px 0 #c2410c;
+}
+
+.lyric-char.is-center {
+  background: #111;
+  color: #fff;
+}
+
+.lyric-char:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
 }

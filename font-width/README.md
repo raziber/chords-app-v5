@@ -27,4 +27,10 @@ Open the live check with `npm run demo` and visit `http://localhost:5174/demo/`.
 
 `glyphAdvances(font, text)` returns each shaped glyph's advance. The text width is their sum.
 
+`characterStops(font, text)` returns the pen position of every input character in that shaped line. A ligature's advance is shared by the base characters it replaced. A combining mark keeps a zero-width slot, so the accent does not move the next letter.
+
+`chordCenterIndex(font, lyrics, chord, startIndex, { lyricSize, chordSize })` is the string index of the lyric character under the center of a chord. The chord's left edge lines up with the lyric character at `startIndex`. The two sizes are in the same unit; only their ratio matters. A center that lands on a boundary belongs to the character that starts there. Past the last character, the result is `lyrics.length`.
+
+The demo page draws that: type a lyric line and a chord name, click the character where the chord starts, and the character under the center is highlighted.
+
 If a used layout lookup is not implemented, including cursive attachment, measurement throws `FontWidthError` instead of returning a short width. WOFF, WOFF2, and font collections are not accepted.

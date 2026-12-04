@@ -16,12 +16,18 @@ const LIGATURE = 2
 
 export function measureGlyphs(font, text) {
   const glyphs = []
+  const codePoints = []
+  let cluster = 0
+  let utf16 = 0
   for (const character of text) {
     const glyphId = font.cmap(character.codePointAt(0))
     if (glyphId < 0 || glyphId >= font.advances.length) {
       throw new FontWidthError(`Character map points at glyph ${glyphId}, which has no advance`)
     }
-    glyphs.push({ id: glyphId, x: 0 })
+    glyphs.push({ id: glyphId, x: 0, cluster, clusterEnd: cluster + 1 })
+    codePoints.push({ index: utf16, mark: /^\p{M}$/u.test(character), character })
+    cluster += 1
+    utf16 += character.length
   }
   runLookups(font, glyphs, font.gsubEnabled, font.gsubLookups)
   runLookups(font, glyphs, font.gposEnabled, font.gposLookups)
@@ -33,7 +39,39 @@ export function measureGlyphs(font, text) {
     advances.push(advance)
     width += advance
   }
-  return { width, advances }
+  return { width, advances, characters: characterSpans(font, glyphs, codePoints) }
+}
+
+/**
+ * One entry per input code point. `start` and `end` are design-unit pen
+ * positions in the shaped line. A ligature's advance is shared by the base
+ * characters it came from. Combining marks keep a zero-width slot.
+ */
+function characterSpans(font, glyphs, codePoints) {
+  const widths = new Array(codePoints.length).fill(0)
+  for (const glyph of glyphs) {
+    const advance = font.advances[glyph.id] + glyph.x
+    const owners = []
+    for (let index = glyph.cluster; index < glyph.clusterEnd; index++) {
+      if (!codePoints[index]?.mark) owners.push(index)
+    }
+    const targets = owners.length ? owners : range(glyph.cluster, glyph.clusterEnd)
+    if (!targets.length) continue
+    const share = advance / targets.length
+    for (const target of targets) widths[target] += share
+  }
+  let pen = 0
+  return codePoints.map((codePoint, index) => {
+    const start = pen
+    pen += widths[index]
+    return { index: codePoint.index, character: codePoint.character, start, end: pen }
+  })
+}
+
+function range(start, end) {
+  const values = []
+  for (let index = start; index < end; index++) values.push(index)
+  return values
 }
 
 function runLookups(font, glyphs, enabled, lookups) {
@@ -77,15 +115,20 @@ function applySubtable(font, glyphs, index, lookup, subtable, lookups, depth) {
 function applySingle(glyphs, index, subtable) {
   const replacement = subtable.map.get(glyphs[index].id)
   if (replacement == null) return { matched: false }
-  glyphs[index] = { id: replacement, x: 0 }
+  glyphs[index] = { ...glyphs[index], id: replacement, x: 0 }
   return { matched: true, nextIndex: index + 1 }
 }
 
 function applyMultiple(glyphs, index, subtable) {
   const sequence = subtable.map.get(glyphs[index].id)
   if (!sequence) return { matched: false }
+  const source = glyphs[index]
   const map = mapAfterReplace(glyphs.length, index, sequence.length)
-  glyphs.splice(index, 1, ...sequence.map((id) => ({ id, x: 0 })))
+  glyphs.splice(
+    index,
+    1,
+    ...sequence.map((id) => ({ id, x: 0, cluster: source.cluster, clusterEnd: source.clusterEnd })),
+  )
   return { matched: true, nextIndex: index + 1, map }
 }
 
@@ -106,7 +149,13 @@ function applyLigature(font, glyphs, index, lookup, subtable) {
     }
     if (!matched) continue
     const map = mapAfterDelete(glyphs.length, indices.slice(1))
-    glyphs[index] = { id: ligature.glyph, x: 0 }
+    const last = glyphs[indices[indices.length - 1]]
+    glyphs[index] = {
+      id: ligature.glyph,
+      x: 0,
+      cluster: glyphs[index].cluster,
+      clusterEnd: last.clusterEnd,
+    }
     for (let remove = indices.length - 1; remove >= 1; remove--) glyphs.splice(indices[remove], 1)
     return { matched: true, nextIndex: index + 1, map }
   }
