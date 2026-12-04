@@ -1,6 +1,11 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const filePath = (url: URL) => {
+  const path = decodeURIComponent(url.pathname);
+  return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path;
+};
+
 export const normalizedBasePath = (value: string | undefined) => {
   const path = value?.trim() || '/';
   if (!path.startsWith('/') || !path.endsWith('/')) {
@@ -11,6 +16,11 @@ export const normalizedBasePath = (value: string | undefined) => {
 
 export default defineConfig(({ mode }) => ({
   base: normalizedBasePath(loadEnv(mode, '.', 'VITE_').VITE_BASE_PATH),
+  resolve: {
+    alias: {
+      '@chords/font-width': filePath(new URL('../font-width/src/index.js', import.meta.url)),
+    },
+  },
   plugins: [react(), {
     name: 'remove-development-service-worker',
     apply: 'serve',
