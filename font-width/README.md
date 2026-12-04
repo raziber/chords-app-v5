@@ -33,7 +33,7 @@ Open the live check with `npm run demo` and visit `http://localhost:5174/demo/`.
 
 `chordCenterIndex(font, lyrics, chord, left, options)` answers the other direction. `left` is the chord's left edge in those same units, and the result is the lyric character under the center.
 
-The demo page draws that: type a lyric line and a chord name, click the character the center should sit on, and the chord moves so its center stays there.
+The demo page draws that, then lays out the bundled demo song. Choose Inter, Roboto Mono, or Open Sans, and separate lyric and chord sizes. Keep the start or keep the center when those sizes differ.
 
 `chordLyricAnchors(font, lyrics, chords, options)` records a chart line against the lyrics. Each chord keeps its column, plus `start` and `center`. Both are `{ index, offset }`: a lyric character, and how far through that character's advance the point sits. `lyricAnchorX(stops, anchor)` turns a saved point back into design units for whatever font is current, so the chord stays over the same part of the same character.
 

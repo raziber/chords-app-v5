@@ -69,7 +69,8 @@ h2 {
   font-weight: 500;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid #c9c4b8;
@@ -80,6 +81,7 @@ h2 {
 }
 
 .field input:focus-visible,
+.field select:focus-visible,
 .size input:focus-visible {
   outline: 2px solid #111;
   outline-offset: 2px;
@@ -147,8 +149,7 @@ h2 {
   line-height: 1.45;
 }
 
-#sheet,
-#line-sheet {
+#sheet {
   position: relative;
   min-height: 96px;
 }
@@ -183,35 +184,43 @@ h2 {
   outline-offset: 2px;
 }
 
-#line-sheet[data-hold="start"] .center-mark,
-#line-sheet[data-hold="center"] .start-mark {
+#song-body[data-hold="start"] .center-mark,
+#song-body[data-hold="center"] .start-mark {
   opacity: 0.28;
 }
 
-.line-card {
-  overflow-x: auto;
-  margin-top: 4px;
-  padding: 12px 12px 16px;
-  border: 1px solid #e4dfd4;
-  border-radius: 12px;
-  background: #fff;
+.song-block {
+  margin: 0 0 22px;
 }
 
-#line-readout {
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-#line-readout li {
+.song-block h3 {
   margin: 0 0 8px;
-  color: #4d4a43;
-  line-height: 1.4;
+  color: #6b675f;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-#line-readout strong {
-  color: #1c1b17;
-  font-weight: 650;
+.song-row {
+  overflow-x: auto;
+  padding: 2px 0 10px;
+}
+
+.song-line {
+  position: relative;
+}
+
+.song-gap {
+  height: 12px;
+}
+
+.song-tab {
+  margin: 0 0 10px;
+  overflow-x: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .chord-name {
@@ -286,13 +295,3 @@ h2 {
   pointer-events: none;
 }
 
-#line-structure {
-  margin: 16px 0 0;
-  padding: 14px 16px;
-  overflow-x: auto;
-  border-radius: 10px;
-  background: #fff;
-  color: #1c1b17;
-  font-size: 13px;
-  line-height: 1.45;
-}

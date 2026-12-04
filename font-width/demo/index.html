@@ -52,21 +52,31 @@
       </div>
       <p id="center-readout" aria-live="polite"></p>
 
-      <h2>One song line</h2>
-      <p class="lead" id="line-lead"></p>
+      <h2>Song</h2>
+      <p class="lead" id="song-lead"></p>
       <div class="hold" role="group" aria-label="Which point stays put">
         <button type="button" id="hold-start">Keep the start</button>
         <button type="button" id="hold-center" aria-pressed="true">Keep the center</button>
       </div>
-      <label class="size">
-        <span>Chord size <output id="line-chord-size-label">32px</output></span>
-        <input id="line-chord-size" type="range" min="16" max="72" value="32" />
+      <label class="field">
+        <span>Font</span>
+        <select id="song-font">
+          <option value="inter">Inter</option>
+          <option value="roboto-mono">Roboto Mono</option>
+          <option value="open-sans">Open Sans</option>
+        </select>
       </label>
-      <div class="line-card">
-        <div id="line-sheet"></div>
+      <div class="pair">
+        <label class="size">
+          <span>Lyric size <output id="song-lyric-size-label">22px</output></span>
+          <input id="song-lyric-size" type="range" min="14" max="40" value="22" />
+        </label>
+        <label class="size">
+          <span>Chord size <output id="song-chord-size-label">22px</output></span>
+          <input id="song-chord-size" type="range" min="14" max="48" value="22" />
+        </label>
       </div>
-      <ul id="line-readout" aria-live="polite"></ul>
-      <pre id="line-structure"></pre>
+      <div id="song-body"></div>
     </main>
     <script type="module" src="./demo.js"></script>
   </body>

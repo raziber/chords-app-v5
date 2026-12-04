@@ -1,5 +1,5 @@
 import { characterStops, chordLyricAnchors, lyricAnchorX, measureText, parseFont, placeChordCenter } from "../src/index.js"
-import { songLine } from "./line.js"
+import { song } from "./song.js"
 
 const sample = document.querySelector("#sample")
 const size = document.querySelector("#size")
@@ -15,12 +15,13 @@ const lyricSizeLabel = document.querySelector("#lyric-size-label")
 const chordSizeLabel = document.querySelector("#chord-size-label")
 const sheet = document.querySelector("#sheet")
 const centerReadout = document.querySelector("#center-readout")
-const lineLead = document.querySelector("#line-lead")
-const lineChordSizeInput = document.querySelector("#line-chord-size")
-const lineChordSizeLabel = document.querySelector("#line-chord-size-label")
-const lineSheet = document.querySelector("#line-sheet")
-const lineReadout = document.querySelector("#line-readout")
-const lineStructure = document.querySelector("#line-structure")
+const songLead = document.querySelector("#song-lead")
+const songFontInput = document.querySelector("#song-font")
+const songLyricSizeInput = document.querySelector("#song-lyric-size")
+const songChordSizeInput = document.querySelector("#song-chord-size")
+const songLyricSizeLabel = document.querySelector("#song-lyric-size-label")
+const songChordSizeLabel = document.querySelector("#song-chord-size-label")
+const songBody = document.querySelector("#song-body")
 const holdStart = document.querySelector("#hold-start")
 const holdCenter = document.querySelector("#hold-center")
 
@@ -34,13 +35,30 @@ if (params.has("chordSize")) chordSizeInput.value = params.get("chordSize")
 let centerIndex = params.has("at") ? Number(params.get("at")) : 6
 let hold = params.get("hold") === "start" ? "start" : "center"
 
-const bytes = await fetch(new URL("../fixtures/Inter-Regular-latin.ttf", import.meta.url)).then((response) => {
-  if (!response.ok) throw new Error("Could not load the test font")
-  return response.arrayBuffer()
-})
-const font = parseFont(bytes)
-const face = new FontFace("Measured", bytes, { weight: "400", style: "normal" })
-document.fonts.add(await face.load())
+const fontFiles = {
+  inter: { label: "Inter", family: "SongInter", url: new URL("../fixtures/Inter-Regular-latin.ttf", import.meta.url) },
+  "roboto-mono": { label: "Roboto Mono", family: "SongRobotoMono", url: new URL("../fixtures/RobotoMono-Regular.ttf", import.meta.url) },
+  "open-sans": { label: "Open Sans", family: "SongOpenSans", url: new URL("../fixtures/OpenSans-Regular.ttf", import.meta.url) },
+}
+const fontBytes = Object.fromEntries(
+  await Promise.all(
+    Object.entries(fontFiles).map(async ([id, spec]) => {
+      const response = await fetch(spec.url)
+      if (!response.ok) throw new Error(`Could not load ${spec.label}`)
+      return [id, await response.arrayBuffer()]
+    }),
+  ),
+)
+const songFonts = Object.fromEntries(Object.keys(fontFiles).map((id) => [id, parseFont(fontBytes[id])]))
+await Promise.all(
+  Object.entries(fontFiles).map(async ([id, spec]) => {
+    const face = new FontFace(spec.family, fontBytes[id], { weight: "400", style: "normal" })
+    document.fonts.add(await face.load())
+    return id
+  }),
+)
+const bytes = fontBytes.inter
+const font = songFonts.inter
 
 sample.addEventListener("input", render)
 size.addEventListener("input", render)
@@ -48,7 +66,9 @@ lyricsInput.addEventListener("input", renderChord)
 chordInput.addEventListener("input", renderChord)
 lyricSizeInput.addEventListener("input", renderChord)
 chordSizeInput.addEventListener("input", renderChord)
-lineChordSizeInput.addEventListener("input", renderSongLine)
+songFontInput.addEventListener("change", renderSong)
+songLyricSizeInput.addEventListener("input", renderSong)
+songChordSizeInput.addEventListener("input", renderSong)
 holdStart.addEventListener("click", () => setHold("start"))
 holdCenter.addEventListener("click", () => setHold("center"))
 render()
@@ -167,85 +187,133 @@ function renderChord() {
   centerReadout.dataset.center = String(placed.center)
 }
 
-function renderSongLine() {
-  const lyricSize = 36
-  const chordSize = Number(lineChordSizeInput.value)
-  lineChordSizeLabel.textContent = `${chordSize}px`
-  const saved = chordLyricAnchors(font, songLine.lyrics, songLine.chords)
-  const stops = characterStops(font, songLine.lyrics)
-  const scale = lyricSize / font.unitsPerEm
+function renderSong() {
+  const choice = songFonts[songFontInput.value] ? songFontInput.value : "inter"
+  const measured = songFonts[choice]
+  const family = fontFiles[choice].family
+  const lyricSize = Number(songLyricSizeInput.value)
+  const chordSize = Number(songChordSizeInput.value)
+  songLyricSizeLabel.textContent = `${lyricSize}px`
+  songChordSizeLabel.textContent = `${chordSize}px`
+  songBody.dataset.hold = hold
+  songBody.replaceChildren()
+  const held = hold === "start" ? "The left edge stays on the black mark." : "The center stays on the orange mark."
+  songLead.textContent = `${song.title} — ${song.artist}. Black is the start. Orange is the center. ${held}`
+
+  for (const section of song.sections ?? []) {
+    const block = document.createElement("section")
+    block.className = "song-block"
+    const heading = document.createElement("h3")
+    heading.textContent = section.name || "Section"
+    block.append(heading)
+    for (const row of rowsOf(section.lines ?? [])) {
+      if (row.gap) {
+        const gap = document.createElement("div")
+        gap.className = "song-gap"
+        block.append(gap)
+        continue
+      }
+      if (row.tab) {
+        const tab = document.createElement("pre")
+        tab.className = "song-tab"
+        tab.textContent = row.tab.join("\n")
+        block.append(tab)
+        continue
+      }
+      block.append(drawLine(measured, family, lyricGrid(row.lyrics, row.chords), row.chords, lyricSize, chordSize))
+    }
+    songBody.append(block)
+  }
+}
+
+function rowsOf(lines) {
+  const rows = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (line.type === "chords" && lines[index + 1]?.type === "lyrics") {
+      rows.push({ chords: line.chords ?? [], lyrics: lines[index + 1].text ?? "" })
+      index += 1
+    } else if (line.type === "chords") rows.push({ chords: line.chords ?? [], lyrics: "" })
+    else if (line.type === "lyrics") rows.push({ chords: [], lyrics: line.text ?? "" })
+    else if (line.type === "tab") rows.push({ tab: line.lines ?? [] })
+    else if (line.type === "empty") rows.push({ gap: true })
+  }
+  return rows
+}
+
+function lyricGrid(text, chords) {
+  const need = Math.max(text.length, ...chords.map((chord) => (Number.isFinite(chord.position) ? chord.position + 1 : 0)), 0)
+  return text.length >= need ? text : text + " ".repeat(need - text.length)
+}
+
+function drawLine(measured, family, lyrics, chords, lyricSize, chordSize) {
+  const saved = chordLyricAnchors(measured, lyrics, chords)
+  const stops = characterStops(measured, lyrics)
+  const scale = lyricSize / measured.unitsPerEm
   const drawn = saved.chords.map((chord) => {
     const center = lyricAnchorX(stops, chord.center) * scale
     const start = lyricAnchorX(stops, chord.start) * scale
-    const width = (measureText(font, chord.chord) * chordSize) / font.unitsPerEm
+    const width = (measureText(measured, chord.chord) * chordSize) / measured.unitsPerEm
     const left = hold === "start" ? start : center - width / 2
     return { chord, center, start, left, width }
   })
   const lineEnd = (stops.at(-1)?.end ?? 0) * scale
   const origin = Math.max(0, ...drawn.map((item) => -item.left), 0)
-  const lineWidth = Math.max(lineEnd, ...drawn.map((item) => item.left + item.width)) + origin
-  const gap = 10
-  const lyricTop = chordSize + gap
-  lineSheet.dataset.hold = hold
-  lineSheet.style.width = `${Math.ceil(lineWidth + 8)}px`
-  lineSheet.style.height = `${lyricTop + lyricSize + 8}px`
-  lineSheet.replaceChildren()
+  const lineWidth = Math.max(lineEnd, ...drawn.map((item) => item.left + item.width), 0) + origin
+  const gap = 8
+  const lyricTop = chords.length ? chordSize + gap : 0
+  const row = document.createElement("div")
+  row.className = "song-row"
+  const sheet = document.createElement("div")
+  sheet.className = "song-line"
+  sheet.style.width = `${Math.ceil(lineWidth + 4)}px`
+  sheet.style.height = `${lyricTop + (lyrics.length ? lyricSize : 0) + 4}px`
 
-  const lyricLine = document.createElement("div")
-  lyricLine.className = "lyric-line"
-  lyricLine.textContent = songLine.lyrics
-  lyricLine.style.left = `${origin}px`
-  lyricLine.style.top = `${lyricTop}px`
-  lyricLine.style.fontSize = `${lyricSize}px`
-  lineSheet.append(lyricLine)
+  if (lyrics.length) {
+    const lyricLine = document.createElement("div")
+    lyricLine.className = "lyric-line"
+    lyricLine.textContent = lyrics
+    lyricLine.style.fontFamily = family
+    lyricLine.style.left = `${origin}px`
+    lyricLine.style.top = `${lyricTop}px`
+    lyricLine.style.fontSize = `${lyricSize}px`
+    sheet.append(lyricLine)
+  }
 
   for (const item of drawn) {
     const name = document.createElement("div")
     name.className = "chord-name"
     name.textContent = item.chord.chord
+    name.style.fontFamily = family
     name.style.left = `${item.left + origin}px`
     name.style.top = "0"
     name.style.fontSize = `${chordSize}px`
-    lineSheet.append(name)
+    sheet.append(name)
 
     const centerMark = document.createElement("div")
     centerMark.className = "center-mark"
     centerMark.style.left = `${item.center + origin}px`
     centerMark.style.top = "0"
     centerMark.style.height = `${lyricTop + lyricSize}px`
-    lineSheet.append(centerMark)
+    sheet.append(centerMark)
 
     const startMark = document.createElement("div")
     startMark.className = "start-mark"
     startMark.style.left = `${item.start + origin}px`
     startMark.style.top = `${lyricTop}px`
     startMark.style.height = `${lyricSize}px`
-    lineSheet.append(startMark)
+    sheet.append(startMark)
   }
 
-  const held = hold === "start" ? "The left edge stays on the black mark." : "The center stays on the orange mark."
-  lineLead.textContent = `${songLine.section} from the bundled demo song “${songLine.title}”. Black is the start. Orange is the center. ${held}`
-  lineReadout.replaceChildren(
-    ...saved.chords.map((chord) => {
-      const item = document.createElement("li")
-      item.innerHTML = `<strong>${escapeText(chord.chord)}</strong> starts on ${escapeText(labelFor(songLine.lyrics, chord.start))} · center on ${escapeText(labelFor(songLine.lyrics, chord.center))}`
-      return item
-    }),
-  )
-  lineStructure.textContent = JSON.stringify(saved, null, 2)
+  row.append(sheet)
+  return row
 }
 
 function setHold(value) {
   hold = value
   holdStart.setAttribute("aria-pressed", String(value === "start"))
   holdCenter.setAttribute("aria-pressed", String(value === "center"))
-  renderSongLine()
-}
-
-function labelFor(lyrics, anchor) {
-  if (anchor.index >= lyrics.length) return "past the end"
-  const character = lyrics[anchor.index] === " " ? "a space" : `“${lyrics[anchor.index]}”`
-  return `${character} (${anchor.index})`
+  renderSong()
 }
 
 function visible(character) {
