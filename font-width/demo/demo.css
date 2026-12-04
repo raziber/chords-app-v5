@@ -92,7 +92,7 @@ h2 {
 
 .stage {
   margin-top: 8px;
-  padding: 28px 8px 36px;
+  padding: 12px 0 20px;
   overflow-x: auto;
 }
 
@@ -147,9 +147,36 @@ h2 {
   line-height: 1.45;
 }
 
-#sheet {
+#sheet,
+#line-sheet {
   position: relative;
   min-height: 96px;
+}
+
+.line-card {
+  overflow-x: auto;
+  margin-top: 4px;
+  padding: 12px 12px 16px;
+  border: 1px solid #e4dfd4;
+  border-radius: 12px;
+  background: #fff;
+}
+
+#line-readout {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#line-readout li {
+  margin: 0 0 8px;
+  color: #4d4a43;
+  line-height: 1.4;
+}
+
+#line-readout strong {
+  color: #1c1b17;
+  font-weight: 650;
 }
 
 .chord-name {

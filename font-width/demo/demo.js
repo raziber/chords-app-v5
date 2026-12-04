@@ -216,13 +216,14 @@ function renderSongLine() {
     lineSheet.append(startMark)
   }
 
-  lineLead.textContent = `${songLine.section} from the bundled demo song “${songLine.title}”. The black mark is where the chord starts. The orange mark is its center. Both are saved on the lyrics, so another font can put them back on the same characters.`
-  const phrases = saved.chords.map((chord) => {
-    const start = labelFor(songLine.lyrics, chord.start)
-    const center = labelFor(songLine.lyrics, chord.center)
-    return `${chord.chord} starts on ${start} and its center is on ${center}`
-  })
-  lineReadout.textContent = `${phrases.join(". ")}.`
+  lineLead.textContent = `${songLine.section} from the bundled demo song “${songLine.title}”. Black is where the chord starts. Orange is its center.`
+  lineReadout.replaceChildren(
+    ...saved.chords.map((chord) => {
+      const item = document.createElement("li")
+      item.innerHTML = `<strong>${escapeText(chord.chord)}</strong> starts on ${escapeText(labelFor(songLine.lyrics, chord.start))} · center on ${escapeText(labelFor(songLine.lyrics, chord.center))}`
+      return item
+    }),
+  )
   lineStructure.textContent = JSON.stringify(saved, null, 2)
 }
 
