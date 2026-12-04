@@ -1,4 +1,5 @@
-import { characterStops, measureText, parseFont, placeChordCenter } from "../src/index.js"
+import { characterStops, chordLyricAnchors, lyricAnchorX, measureText, parseFont, placeChordCenter } from "../src/index.js"
+import { songLine } from "./line.js"
 
 const sample = document.querySelector("#sample")
 const size = document.querySelector("#size")
@@ -14,6 +15,12 @@ const lyricSizeLabel = document.querySelector("#lyric-size-label")
 const chordSizeLabel = document.querySelector("#chord-size-label")
 const sheet = document.querySelector("#sheet")
 const centerReadout = document.querySelector("#center-readout")
+const lineLead = document.querySelector("#line-lead")
+const lineChordSizeInput = document.querySelector("#line-chord-size")
+const lineChordSizeLabel = document.querySelector("#line-chord-size-label")
+const lineSheet = document.querySelector("#line-sheet")
+const lineReadout = document.querySelector("#line-readout")
+const lineStructure = document.querySelector("#line-structure")
 
 const params = new URLSearchParams(location.search)
 if (params.has("text")) sample.value = params.get("text")
@@ -38,8 +45,10 @@ lyricsInput.addEventListener("input", renderChord)
 chordInput.addEventListener("input", renderChord)
 lyricSizeInput.addEventListener("input", renderChord)
 chordSizeInput.addEventListener("input", renderChord)
+lineChordSizeInput.addEventListener("input", renderSongLine)
 render()
 renderChord()
+renderSongLine()
 sample.focus()
 sample.setSelectionRange(sample.value.length, sample.value.length)
 
@@ -151,6 +160,76 @@ function renderChord() {
   centerReadout.dataset.index = String(placed.index)
   centerReadout.dataset.left = String(placed.left)
   centerReadout.dataset.center = String(placed.center)
+}
+
+function renderSongLine() {
+  const lyricSize = 36
+  const chordSize = Number(lineChordSizeInput.value)
+  lineChordSizeLabel.textContent = `${chordSize}px`
+  const saved = chordLyricAnchors(font, songLine.lyrics, songLine.chords)
+  const stops = characterStops(font, songLine.lyrics)
+  const scale = lyricSize / font.unitsPerEm
+  const drawn = saved.chords.map((chord) => {
+    const center = lyricAnchorX(stops, chord.center) * scale
+    const start = lyricAnchorX(stops, chord.start) * scale
+    const width = (measureText(font, chord.chord) * chordSize) / font.unitsPerEm
+    return { chord, center, start, left: center - width / 2, width }
+  })
+  const lineEnd = (stops.at(-1)?.end ?? 0) * scale
+  const origin = Math.max(0, ...drawn.map((item) => -item.left), 0)
+  const lineWidth = Math.max(lineEnd, ...drawn.map((item) => item.left + item.width)) + origin
+  const gap = 10
+  const lyricTop = chordSize + gap
+  lineSheet.style.width = `${Math.ceil(lineWidth + 8)}px`
+  lineSheet.style.height = `${lyricTop + lyricSize + 8}px`
+  lineSheet.replaceChildren()
+
+  const lyricLine = document.createElement("div")
+  lyricLine.className = "lyric-line"
+  lyricLine.textContent = songLine.lyrics
+  lyricLine.style.left = `${origin}px`
+  lyricLine.style.top = `${lyricTop}px`
+  lyricLine.style.fontSize = `${lyricSize}px`
+  lineSheet.append(lyricLine)
+
+  for (const item of drawn) {
+    const name = document.createElement("div")
+    name.className = "chord-name"
+    name.textContent = item.chord.chord
+    name.style.left = `${item.left + origin}px`
+    name.style.top = "0"
+    name.style.fontSize = `${chordSize}px`
+    lineSheet.append(name)
+
+    const centerMark = document.createElement("div")
+    centerMark.className = "center-mark"
+    centerMark.style.left = `${item.center + origin}px`
+    centerMark.style.top = "0"
+    centerMark.style.height = `${lyricTop + lyricSize}px`
+    lineSheet.append(centerMark)
+
+    const startMark = document.createElement("div")
+    startMark.className = "start-mark"
+    startMark.style.left = `${item.start + origin}px`
+    startMark.style.top = `${lyricTop}px`
+    startMark.style.height = `${lyricSize}px`
+    lineSheet.append(startMark)
+  }
+
+  lineLead.textContent = `${songLine.section} from the bundled demo song “${songLine.title}”. The black mark is where the chord starts. The orange mark is its center. Both are saved on the lyrics, so another font can put them back on the same characters.`
+  const phrases = saved.chords.map((chord) => {
+    const start = labelFor(songLine.lyrics, chord.start)
+    const center = labelFor(songLine.lyrics, chord.center)
+    return `${chord.chord} starts on ${start} and its center is on ${center}`
+  })
+  lineReadout.textContent = `${phrases.join(". ")}.`
+  lineStructure.textContent = JSON.stringify(saved, null, 2)
+}
+
+function labelFor(lyrics, anchor) {
+  if (anchor.index >= lyrics.length) return "past the end"
+  const character = lyrics[anchor.index] === " " ? "a space" : `“${lyrics[anchor.index]}”`
+  return `${character} (${anchor.index})`
 }
 
 function visible(character) {

@@ -35,4 +35,6 @@ Open the live check with `npm run demo` and visit `http://localhost:5174/demo/`.
 
 The demo page draws that: type a lyric line and a chord name, click the character the center should sit on, and the chord moves so its center stays there.
 
+`chordLyricAnchors(font, lyrics, chords, options)` records a chart line against the lyrics. Each chord keeps its column, plus `start` and `center`. Both are `{ index, offset }`: a lyric character, and how far through that character's advance the point sits. `lyricAnchorX(stops, anchor)` turns a saved point back into design units for whatever font is current, so the chord stays over the same part of the same character.
+
 If a used layout lookup is not implemented, including cursive attachment, measurement throws `FontWidthError` instead of returning a short width. WOFF, WOFF2, and font collections are not accepted.

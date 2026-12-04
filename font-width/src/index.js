@@ -108,6 +108,94 @@ export function placeChordCenter(font, lyrics, chord, centerIndex = 0, options =
   return { left, center, index: indexAt(line.characters, lyricText, center) }
 }
 
+/**
+ * Save each chord against the lyric line.
+ *
+ * A catalog chord's `position` is the chart column where its left edge
+ * starts. This records that edge, and the center, as points on the lyrics.
+ * A point is `{ index, offset }`: the lyric character, and how far through
+ * that character's advance the point sits (0 at its start, 1 at its end).
+ * Another font keeps both points on the same part of the same characters.
+ * `options.lyricSize` and `options.chordSize` fix the ratio used to find
+ * the center. The default ratio is 1.
+ *
+ * @param {{ unitsPerEm: number } | Uint8Array | ArrayBuffer} font
+ * @param {string} lyrics
+ * @param {{ chord: string, position: number }[]} chords
+ * @param {{ lyricSize?: number, chordSize?: number }} [options]
+ * @returns {{ lyrics: string, chords: { chord: string, column: number, start: { index: number, offset: number }, center: { index: number, offset: number } }[] }}
+ */
+export function chordLyricAnchors(font, lyrics, chords, options = {}) {
+  const lyricText = asString(lyrics)
+  const parsed = unwrap(font)
+  const line = measureGlyphs(parsed, lyricText)
+  const lyricSize = options.lyricSize ?? 1
+  const chordSize = options.chordSize ?? lyricSize
+  if (!(lyricSize > 0) || !(chordSize > 0)) {
+    throw new FontWidthError("Lyric and chord sizes must be positive")
+  }
+  const ratio = chordSize / lyricSize
+  return {
+    lyrics: lyricText,
+    chords: (chords ?? []).map((chord) => {
+      const name = asString(chord.chord)
+      const column = Number.isFinite(chord.position) ? chord.position : 0
+      const startX = edgeAt(line.characters, lyricText, column)
+      const chordWidth = measureGlyphs(parsed, name).width * ratio
+      return {
+        chord: name,
+        column,
+        start: pointAt(line.characters, lyricText, startX),
+        center: pointAt(line.characters, lyricText, startX + chordWidth / 2),
+      }
+    }),
+  }
+}
+
+/**
+ * Design-unit position of a saved lyric point under the current font.
+ *
+ * @param {{ index: number, character: string, start: number, end: number }[]} stops
+ * @param {{ index: number, offset: number }} anchor
+ * @returns {number}
+ */
+export function lyricAnchorX(stops, anchor) {
+  if (!stops.length) return 0
+  if (!anchor || !Number.isFinite(anchor.index)) return 0
+  const last = stops[stops.length - 1]
+  if (anchor.index > last.index) return last.end
+  let stop = stops[0]
+  for (const candidate of stops) {
+    if (candidate.index <= anchor.index) stop = candidate
+    else break
+  }
+  const offset = Number.isFinite(anchor.offset) ? Math.min(1, Math.max(0, anchor.offset)) : 0
+  return stop.start + (stop.end - stop.start) * offset
+}
+
+function edgeAt(stops, lyrics, column) {
+  if (!stops.length || column <= 0) return 0
+  if (column >= lyrics.length) return stops[stops.length - 1].end
+  let start = 0
+  for (const stop of stops) {
+    if (stop.index <= column) start = stop.start
+    else break
+  }
+  return start
+}
+
+function pointAt(stops, lyrics, x) {
+  if (!stops.length) return { index: 0, offset: 0 }
+  if (x <= 0) return { index: stops[0].index, offset: 0 }
+  for (const stop of stops) {
+    if (x < stop.end) {
+      const width = stop.end - stop.start
+      return { index: stop.index, offset: width > 0 ? (x - stop.start) / width : 0 }
+    }
+  }
+  return { index: lyrics.length, offset: 0 }
+}
+
 function chordLayout(font, lyrics, chord, options) {
   const lyricText = asString(lyrics)
   const chordText = asString(chord)

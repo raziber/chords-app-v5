@@ -214,3 +214,23 @@ h2 {
   outline: 2px solid #111;
   outline-offset: 2px;
 }
+
+.start-mark {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: #1c1b17;
+  pointer-events: none;
+}
+
+#line-structure {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: #fff;
+  color: #1c1b17;
+  font-size: 13px;
+  line-height: 1.45;
+}

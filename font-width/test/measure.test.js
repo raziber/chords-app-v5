@@ -10,6 +10,8 @@ import {
   glyphAdvances,
   measureText,
   parseFont,
+  chordLyricAnchors,
+  lyricAnchorX,
   placeChordCenter,
 } from "../src/index.js"
 import { buildFont } from "./sfnt.js"
@@ -142,4 +144,32 @@ test("finds the lyric character under the chord center", () => {
   assert.equal(onV.center, 650)
   assert.equal(chordCenterIndex(font, "AV", "AAAA", onV.left), 1)
   assert.throws(() => placeChordCenter(font, "A", "A", 0, { lyricSize: 0 }), FontWidthError)
+})
+
+test("saves a chord start and center as points on the lyrics", () => {
+  const bytes = buildFont({
+    advances: [100, 500, 400],
+    characters: [
+      { code: 65, glyph: 1 },
+      { code: 66, glyph: 2 },
+    ],
+  })
+  const font = parseFont(bytes)
+  const placed = chordLyricAnchors(font, "AAAA", [
+    { chord: "B", position: 0 },
+    { chord: "B", position: 2 },
+  ])
+  assert.deepEqual(placed.chords[0], {
+    chord: "B",
+    column: 0,
+    start: { index: 0, offset: 0 },
+    center: { index: 0, offset: 0.4 },
+  })
+  assert.deepEqual(placed.chords[1].start, { index: 2, offset: 0 })
+  assert.deepEqual(placed.chords[1].center, { index: 2, offset: 0.4 })
+  const stops = characterStops(font, "AAAA")
+  assert.equal(lyricAnchorX(stops, placed.chords[1].center), 1200)
+  const wider = chordLyricAnchors(font, "AAAA", [{ chord: "B", position: 0 }], { lyricSize: 10, chordSize: 20 })
+  assert.deepEqual(wider.chords[0].center, { index: 0, offset: 0.8 })
+  assert.deepEqual(wider.chords[0].start, { index: 0, offset: 0 })
 })

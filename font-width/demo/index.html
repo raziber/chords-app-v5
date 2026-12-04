@@ -51,6 +51,18 @@
         <div id="sheet"></div>
       </div>
       <p id="center-readout" aria-live="polite"></p>
+
+      <h2>One song line</h2>
+      <p class="lead" id="line-lead"></p>
+      <label class="size">
+        <span>Chord size on this line <output id="line-chord-size-label">32px</output></span>
+        <input id="line-chord-size" type="range" min="16" max="72" value="32" />
+      </label>
+      <div class="stage">
+        <div id="line-sheet"></div>
+      </div>
+      <p id="line-readout" aria-live="polite"></p>
+      <pre id="line-structure"></pre>
     </main>
     <script type="module" src="./demo.js"></script>
   </body>
