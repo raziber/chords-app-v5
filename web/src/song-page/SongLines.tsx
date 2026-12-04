@@ -157,14 +157,18 @@ function MeasuredChordedLine({
   showText: boolean;
 }) {
   const names = chords.map(chord => transposeChord(chord.chord, steps));
-  const rows = layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, width, showText);
+  const fitted = layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, width, showText);
+  const overhang = rtl ? 0 : Math.max(0, ...fitted.flatMap(row => row.chords.map(chord => -chord.left)), 0);
+  const rows = overhang > 0
+    ? layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, Math.max(1, width - overhang), showText)
+    : fitted;
   return (
-    <div className="chorded-line">
+    <div className="chorded-line measured-chords">
       {rows.map((row, index) => {
         const shift = rtl ? 0 : Math.max(0, ...row.chords.map(chord => -chord.left), 0);
-        const box = rtl ? row.box : width + shift;
+        const box = rtl ? row.box : undefined;
         return (
-          <div key={index} style={rtl ? { width: box, minWidth: box } : { minWidth: box }}>
+          <div key={index} style={rtl ? { width: box, minWidth: box } : { width: "100%", minWidth: 0 }}>
             <div className="chords">
               {row.chords.map((chord, chordIndex) => (
                 <button
