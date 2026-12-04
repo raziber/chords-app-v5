@@ -112,7 +112,8 @@ export function placeChordCenter(font, lyrics, chord, centerIndex = 0, options =
  * Save each chord against the lyric line.
  *
  * A catalog chord's `position` is the chart column where its left edge
- * starts. This records that edge, and the center, as points on the lyrics.
+ * starts. A zero-width mark does not take a column. This records that
+ * edge, and the center, as points on the lyrics.
  * A point is `{ index, offset }`: the lyric character, and how far through
  * that character's advance the point sits (0 at its start, 1 at its end).
  * Another font keeps both points on the same part of the same characters.
@@ -173,15 +174,15 @@ export function lyricAnchorX(stops, anchor) {
   return stop.start + (stop.end - stop.start) * offset
 }
 
-function edgeAt(stops, lyrics, column) {
+function edgeAt(stops, _lyrics, column) {
   if (!stops.length || column <= 0) return 0
-  if (column >= lyrics.length) return stops[stops.length - 1].end
-  let start = 0
+  let seen = 0
   for (const stop of stops) {
-    if (stop.index <= column) start = stop.start
-    else break
+    if (stop.end === stop.start) continue
+    if (seen === column) return stop.start
+    seen += 1
   }
-  return start
+  return stops[stops.length - 1].end
 }
 
 function pointAt(stops, lyrics, x) {

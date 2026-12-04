@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SongFont } from "../hebrewFont";
 import { transposeChord } from "../music";
-import { layoutChordRows, measuredChordsSupported, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
+import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
 import { displayFont, loadReaderFonts, referenceFont, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
 import type { ChordShape, Line } from "../types";
@@ -30,7 +30,6 @@ export function SongLines({
   const [columns, setColumns] = useState(48);
   const [width, setWidth] = useState(0);
   const [fonts, setFonts] = useState<ReaderFonts>();
-  const supported = measuredChordsSupported(rtl, lines);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -44,13 +43,12 @@ export function SongLines({
     return () => observer.disconnect();
   }, [lyricSize]);
   useEffect(() => {
-    if (!supported) return;
     let live = true;
     loadReaderFonts().then(loaded => { if (live) setFonts(loaded); }).catch(() => undefined);
     return () => { live = false; };
-  }, [supported]);
-  const saved = useMemo(() => supported && fonts ? saveLineAnchors(lines, referenceFont(fonts)) : undefined, [supported, fonts, lines]);
-  const measured = supported && fonts ? displayFont(fonts, songFont) : undefined;
+  }, []);
+  const saved = useMemo(() => fonts ? saveLineAnchors(lines, referenceFont(fonts, rtl), rtl) : undefined, [fonts, lines, rtl]);
+  const measured = fonts ? displayFont(fonts, songFont) : undefined;
   const rendered: import("react").ReactNode[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
@@ -122,13 +120,13 @@ export function SongLines({
   );
 }
 
-function saveLineAnchors(lines: Line[], font: LayoutFont): Map<number, SavedChord[]> {
+function saveLineAnchors(lines: Line[], font: LayoutFont, rtl: boolean): Map<number, SavedChord[]> {
   const saved = new Map<number, SavedChord[]>();
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line.type !== "chords") continue;
     const lyrics = lines[index + 1]?.type === "lyrics" ? lines[index + 1].text ?? "" : "";
-    saved.set(index, saveChordAnchors(font, lyrics, line.chords ?? []));
+    saved.set(index, saveChordAnchors(font, lyrics, line.chords ?? [], rtl));
   }
   return saved;
 }
@@ -163,9 +161,10 @@ function MeasuredChordedLine({
   return (
     <div className="chorded-line">
       {rows.map((row, index) => {
-        const shift = Math.max(0, ...row.chords.map(chord => -chord.left), 0);
+        const shift = rtl ? 0 : Math.max(0, ...row.chords.map(chord => -chord.left), 0);
+        const box = rtl ? row.box : width + shift;
         return (
-          <div key={index} style={{ minWidth: width + shift }}>
+          <div key={index} style={rtl ? { width: box, minWidth: box } : { minWidth: box }}>
             <div className="chords">
               {row.chords.map((chord, chordIndex) => (
                 <button

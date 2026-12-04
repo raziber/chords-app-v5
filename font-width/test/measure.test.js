@@ -172,4 +172,13 @@ test("saves a chord start and center as points on the lyrics", () => {
   const wider = chordLyricAnchors(font, "AAAA", [{ chord: "B", position: 0 }], { lyricSize: 10, chordSize: 20 })
   assert.deepEqual(wider.chords[0].center, { index: 0, offset: 0.8 })
   assert.deepEqual(wider.chords[0].start, { index: 0, offset: 0 })
+  const marked = parseFont(buildFont({
+    advances: [100, 500, 0],
+    characters: [
+      { code: 65, glyph: 1 },
+      { code: 0x0301, glyph: 2 },
+    ],
+  }))
+  const withMark = chordLyricAnchors(marked, "A\u0301A", [{ chord: "A", position: 1 }])
+  assert.deepEqual(withMark.chords[0].start, { index: 2, offset: 0 })
 })
