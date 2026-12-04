@@ -23,6 +23,8 @@ const pixels = (units * fontSize) / font.unitsPerEm
 
 `pixels` is the layout width a browser uses for line breaking when kerning and common ligatures stay at their defaults and letter-spacing is zero. Set a box to that width and the text occupies it. Glyphs can still paint slightly outside the box when their outlines overhang the advance, which is the same thing a browser does. Browsers may then round the used width by a fraction of a device pixel.
 
+Open the live check with `npm run demo` and visit `http://localhost:5174/demo/`. The box width comes only from `measureText`, and it updates as you type.
+
 `glyphAdvances(font, text)` returns each shaped glyph's advance. The text width is their sum.
 
 If a used layout lookup is not implemented, including cursive attachment, measurement throws `FontWidthError` instead of returning a short width. WOFF, WOFF2, and font collections are not accepted.

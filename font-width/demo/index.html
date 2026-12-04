@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Font width</title>
+    <link rel="stylesheet" href="./demo.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Font width</h1>
+      <p class="lead">The box is exactly as wide as the font file says. Type and it updates immediately.</p>
+      <label class="field">
+        <span>Text</span>
+        <input id="sample" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="AV To (A) ->" />
+      </label>
+      <label class="size">
+        <span>Size <output id="size-label">64px</output></span>
+        <input id="size" type="range" min="16" max="128" value="64" />
+      </label>
+      <div class="stage">
+        <div id="box"><span id="ink"></span></div>
+      </div>
+      <p id="readout" aria-live="polite"></p>
+    </main>
+    <script type="module" src="./demo.js"></script>
+  </body>
+</html>
