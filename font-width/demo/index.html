@@ -54,6 +54,10 @@
 
       <h2>One song line</h2>
       <p class="lead" id="line-lead"></p>
+      <div class="hold" role="group" aria-label="Which point stays put">
+        <button type="button" id="hold-start">Keep the start</button>
+        <button type="button" id="hold-center" aria-pressed="true">Keep the center</button>
+      </div>
       <label class="size">
         <span>Chord size <output id="line-chord-size-label">32px</output></span>
         <input id="line-chord-size" type="range" min="16" max="72" value="32" />

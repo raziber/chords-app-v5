@@ -153,6 +153,41 @@ h2 {
   min-height: 96px;
 }
 
+.hold {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 0 16px;
+}
+
+.hold button {
+  padding: 10px 12px;
+  border: 1px solid #c9c4b8;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hold button[aria-pressed="true"] {
+  background: #111;
+  border-color: #111;
+  color: #fff;
+}
+
+.hold button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+#line-sheet[data-hold="start"] .center-mark,
+#line-sheet[data-hold="center"] .start-mark {
+  opacity: 0.28;
+}
+
 .line-card {
   overflow-x: auto;
   margin-top: 4px;
