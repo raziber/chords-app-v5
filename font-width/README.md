@@ -29,8 +29,10 @@ Open the live check with `npm run demo` and visit `http://localhost:5174/demo/`.
 
 `characterStops(font, text)` returns the pen position of every input character in that shaped line. A ligature's advance is shared by the base characters it replaced. A combining mark keeps a zero-width slot, so the accent does not move the next letter.
 
-`chordCenterIndex(font, lyrics, chord, startIndex, { lyricSize, chordSize })` is the string index of the lyric character under the center of a chord. The chord's left edge lines up with the lyric character at `startIndex`. The two sizes are in the same unit; only their ratio matters. A center that lands on a boundary belongs to the character that starts there. Past the last character, the result is `lyrics.length`.
+`placeChordCenter(font, lyrics, chord, centerIndex, { lyricSize, chordSize })` places a chord so its center lies on one lyric character. The center is the middle of that character's advance. The result is `{ left, center, index }`: `left` is the chord's left edge in the lyric line's design units, and `index` is the character under the center. A wider chord, or a larger chord size, moves `left` and leaves the center on the same character. A zero-width mark cannot hold the center, so it stays on the nearest character that has width.
 
-The demo page draws that: type a lyric line and a chord name, click the character where the chord starts, and the character under the center is highlighted.
+`chordCenterIndex(font, lyrics, chord, left, options)` answers the other direction. `left` is the chord's left edge in those same units, and the result is the lyric character under the center.
+
+The demo page draws that: type a lyric line and a chord name, click the character the center should sit on, and the chord moves so its center stays there.
 
 If a used layout lookup is not implemented, including cursive attachment, measurement throws `FontWidthError` instead of returning a short width. WOFF, WOFF2, and font collections are not accepted.

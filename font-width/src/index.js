@@ -66,21 +66,49 @@ export function characterStops(font, text) {
 /**
  * String index of the lyric character under the center of a chord.
  *
- * The chord's left edge lines up with the lyric character at `startIndex`
- * (a UTF-16 index). The center sits half the chord's advance to the right
- * of that edge. `lyricSize` and `chordSize` share a unit; only their ratio
- * changes the result. A center that lands on a boundary belongs to the
- * character that starts there. Past the end of the line, the result is
- * `lyrics.length`.
+ * `left` is the chord's left edge in the lyric line's design units. The
+ * center is half the chord's advance to the right of that edge, with the
+ * chord advance scaled by `chordSize / lyricSize`. A center that lands on a
+ * boundary belongs to the character that starts there. Past the end of the
+ * line, the result is `lyrics.length`.
  *
  * @param {{ unitsPerEm: number } | Uint8Array | ArrayBuffer} font
  * @param {string | Array<string | number>} lyrics
  * @param {string | Array<string | number>} chord
- * @param {number} [startIndex]
+ * @param {number} [left]
  * @param {{ lyricSize?: number, chordSize?: number }} [options]
  * @returns {number}
  */
-export function chordCenterIndex(font, lyrics, chord, startIndex = 0, options = {}) {
+export function chordCenterIndex(font, lyrics, chord, left = 0, options = {}) {
+  const { lyricText, chordWidth, line } = chordLayout(font, lyrics, chord, options)
+  const edge = Number.isFinite(left) ? left : 0
+  return indexAt(line.characters, lyricText, edge + chordWidth / 2)
+}
+
+/**
+ * Place a chord so its center lies on one lyric character.
+ *
+ * `centerIndex` is the character the center must sit on. The center is the
+ * middle of that character's advance, and `left` is the chord's left edge
+ * in the same design units. Changing the chord name or the size ratio moves
+ * `left` and leaves the center on that character. A zero-width mark cannot
+ * hold the center, so it stays on the nearest character that has width.
+ *
+ * @param {{ unitsPerEm: number } | Uint8Array | ArrayBuffer} font
+ * @param {string | Array<string | number>} lyrics
+ * @param {string | Array<string | number>} chord
+ * @param {number} [centerIndex]
+ * @param {{ lyricSize?: number, chordSize?: number }} [options]
+ * @returns {{ left: number, center: number, index: number }}
+ */
+export function placeChordCenter(font, lyrics, chord, centerIndex = 0, options = {}) {
+  const { lyricText, chordWidth, line } = chordLayout(font, lyrics, chord, options)
+  const center = centerOf(line.characters, centerIndex)
+  const left = center - chordWidth / 2
+  return { left, center, index: indexAt(line.characters, lyricText, center) }
+}
+
+function chordLayout(font, lyrics, chord, options) {
   const lyricText = asString(lyrics)
   const chordText = asString(chord)
   const lyricSize = options.lyricSize ?? 1
@@ -89,22 +117,27 @@ export function chordCenterIndex(font, lyrics, chord, startIndex = 0, options = 
     throw new FontWidthError("Lyric and chord sizes must be positive")
   }
   const parsed = unwrap(font)
-  const line = measureGlyphs(parsed, lyricText)
-  const left = anchorStart(line.characters, lyricText, startIndex)
-  const chordWidth = measureGlyphs(parsed, chordText).width * (chordSize / lyricSize)
-  return indexAt(line.characters, lyricText, left + chordWidth / 2)
+  return {
+    lyricText,
+    line: measureGlyphs(parsed, lyricText),
+    chordWidth: measureGlyphs(parsed, chordText).width * (chordSize / lyricSize),
+  }
 }
 
-function anchorStart(stops, lyrics, startIndex) {
-  const index = Number.isFinite(startIndex) ? startIndex : 0
-  if (!stops.length || index <= 0) return 0
-  if (index >= lyrics.length) return stops[stops.length - 1].end
-  let start = 0
+function centerOf(stops, centerIndex) {
+  if (!stops.length) return 0
+  const index = Number.isFinite(centerIndex) ? centerIndex : 0
+  let chosen = stops[0]
   for (const stop of stops) {
-    if (stop.index <= index) start = stop.start
+    if (stop.index <= index) chosen = stop
     else break
   }
-  return start
+  const withWidth = stops.filter((stop) => stop.end > stop.start)
+  if (chosen.end > chosen.start) return (chosen.start + chosen.end) / 2
+  const before = withWidth.filter((stop) => stop.index <= chosen.index).at(-1)
+  const after = withWidth.find((stop) => stop.index >= chosen.index)
+  const target = before ?? after ?? chosen
+  return (target.start + target.end) / 2
 }
 
 function indexAt(stops, lyrics, center) {

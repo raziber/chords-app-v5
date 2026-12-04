@@ -10,6 +10,7 @@ import {
   glyphAdvances,
   measureText,
   parseFont,
+  placeChordCenter,
 } from "../src/index.js"
 import { buildFont } from "./sfnt.js"
 
@@ -93,8 +94,13 @@ test("matches HarfBuzz advances for Latin Inter text", () => {
   assert.equal(accented[0].end, 1194)
   assert.equal(accented[1].start, 1194)
   assert.equal(accented[1].end, 1194)
-  assert.equal(chordCenterIndex(font, "->x", "A", 0), 0)
-  assert.equal(chordCenterIndex(font, "->x", "AV", 0), 1)
+  const onHyphen = placeChordCenter(font, "->x", "AVATAR", 0)
+  const onGreater = placeChordCenter(font, "->x", "AVATAR", 1)
+  assert.equal(onHyphen.index, 0)
+  assert.equal(onGreater.index, 1)
+  assert.equal(chordCenterIndex(font, "->x", "AVATAR", onHyphen.left), 0)
+  assert.equal(chordCenterIndex(font, "->x", "AVATAR", onGreater.left), 1)
+  assert.equal(placeChordCenter(font, "e\u0301x", "A", 1).index, 0)
   assert.deepEqual(glyphAdvances(font, "->"), [1954])
   assert.deepEqual(glyphAdvances(font, "(A)"), [747, 1413, 747])
   assert.deepEqual(glyphAdvances(font, "i\u0307"), [496, 0])
@@ -117,14 +123,23 @@ test("finds the lyric character under the chord center", () => {
       [1, 400, 900],
     ],
   )
-  assert.equal(chordCenterIndex(font, "AAAA", "A", 0), 0)
-  assert.equal(chordCenterIndex(font, "AAAA", "AA", 0), 1)
-  assert.equal(chordCenterIndex(font, "AAAA", "A", 2), 2)
-  assert.equal(chordCenterIndex(font, "AAAA", "AA", 2), 3)
-  assert.equal(chordCenterIndex(font, "AAAA", "AAAA", 2), 4)
-  assert.equal(chordCenterIndex(font, "AAAA", "", 2), 2)
-  assert.equal(chordCenterIndex(font, "", "A", 0), 0)
-  assert.equal(chordCenterIndex(font, "AV", "AV", 0), 1)
-  assert.equal(chordCenterIndex(font, "AAAA", "A", 0, { lyricSize: 10, chordSize: 20 }), 1)
-  assert.throws(() => chordCenterIndex(font, "A", "A", 0, { lyricSize: 0 }), FontWidthError)
+  const onThird = placeChordCenter(font, "AAAA", "AAAA", 2)
+  assert.equal(onThird.index, 2)
+  assert.equal(onThird.center, 1250)
+  assert.equal(onThird.left, 250)
+  assert.equal(chordCenterIndex(font, "AAAA", "AAAA", onThird.left), 2)
+  const wider = placeChordCenter(font, "AAAA", "A", 2, { lyricSize: 10, chordSize: 20 })
+  assert.equal(wider.index, 2)
+  assert.equal(wider.center, 1250)
+  assert.equal(wider.left, 750)
+  const onFirst = placeChordCenter(font, "AAAA", "AAAA", 0)
+  assert.equal(onFirst.index, 0)
+  assert.equal(onFirst.left, -750)
+  assert.equal(placeChordCenter(font, "AAAA", "", 2).left, 1250)
+  assert.equal(placeChordCenter(font, "", "A", 0).index, 0)
+  const onV = placeChordCenter(font, "AV", "AAAA", 1)
+  assert.equal(onV.index, 1)
+  assert.equal(onV.center, 650)
+  assert.equal(chordCenterIndex(font, "AV", "AAAA", onV.left), 1)
+  assert.throws(() => placeChordCenter(font, "A", "A", 0, { lyricSize: 0 }), FontWidthError)
 })
