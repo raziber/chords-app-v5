@@ -26,6 +26,5 @@ describe('page layout', () => {
     expect(reader).toMatch(/--chord-lyric-gap/);
     expect(reader).toMatch(/--line-gap/);
     expect(reader).toMatch(/--section-gap/);
-    expect(reader).toMatch(/\.sheet\.show-spacing-boxes \.chords\{outline:1px solid var\(--accent\)/);
   });
 });

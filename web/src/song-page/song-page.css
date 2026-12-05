@@ -5,10 +5,6 @@
 .sheet .measured-row,.sheet .chorded-line:not(:has(.measured-row)),.sheet .song-lines>pre,.sheet .empty-line{margin:0 0 var(--line-gap,14px)}
 .sheet .chorded-line .chords:has(+ pre){margin-bottom:var(--chord-lyric-gap,6px)}
 .sheet .empty-line{height:var(--lyrics-font-size,15px)}
-.sheet.show-spacing-boxes .chords{outline:1px solid var(--accent);outline-offset:-1px}
-.sheet.show-spacing-boxes pre,.sheet.show-spacing-boxes h3{outline:1px solid #f4f3ec;outline-offset:-1px}
-.sheet.show-spacing-boxes .empty-line{outline:1px dashed #f4f3ec}
-.setting input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .song-versions-menu .song-actions-panel>a.song-action-source{display:flex;align-items:center;text-decoration:none;color:inherit}
 @media(max-width:759px){.song-versions-menu .song-actions-panel>a.song-action-source{gap:17px;min-height:49px;padding:4px 0;color:#e0e0e0;font-size:16px;font-weight:400;letter-spacing:.03em}.song-action-source::before{content:"\2197";display:grid;place-items:center;flex:0 0 40px;color:#898989;font-size:24px}}
 @media(min-width:760px){.song-versions-menu .song-actions-panel>a.song-action-source{gap:12px;min-height:40px;padding:8px 12px;border-radius:2px;font-size:14px;font-weight:600}.song-action-source::before{content:"\2197";width:16px;color:#898989}.song-action-source:hover,.song-action-source:focus-visible{background:#3e3e3e}}

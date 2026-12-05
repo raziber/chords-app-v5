@@ -43,7 +43,6 @@ type Props = {
   recommendationDiscovery?: number;
   songFont: SongFont;
   displayPreferences: ReaderDisplayPreferences;
-  showSpacingBoxes?: boolean;
   queue: SongQueue;
   onBack: () => void;
   onSong: (song: Song, fallback?: Song[], source?: string) => void;
@@ -86,7 +85,6 @@ export function SongPage({
   onSavePersonal,
   onRestoreOriginal,
   onSubmitCorrection,
-  showSpacingBoxes = false,
 }: Props) {
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
@@ -282,7 +280,7 @@ export function SongPage({
           </section>
           <div className="song-page-content-grid">
             <div
-              className={`sheet hebrew-font-${songFont} song-font-${songFont}${showSpacingBoxes ? " show-spacing-boxes" : ""}`}
+              className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
               dir={direction}
               style={
                 {
