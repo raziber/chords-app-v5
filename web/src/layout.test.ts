@@ -25,6 +25,8 @@ describe('page layout', () => {
     expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\)/);
     expect(reader).toMatch(/--chord-lyric-gap/);
     expect(reader).toMatch(/--line-gap/);
-    expect(reader).toMatch(/--section-gap/);
+    expect(reader).toMatch(/--heading-gap/);
+    expect(reader).toMatch(/\.sheet\.sheet \.song-lines>:last-child:not\(:has\(\.measured-row\)\),\.sheet\.sheet \.song-lines>:last-child \.measured-row:last-child\{margin-bottom:var\(--section-end-gap/);
+    expect(reader).toMatch(/\.sheet\.sheet section\{margin:0\}/);
   });
 });

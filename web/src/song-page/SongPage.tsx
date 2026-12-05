@@ -16,7 +16,7 @@ import { ArtistScreen } from "../ArtistScreen";
 import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
-import { sourceFontForSong, type SongFont } from "../hebrewFont";
+import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { Metronome } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
@@ -42,6 +42,7 @@ type Props = {
   history?: Song[];
   recommendationDiscovery?: number;
   songFont: SongFont;
+  headingFont: SongFont;
   displayPreferences: ReaderDisplayPreferences;
   queue: SongQueue;
   onBack: () => void;
@@ -68,6 +69,7 @@ export function SongPage({
   history = [],
   recommendationDiscovery = 50,
   songFont,
+  headingFont,
   displayPreferences,
   queue,
   onBack,
@@ -288,7 +290,10 @@ export function SongPage({
                   "--chord-font-size": `${displayPreferences.chords}px`,
                   "--chord-lyric-gap": `${displayPreferences.chordGap}px`,
                   "--line-gap": `${displayPreferences.lineGap}px`,
-                  "--section-gap": `${displayPreferences.sectionGap}px`,
+                  "--heading-gap": `${displayPreferences.headingGap}px`,
+                  "--section-end-gap": `${displayPreferences.sectionEnd}px`,
+                  "--heading-font-size": `${displayPreferences.heading}px`,
+                  "--heading-font-family": songFontFamily[headingFont],
                 } as CSSProperties
               }
             >
