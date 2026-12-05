@@ -31,6 +31,8 @@
 .measured-chords pre{min-width:0;width:100%}
 .measured-row.has-chord-gap{overflow-x:auto}
 .measured-row.has-chord-gap pre{max-width:none;overflow:visible}
+.chorded-line,.measured-chords.has-wide-row,.measured-row.has-chord-gap{scrollbar-width:none}
+.chorded-line::-webkit-scrollbar,.measured-chords.has-wide-row::-webkit-scrollbar,.measured-row.has-chord-gap::-webkit-scrollbar{height:0}
 .chord-gap{display:inline-block}
 
 .queue-backdrop{animation:queue-fade-in 220ms ease both}.queue-sheet{overscroll-behavior:contain;animation:queue-slide-in 220ms ease both}.queue-backdrop.is-closing{animation:queue-fade-out 220ms ease both}.queue-backdrop.is-closing .queue-sheet{animation:queue-slide-out 220ms ease both;pointer-events:none}
