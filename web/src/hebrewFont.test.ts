@@ -9,6 +9,8 @@ describe('song font preferences', () => {
 
   it('rejects fonts that are not offered for a script', () => {
     expect(isCompatibleFont('cousine', 'hebrew')).toBe(true);
+    expect(isCompatibleFont('assistant', 'hebrew')).toBe(true);
+    expect(isCompatibleFont('assistant', 'latin')).toBe(false);
     expect(isCompatibleFont('cousine', 'latin')).toBe(false);
     expect(getFontPreferences({ getItem: () => 'comic-sans' })).toEqual({ hebrew: 'cousine', latin: 'roboto-mono' });
   });

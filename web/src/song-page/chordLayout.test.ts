@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from "node:fs";
-import { characterStops, lyricAnchorX, parseFont } from "@chords/font-width";
+import { characterStops, lyricAnchorX, measureText, parseFont } from "@chords/font-width";
 import { layoutChordRows, saveChordAnchors } from "./chordLayout";
 
 const roboto = parseFont(readFileSync(new URL("../../../font-width/fixtures/RobotoMono-Regular.ttf", import.meta.url)));
 const inter = parseFont(readFileSync(new URL("../../../font-width/fixtures/Inter-Regular-latin.ttf", import.meta.url)));
 const cousine = parseFont(readFileSync(new URL("../../../font-width/fixtures/Cousine-Hebrew.ttf", import.meta.url)));
 const openSans = parseFont(readFileSync(new URL("../../../font-width/fixtures/OpenSans-Regular.ttf", import.meta.url)));
+const assistant = parseFont(readFileSync(new URL("../../../font-width/fixtures/Assistant-Regular.ttf", import.meta.url)));
 
 const lyrics = "Paper moons above the street";
 
@@ -35,6 +36,11 @@ describe("saved chord anchors", () => {
     expect(largerChord.left + largerChord.width / 2).toBeCloseTo(fittedChord.left + fittedChord.width / 2, 5);
     const stops = characterStops(inter, lyrics);
     expect(lyricAnchorX(stops, saved[0].center) * (22 / inter.unitsPerEm)).toBeCloseTo(fittedChord.left + fittedChord.width / 2, 5);
+  });
+
+  it("measures Hebrew lyrics in Assistant Regular", () => {
+    expect(measureText(assistant, "שלום")).toBe(1910);
+    expect(measureText(assistant, "Am")).toBeGreaterThan(0);
   });
 
   it("keeps a Hebrew chord on the reader's column and on that character in another font", () => {

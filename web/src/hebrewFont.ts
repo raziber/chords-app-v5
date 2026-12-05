@@ -1,12 +1,13 @@
 import type { Song } from './types';
 
 export type FontScript = 'hebrew' | 'latin';
-export type SongFont = 'cousine' | 'open-sans' | 'roboto-mono' | 'inter';
+export type SongFont = 'cousine' | 'assistant' | 'open-sans' | 'roboto-mono' | 'inter';
 export type FontPreferences = Record<FontScript, SongFont>;
 
 export const fontOptions: Record<FontScript, { value: SongFont; label: string }[]> = {
   hebrew: [
     { value: 'cousine', label: 'Cousine' },
+    { value: 'assistant', label: 'Assistant' },
     { value: 'open-sans', label: 'Open Sans' },
   ],
   latin: [

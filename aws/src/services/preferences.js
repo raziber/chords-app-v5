@@ -2,7 +2,7 @@ import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 
 const PREFERENCE_KEY = "PREFERENCES";
 const DEFAULTS = { fonts: { hebrew: "cousine", latin: "roboto-mono" }, display: { lyrics: 15, chords: 15 } };
-const fonts = { hebrew: new Set(["cousine", "open-sans"]), latin: new Set(["roboto-mono", "inter"]) };
+const fonts = { hebrew: new Set(["cousine", "assistant", "open-sans"]), latin: new Set(["roboto-mono", "inter"]) };
 
 /** Stores only the supported account preferences in the user's existing library partition. */
 export async function getPreferences(repository, userId) {
