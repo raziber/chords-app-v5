@@ -54,7 +54,9 @@ export function SongLines({
   const rendered: import("react").ReactNode[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (line.type === "chords" && lines[index + 1]?.type === "lyrics") {
+    // Blank chart lines are not drawn. The line gap is the space between the lines that remain.
+    if (line.type === "empty" || (line.type === "lyrics" && !(line.text ?? "").trim())) continue;
+    if (line.type === "chords" && lines[index + 1]?.type === "lyrics" && (lines[index + 1].text ?? "").trim()) {
       const anchors = saved?.get(index);
       rendered.push(
         measured && anchors && width > 0 ? (
@@ -194,7 +196,7 @@ function MeasuredChordedLine({
                 </button>
               ))}
             </div>
-            {row.showText ? (
+            {row.showText && row.lyrics.trim() ? (
               <pre style={{ ...(shift ? { transform: `translateX(${shift}px)` } : {}), ...(content ? { width: content - shift } : {}) }}>
                 {lyricWithGaps(row.lyrics, row.gaps)}
               </pre>
@@ -257,7 +259,7 @@ function ChordedLine({
               </button>
             ))}
           </div>
-          <pre>{row.lyrics}</pre>
+          {row.lyrics.trim() ? <pre>{row.lyrics}</pre> : null}
         </div>
       ))}
     </div>
@@ -277,7 +279,7 @@ function SongLine({
   choose: (name: string, data: ChordShape[]) => void;
   rtl: boolean;
 }) {
-  if (line.type === "empty") return <div className="empty-line" />;
+  if (line.type === "empty" || (line.type === "lyrics" && !(line.text ?? "").trim())) return null;
   if (line.type === "tab")
     return <pre className="tab">{(line.lines ?? [line.text ?? ""]).join("\n")}</pre>;
   if (line.type === "lyrics") return <pre>{line.text}</pre>;
