@@ -1,6 +1,9 @@
 /** Renders chord and lyric lines with responsive alignment. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { SongFont } from "../hebrewFont";
 import { transposeChord } from "../music";
+import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
+import { displayFont, loadReaderFonts, referenceFont, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
 import type { ChordShape, Line } from "../types";
 
@@ -10,58 +13,178 @@ export function SongLines({
   shapes,
   choose,
   rtl,
+  songFont,
+  lyricSize,
+  chordSize,
 }: {
   lines: Line[];
   steps: number;
   shapes?: Record<string, ChordShape[]>;
   choose: (name: string, data: ChordShape[]) => void;
   rtl: boolean;
+  songFont: SongFont;
+  lyricSize: number;
+  chordSize: number;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(48);
+  const [width, setWidth] = useState(0);
+  const [fonts, setFonts] = useState<ReaderFonts>();
   useEffect(() => {
     const element = container.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
-      const width = element.clientWidth;
-      const fontSize = Number.parseFloat(getComputedStyle(element).fontSize) || 15;
-      setColumns(Math.max(1, Math.floor(width / (fontSize * 0.61))));
+      const next = element.clientWidth;
+      const fontSize = Number.parseFloat(getComputedStyle(element).fontSize) || lyricSize;
+      setWidth(next);
+      setColumns(Math.max(1, Math.floor(next / (fontSize * 0.61))));
     });
     observer.observe(element);
     return () => observer.disconnect();
+  }, [lyricSize]);
+  useEffect(() => {
+    let live = true;
+    loadReaderFonts().then(loaded => { if (live) setFonts(loaded); }).catch(() => undefined);
+    return () => { live = false; };
   }, []);
+  const saved = useMemo(() => fonts ? saveLineAnchors(lines, referenceFont(fonts, rtl), rtl) : undefined, [fonts, lines, rtl]);
+  const measured = fonts ? displayFont(fonts, songFont) : undefined;
   const rendered: import("react").ReactNode[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line.type === "chords" && lines[index + 1]?.type === "lyrics") {
+      const anchors = saved?.get(index);
       rendered.push(
-        <ChordedLine
-          key={index}
-          line={line}
-          lyrics={lines[index + 1].text ?? ""}
-          columns={columns}
-          steps={steps}
-          shapes={shapes}
-          choose={choose}
-          rtl={rtl}
-        />,
+        measured && anchors && width > 0 ? (
+          <MeasuredChordedLine
+            key={index}
+            lyrics={lines[index + 1].text ?? ""}
+            chords={anchors}
+            font={measured}
+            steps={steps}
+            shapes={shapes}
+            choose={choose}
+            rtl={rtl}
+            lyricSize={lyricSize}
+            chordSize={chordSize}
+            width={width}
+            showText
+          />
+        ) : (
+          <ChordedLine
+            key={index}
+            line={line}
+            lyrics={lines[index + 1].text ?? ""}
+            columns={columns}
+            steps={steps}
+            shapes={shapes}
+            choose={choose}
+            rtl={rtl}
+          />
+        ),
       );
       index += 1;
     } else
       rendered.push(
-        <SongLine
-          key={index}
-          line={line}
-          steps={steps}
-          shapes={shapes}
-          choose={choose}
-          rtl={rtl}
-        />,
+        measured && saved?.get(index) && width > 0 && line.type === "chords" ? (
+          <MeasuredChordedLine
+            key={index}
+            lyrics=""
+            chords={saved.get(index) ?? []}
+            font={measured}
+            steps={steps}
+            shapes={shapes}
+            choose={choose}
+            rtl={rtl}
+            lyricSize={lyricSize}
+            chordSize={chordSize}
+            width={width}
+            showText={false}
+          />
+        ) : (
+          <SongLine
+            key={index}
+            line={line}
+            steps={steps}
+            shapes={shapes}
+            choose={choose}
+            rtl={rtl}
+          />
+        ),
       );
   }
   return (
     <div className="song-lines" ref={container}>
       {rendered}
+    </div>
+  );
+}
+
+function saveLineAnchors(lines: Line[], font: LayoutFont, rtl: boolean): Map<number, SavedChord[]> {
+  const saved = new Map<number, SavedChord[]>();
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.type !== "chords") continue;
+    const lyrics = lines[index + 1]?.type === "lyrics" ? lines[index + 1].text ?? "" : "";
+    saved.set(index, saveChordAnchors(font, lyrics, line.chords ?? [], rtl));
+  }
+  return saved;
+}
+
+function MeasuredChordedLine({
+  lyrics,
+  chords,
+  font,
+  steps,
+  shapes,
+  choose,
+  rtl,
+  lyricSize,
+  chordSize,
+  width,
+  showText,
+}: {
+  lyrics: string;
+  chords: SavedChord[];
+  font: LayoutFont;
+  steps: number;
+  shapes?: Record<string, ChordShape[]>;
+  choose: (name: string, data: ChordShape[]) => void;
+  rtl: boolean;
+  lyricSize: number;
+  chordSize: number;
+  width: number;
+  showText: boolean;
+}) {
+  const names = chords.map(chord => transposeChord(chord.chord, steps));
+  const fitted = layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, width, showText);
+  const overhang = rtl ? 0 : Math.max(0, ...fitted.flatMap(row => row.chords.map(chord => -chord.left)), 0);
+  const rows = overhang > 0
+    ? layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, Math.max(1, width - overhang), showText)
+    : fitted;
+  return (
+    <div className="chorded-line measured-chords">
+      {rows.map((row, index) => {
+        const shift = rtl ? 0 : Math.max(0, ...row.chords.map(chord => -chord.left), 0);
+        const box = rtl ? row.box : undefined;
+        return (
+          <div key={index} style={rtl ? { width: box, minWidth: box } : { width: "100%", minWidth: 0 }}>
+            <div className="chords">
+              {row.chords.map((chord, chordIndex) => (
+                <button
+                  key={chordIndex}
+                  dir="ltr"
+                  style={{ left: `${chord.left + shift}px` }}
+                  onClick={() => choose(chord.name, embeddedShapesForChord(shapes, chord.chord, steps))}
+                >
+                  {chord.name}
+                </button>
+              ))}
+            </div>
+            {row.showText ? <pre style={shift ? { transform: `translateX(${shift}px)` } : undefined}>{row.lyrics}</pre> : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

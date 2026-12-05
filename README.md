@@ -22,6 +22,7 @@ The backend lives in [`aws/`](aws/) and is an on-demand AWS SAM application.
 ```text
 web/                  React + Vite PWA
 aws/                  AWS SAM backend
+font-width/           OpenType text width, with no drawing
 docs/BACKLOG.md       Pending product work
 docs/COMPLETED.md     Completed product requirements
 skills/next-task/     Autonomous backlog-task workflow

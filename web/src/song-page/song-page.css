@@ -1,6 +1,6 @@
 .versions{margin:18px 0;padding:11px 14px;border-radius:12px;background:#1d1f19;color:var(--accent)}.versions summary{cursor:pointer;font-weight:700}.versions button{display:block;width:100%;padding:10px 0;text-align:left;color:#e7eadf;border-bottom:1px solid #373a31}.versions button:last-child{border:0}.raw-content{font:16px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:#c9cec0}.chord-sheet{width:min(420px,100%);max-height:min(92dvh,720px);overflow:auto}.diagram{display:block;width:min(280px,100%);height:auto;margin:14px auto 4px;overflow:visible}.diagram .fret{stroke:#8e927f;stroke-width:1.5}.diagram .string{stroke:#c5c8b9;stroke-width:2}.diagram .nut{stroke:#f1f2e9;stroke-width:5}.diagram .marker,.diagram .base-fret{fill:#c9cec0;font-size:14px;font-weight:800;text-anchor:middle}.diagram .base-fret{text-anchor:end;font-size:13px}.diagram .finger-dot,.diagram .barre{fill:var(--accent);stroke:var(--accent)}.diagram .barre{stroke-width:20;stroke-linecap:round}.diagram .finger-number{fill:#1b1d18;font-size:12px;font-weight:900;text-anchor:middle}.shape-picker{display:flex;align-items:center;justify-content:center;gap:20px;margin-top:8px}.shape-picker button{width:42px;height:42px;border-radius:50%;background:#353a2f;font-size:30px;line-height:1}.shape-picker button:disabled{opacity:.3;cursor:default}.shape-picker span{min-width:48px;color:#c9cec0;font-weight:700}.sheet pre,.chords{font-size:16px}.toast{position:fixed;z-index:20;top:14px;left:50%;transform:translateX(-50%);max-width:min(92vw,480px);padding:10px 14px;border-radius:11px;background:#45272a;color:#fff;border:1px solid #a9676d;box-shadow:0 8px 28px #0008}.toast button{margin-left:12px;font-size:19px}
 .sheet.sheet pre,.sheet.sheet .tab{font-size:var(--lyrics-font-size,15px)}
-.sheet .chords{font-size:var(--chord-font-size,15px)}
+.sheet .chords{font-size:var(--chord-font-size,15px)}.sheet[dir='ltr'] .chords{font-weight:400}
 .song-versions-menu .song-actions-panel>a.song-action-source{display:flex;align-items:center;text-decoration:none;color:inherit}
 @media(max-width:759px){.song-versions-menu .song-actions-panel>a.song-action-source{gap:17px;min-height:49px;padding:4px 0;color:#e0e0e0;font-size:16px;font-weight:400;letter-spacing:.03em}.song-action-source::before{content:"\2197";display:grid;place-items:center;flex:0 0 40px;color:#898989;font-size:24px}}
 @media(min-width:760px){.song-versions-menu .song-actions-panel>a.song-action-source{gap:12px;min-height:40px;padding:8px 12px;border-radius:2px;font-size:14px;font-weight:600}.song-action-source::before{content:"\2197";width:16px;color:#898989}.song-action-source:hover,.song-action-source:focus-visible{background:#3e3e3e}}
@@ -13,9 +13,12 @@
 .sheet{overflow-x:hidden}
 .sheet section:first-child{margin-top:4px}
 .song-lines{min-width:0;width:100%}
-.chorded-line{min-width:0;max-width:100%;overflow:hidden}
-.chorded-line .chords{height:1.5em;min-width:0;width:100%;overflow:hidden}
+.chorded-line{min-width:0;max-width:100%;overflow-x:auto}
+.chorded-line .chords{height:1.5em;min-width:0;width:100%;overflow:visible}
 .chorded-line pre{max-width:100%;overflow:hidden;white-space:pre}
+/* The lyric pre must not widen the row. Inter is slightly wider in the browser than the measured wrap, and that extra width was a scrollbar under every line. */
+.measured-chords{overflow-x:hidden}
+.measured-chords pre{min-width:0;width:100%}
 
 .queue-backdrop{animation:queue-fade-in 220ms ease both}.queue-sheet{overscroll-behavior:contain;animation:queue-slide-in 220ms ease both}.queue-backdrop.is-closing{animation:queue-fade-out 220ms ease both}.queue-backdrop.is-closing .queue-sheet{animation:queue-slide-out 220ms ease both;pointer-events:none}
 @keyframes queue-slide-in{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes queue-slide-out{from{transform:translateY(0)}to{transform:translateY(100%)}}@keyframes queue-fade-in{from{opacity:0}to{opacity:1}}@keyframes queue-fade-out{from{opacity:1}to{opacity:0}}

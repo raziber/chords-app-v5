@@ -4,13 +4,13 @@
  * file, and each chord center is saved on a lyric letter.
  */
 
-import { characterStops, measureText, parseFont, type ParsedFont } from '@chords/font-width';
+import { characterStops, measureText, parseFont, type LayoutFont } from '@chords/font-width';
 import interUrl from '../../../font-width/fixtures/Inter-Regular-latin.ttf';
 import openSansUrl from '../../../font-width/fixtures/OpenSans-Regular.ttf';
 import robotoUrl from '../../../font-width/fixtures/RobotoMono-Regular.ttf';
 import { buildGroups, placeGroups, sampleLine, type LineChord, type LineMeasure, type LayoutGroup } from './layout';
 
-type SongFont = { family: string; label: string; url: string; parsed: ParsedFont };
+type SongFont = { family: string; label: string; url: string; parsed: LayoutFont };
 
 const fonts: { family: string; label: string; url: string }[] = [
   { family: 'Layout Inter', label: 'Inter', url: interUrl },

@@ -299,6 +299,9 @@ export function SongPage({
                       shapes={activeSong.chord_shapes}
                       choose={chooseShape}
                       rtl={direction === "rtl"}
+                      songFont={songFont}
+                      lyricSize={displayPreferences.lyrics}
+                      chordSize={displayPreferences.chords}
                     />
                   </section>
                 ))

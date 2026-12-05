@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Font width</title>
+    <link rel="stylesheet" href="./demo.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Font width</h1>
+      <p class="lead">The box is exactly as wide as the font file says. Type and it updates immediately.</p>
+      <label class="field">
+        <span>Text</span>
+        <input id="sample" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="AV To (A) ->" />
+      </label>
+      <label class="size">
+        <span>Size <output id="size-label">64px</output></span>
+        <input id="size" type="range" min="16" max="128" value="64" />
+      </label>
+      <div class="stage">
+        <div id="box"><span id="ink"></span></div>
+      </div>
+      <p id="readout" aria-live="polite"></p>
+
+      <h2>Chord center</h2>
+      <p class="lead">
+        Click the lyric character the chord center should sit on. The chord moves so its center stays on that character.
+      </p>
+      <div class="pair">
+        <label class="field">
+          <span>Lyrics</span>
+          <input id="lyrics" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="Hello world today" />
+        </label>
+        <label class="field">
+          <span>Chord</span>
+          <input id="chord" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="Am7" />
+        </label>
+      </div>
+      <div class="pair">
+        <label class="size">
+          <span>Lyric size <output id="lyric-size-label">48px</output></span>
+          <input id="lyric-size" type="range" min="16" max="96" value="48" />
+        </label>
+        <label class="size">
+          <span>Chord size <output id="chord-size-label">48px</output></span>
+          <input id="chord-size" type="range" min="16" max="96" value="48" />
+        </label>
+      </div>
+      <div class="stage">
+        <div id="sheet"></div>
+      </div>
+      <p id="center-readout" aria-live="polite"></p>
+
+      <h2>Song</h2>
+      <p class="lead" id="song-lead"></p>
+      <div class="hold" role="group" aria-label="Which point stays put">
+        <button type="button" id="hold-start">Keep the start</button>
+        <button type="button" id="hold-center" aria-pressed="true">Keep the center</button>
+      </div>
+      <label class="field">
+        <span>Font</span>
+        <select id="song-font">
+          <option value="inter">Inter</option>
+          <option value="roboto-mono">Roboto Mono</option>
+          <option value="open-sans">Open Sans</option>
+        </select>
+      </label>
+      <div class="pair">
+        <label class="size">
+          <span>Lyric size <output id="song-lyric-size-label">22px</output></span>
+          <input id="song-lyric-size" type="range" min="14" max="40" value="22" />
+        </label>
+        <label class="size">
+          <span>Chord size <output id="song-chord-size-label">22px</output></span>
+          <input id="song-chord-size" type="range" min="14" max="48" value="22" />
+        </label>
+      </div>
+      <div id="song-body"></div>
+    </main>
+    <script type="module" src="./demo.js"></script>
+  </body>
+</html>

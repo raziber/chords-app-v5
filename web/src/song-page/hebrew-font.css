@@ -1,18 +1,24 @@
 @import url('https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&family=Inter:wght@400;600;700&family=Open+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap');
 
-.sheet[dir='rtl'].hebrew-font-cousine pre {
+.sheet[dir='rtl'].hebrew-font-cousine pre,
+.sheet[dir='rtl'].hebrew-font-cousine .chords {
   font-family: 'Cousine', monospace;
+  font-weight: 400;
 }
 
-.sheet[dir='rtl'].hebrew-font-open-sans pre {
+.sheet[dir='rtl'].hebrew-font-open-sans pre,
+.sheet[dir='rtl'].hebrew-font-open-sans .chords {
   font-family: 'Open Sans', Arial, sans-serif;
+  font-weight: 400;
 }
 
-.sheet.song-font-roboto-mono pre {
+.sheet[dir='ltr'].song-font-roboto-mono pre,
+.sheet[dir='ltr'].song-font-roboto-mono .chords {
   font-family: 'Roboto Mono', monospace;
 }
 
-.sheet.song-font-inter pre {
+.sheet[dir='ltr'].song-font-inter pre,
+.sheet[dir='ltr'].song-font-inter .chords {
   font-family: 'Inter', Arial, sans-serif;
 }
 

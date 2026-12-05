@@ -1,0 +1,297 @@
+:root {
+  color: #1c1b17;
+  background: #f6f4ee;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+}
+
+h1,
+h2 {
+  margin: 0 0 8px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  margin-top: 40px;
+  font-size: 22px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lead {
+  margin: 0 0 22px;
+  max-width: 38em;
+  line-height: 1.45;
+}
+
+.field,
+.size {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field input,
+.size input {
+  font: inherit;
+  font-weight: 500;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #c9c4b8;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.size input:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.size input {
+  width: min(100%, 360px);
+  accent-color: #111;
+}
+
+.stage {
+  margin-top: 8px;
+  padding: 12px 0 20px;
+  overflow-x: auto;
+}
+
+#box {
+  box-sizing: content-box;
+  display: inline-block;
+  width: 0;
+  padding: 0;
+  border: 2px solid #111;
+  background: #fff4b8;
+  line-height: 1;
+  vertical-align: top;
+  overflow: hidden;
+  white-space: pre;
+}
+
+#ink {
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: Measured, sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  font-feature-settings: normal;
+  letter-spacing: 0;
+  word-spacing: 0;
+  white-space: pre;
+  line-height: 1;
+  text-rendering: geometricPrecision;
+}
+
+#readout {
+  margin: 8px 0 0;
+  color: #4d4a43;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+#readout strong,
+#center-readout strong {
+  color: #1c1b17;
+  font-weight: 650;
+}
+
+#center-readout {
+  margin: 8px 0 0;
+  color: #4d4a43;
+  line-height: 1.45;
+}
+
+#sheet {
+  position: relative;
+  min-height: 96px;
+}
+
+.hold {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 0 16px;
+}
+
+.hold button {
+  padding: 10px 12px;
+  border: 1px solid #c9c4b8;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hold button[aria-pressed="true"] {
+  background: #111;
+  border-color: #111;
+  color: #fff;
+}
+
+.hold button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+#song-body[data-hold="start"] .center-mark,
+#song-body[data-hold="center"] .start-mark {
+  opacity: 0.28;
+}
+
+.song-block {
+  margin: 0 0 22px;
+}
+
+.song-block h3 {
+  margin: 0 0 8px;
+  color: #6b675f;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.song-row {
+  overflow-x: auto;
+  padding: 2px 0 10px;
+}
+
+.song-line {
+  position: relative;
+}
+
+.song-gap {
+  height: 12px;
+}
+
+.song-tab {
+  margin: 0 0 10px;
+  overflow-x: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.chord-name {
+  position: absolute;
+  margin: 0;
+  font-family: Measured, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: pre;
+  color: #9a3412;
+}
+
+.center-mark {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: #c2410c;
+  pointer-events: none;
+}
+
+.lyric-line,
+.lyric-center-char {
+  position: absolute;
+  left: 0;
+  margin: 0;
+  font-family: Measured, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.lyric-center-char {
+  color: #fff;
+  text-align: left;
+}
+
+.lyric-char {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lyric-char.is-center {
+  background: #111;
+  color: #fff;
+}
+
+.lyric-char:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.start-mark {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: #1c1b17;
+  pointer-events: none;
+}
+
