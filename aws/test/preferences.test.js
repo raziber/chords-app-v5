@@ -16,19 +16,23 @@ test("preferences are read only from the authenticated user's partition", async 
 test("preferences write only allow listed font choices and reader sizes", async () => {
   let command;
   const preferences = { fonts: { hebrew: "cousine", latin: "inter" }, display: { lyrics: 17, chords: 22 } };
+  const stored = { ...preferences, display: { ...preferences.display, chordGap: 6, lineGap: 14, sectionGap: 36 } };
   const result = await putPreferences(repositoryWith(async value => { command = value; return {}; }), "user-2", preferences);
   assert.ok(command instanceof PutCommand);
   assert.equal(command.input.Item.userId, "user-2");
-  assert.deepEqual(result.preferences, preferences);
-  const assistant = { ...preferences, fonts: { ...preferences.fonts, hebrew: "assistant" } };
+  assert.deepEqual(result.preferences, stored);
+  const assistant = { ...stored, fonts: { ...preferences.fonts, hebrew: "assistant" } };
   assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", assistant)).preferences, assistant);
+  const spaced = { ...preferences, display: { lyrics: 17, chords: 22, chordGap: 10, lineGap: 22, sectionGap: 48 } };
+  assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", spaced)).preferences, spaced);
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, fonts: { ...preferences.fonts, hebrew: "unknown" } }), { statusCode: 400 });
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, display: { ...preferences.display, lyrics: 25 } }), { statusCode: 400 });
+  await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, display: { ...preferences.display, lineGap: 80 } }), { statusCode: 400 });
 });
 
 test("preferences validate and persist the recommendation discovery balance", async () => {
   let command;
-  const preferences = { fonts: { hebrew: "cousine", latin: "inter" }, display: { lyrics: 17, chords: 22 }, recommendations: { discovery: 70 } };
+  const preferences = { fonts: { hebrew: "cousine", latin: "inter" }, display: { lyrics: 17, chords: 22, chordGap: 6, lineGap: 14, sectionGap: 36 }, recommendations: { discovery: 70 } };
   const result = await putPreferences(repositoryWith(async value => { command = value; return {}; }), "user-2", preferences);
   assert.deepEqual(result.preferences, preferences);
   assert.deepEqual(command.input.Item.preferences.recommendations, { discovery: 70 });

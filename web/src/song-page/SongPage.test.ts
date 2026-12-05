@@ -135,7 +135,7 @@ describe('reader display sizing', () => {
       originalSong: { id: '1', title: 'Song', artist: 'Artist' },
       library: { playlists: [], items: [] },
       songFont: 'roboto-mono',
-      displayPreferences: { lyrics: 18, chords: 22 },
+      displayPreferences: { lyrics: 18, chords: 22, chordGap: 10, lineGap: 22, sectionGap: 40 },
       queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
       onBack: () => undefined,
       onSong: () => undefined,
@@ -155,6 +155,9 @@ describe('reader display sizing', () => {
 
     expect(markup).toContain('--lyrics-font-size:18px');
     expect(markup).toContain('--chord-font-size:22px');
+    expect(markup).toContain('--chord-lyric-gap:10px');
+    expect(markup).toContain('--line-gap:22px');
+    expect(markup).toContain('--section-gap:40px');
     expect(markup).toMatch(/class="song-page-artist"[^>]*>Artist<\/button><h1[^>]*>Song<\/h1>/);
     expect(markup).toMatch(/class="song-page-recommendations"[\s\S]*More from Artist[\s\S]*More like this/);
     expect(markup).not.toContain('Personal version</summary>');
@@ -196,7 +199,7 @@ describe('queue history controls', () => {
       originalSong: { id: '2', title: 'Current', artist: 'Artist', raw_content: 'Words' },
       library: { playlists: [], items: [] },
       songFont: 'roboto-mono',
-      displayPreferences: { lyrics: 18, chords: 22 },
+      displayPreferences: { lyrics: 18, chords: 22, chordGap: 6, lineGap: 14, sectionGap: 36 },
       queue: {
         songs: [{ id: '2', title: 'Current', artist: 'Artist' }],
         currentIndex: 0,

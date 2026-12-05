@@ -22,6 +22,9 @@ describe('page layout', () => {
 
   it('keeps the adjustable lyrics size more specific than the base font shorthand', () => {
     expect(styles).toMatch(/\.sheet pre\{[^}]*font:15px\/1\.5/);
-    expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\)\}/);
+    expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\)/);
+    expect(reader).toMatch(/--chord-lyric-gap/);
+    expect(reader).toMatch(/--line-gap/);
+    expect(reader).toMatch(/--section-gap/);
   });
 });

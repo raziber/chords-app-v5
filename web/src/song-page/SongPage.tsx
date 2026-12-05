@@ -286,6 +286,9 @@ export function SongPage({
                 {
                   "--lyrics-font-size": `${displayPreferences.lyrics}px`,
                   "--chord-font-size": `${displayPreferences.chords}px`,
+                  "--chord-lyric-gap": `${displayPreferences.chordGap}px`,
+                  "--line-gap": `${displayPreferences.lineGap}px`,
+                  "--section-gap": `${displayPreferences.sectionGap}px`,
                 } as CSSProperties
               }
             >
