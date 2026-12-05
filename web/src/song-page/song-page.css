@@ -18,6 +18,7 @@
 .chorded-line pre{max-width:100%;overflow:hidden;white-space:pre}
 /* The lyric pre must not widen the row. Inter is slightly wider in the browser than the measured wrap, and that extra width was a scrollbar under every line. */
 .measured-chords{overflow-x:hidden}
+.measured-chords.has-wide-row{overflow-x:auto}
 .measured-chords pre{min-width:0;width:100%}
 .measured-row.has-chord-gap{overflow-x:auto}
 .measured-row.has-chord-gap pre{max-width:none;overflow:visible}

@@ -1,8 +1,9 @@
 /**
  * The font files the reader measures and paints.
  *
- * Roboto Mono is the default English font. Cousine is the default Hebrew
- * font. Assistant, Inter, and Open Sans are the other faces. The bytes used
+ * Assistant is the default Hebrew font. Inter is the default English font.
+ * Roboto Mono and Cousine are the chart fonts those display faces project
+ * from. Open Sans is the other Hebrew face. The bytes used
  * for measurement are the bytes given to the browser. Cousine is installed as
  * two ranges so the Hebrew file does not replace the Latin letters. Assistant
  * is the Regular face, covering Hebrew and Latin in one file.
@@ -37,10 +38,6 @@ let loading: Promise<ReaderFonts> | undefined;
 export function loadReaderFonts(): Promise<ReaderFonts> {
   loading ??= load();
   return loading;
-}
-
-export function referenceFont(fonts: ReaderFonts, rtl: boolean): LayoutFont {
-  return rtl ? fonts.cousine : fonts.robotoMono;
 }
 
 export function displayFont(fonts: ReaderFonts, songFont: SongFont): LayoutFont {

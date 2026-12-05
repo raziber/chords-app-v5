@@ -109,7 +109,7 @@ test("parses metadata, sections, lyrics, and chord positions from a song page", 
     <div id="songContentTPL"><table><tr><td class="song">פתיחה:</td></tr><tr><td class="chords"><span class="c_C">Gm</span>&nbsp;&nbsp;<span class="c_C">F</span></td></tr></table><br>
     <table><tr><td class="song"><span class="titLine">בית:</span></td></tr><tr><td class="chords">&nbsp;<span class="c_C">D</span>&nbsp;&nbsp;<span class="c_C">Cm</span></td></tr><tr><td class="song">מילים&nbsp;לשיר</td></tr></table></div>`;
   assert.deepEqual(parseTab4uSongPage(html, "https://www.tab4u.com/tabs/songs/241_song.html"), {
-    id: "241", title: "אקדח", artist: "אביתר בנאי", source_url: "https://www.tab4u.com/tabs/songs/241_song.html",
+    id: "241", title: "אקדח", artist: "אביתר בנאי", source_url: "https://www.tab4u.com/tabs/songs/241_song.html", source_font: "cousine",
     sections: [
       { name: "פתיחה", lines: [{ type: "chords", chords: [{ chord: "Gm", position: 0 }, { chord: "F", position: 4 }] }] },
       { name: "בית", lines: [{ type: "chords", chords: [{ chord: "D", position: 1 }, { chord: "Cm", position: 4 }] }, { type: "lyrics", text: "מילים לשיר" }] },

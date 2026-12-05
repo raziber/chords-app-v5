@@ -176,5 +176,6 @@ export function parsePageData({ sourceUrl, pageData, votes = 0 }) {
     stats: parseSongStats(tabView.stats ?? null),
     votes: Number(votes) || 0,
     tab_type: tab.type ?? null,
+    source_font: "roboto-mono",
   };
 }

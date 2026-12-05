@@ -1,11 +1,12 @@
 /**
  * Chord placement projected from the default fonts.
  *
- * An English song is measured in Roboto Mono. A Hebrew song is measured in
- * Cousine, from the right, using the same column mirror as the reader.
- * Each chord keeps the lyric character under its start and the lyric
- * character under its center. Drawing uses those points in the selected
- * font and keeps the center on that character when the chord size changes.
+ * Chord columns are measured in the font the chart arrived in: Roboto Mono
+ * for Ultimate Guitar, Cousine for Tab4U. A Hebrew line is measured from the
+ * right, using the same column mirror as the reader. Each chord keeps the
+ * lyric character under its start and the lyric character under its center.
+ * Drawing uses those points in the selected font and keeps the center on
+ * that character when the chord size changes.
  */
 
 import { characterStops, chordLyricAnchors, lyricAnchorX, measureText, type LayoutFont, type LyricPoint } from "@chords/font-width";
@@ -66,9 +67,10 @@ function mirroredChords(lyrics: string, chords: { chord: string; position: numbe
 
 /**
  * Splits a measured line into rows that fit `width`, then places each chord
- * so its center stays on the saved lyric point. On a left-to-right line, a
- * chord that would cover the previous chord shifts right and the lyric opens
- * at a letter between those centers.
+ * so its center stays on the saved lyric point. A chord that would cover the
+ * previous chord shifts away from it, to the right on a left-to-right line
+ * and to the left on a right-to-left line, and the lyric opens at a letter
+ * between those centers.
  */
 export function layoutChordRows(
   font: LayoutFont,
@@ -80,10 +82,12 @@ export function layoutChordRows(
   rtl: boolean,
   width: number,
   showText: boolean,
+  gridFont?: LayoutFont,
 ): LayoutRow[] {
+  const spacing = gridFont ?? font;
   const grid = lyricGrid(lyrics, chords);
-  const stops = lineStops(font, grid, rtl);
-  const scale = lyricSize / font.unitsPerEm;
+  const stops = lineStops(spacing, grid, rtl);
+  const scale = lyricSize / spacing.unitsPerEm;
   const limit = Math.max(1, width);
   const spans: { from: number; to: number }[] = [];
   let start = 0;
@@ -98,7 +102,7 @@ export function layoutChordRows(
   return spans.map((span, spanIndex) => {
     const last = spanIndex === spans.length - 1;
     const rowLyrics = grid.slice(span.from, span.to);
-    const rowStops = lineStops(font, rowLyrics, rtl);
+    const rowStops = lineStops(spacing, rowLyrics, rtl);
     const placed = chords.flatMap((chord, index) => {
       const anchor = chord.start.index;
       const onRow = anchor >= span.from && (anchor < span.to || (last && anchor >= span.to));
@@ -114,23 +118,26 @@ export function layoutChordRows(
       return [{ ...local, name, width: chordWidth, left: centerX - chordWidth / 2, centerX }];
     });
     const lineWidth = (rtl ? prefixExtent(rowStops, Math.max(0, rowStops.length - 1)) : (rowStops.at(-1)?.end ?? 0)) * scale;
-    const separated = rtl ? undefined : separateChords(placed.map(chord => ({
+    const separated = separateChords(placed.map(chord => ({
       center: chord.centerX,
       width: chord.width,
       index: chord.center.index,
     })));
-    const gaps = separated?.gaps ?? [];
+    const gaps = separated.gaps.map(gap => ({ ...gap }));
+    const edge = separated.left.slice();
+    if (rtl) {
+      const overflow = Math.max(0, ...edge.map(value => -value), 0);
+      if (overflow > 0) {
+        for (let index = 0; index < edge.length; index += 1) edge[index] += overflow;
+        const existing = gaps.find(gap => gap.index === 0);
+        if (existing) existing.width += overflow;
+        else gaps.push({ index: 0, width: overflow });
+      }
+    }
+    gaps.sort((left, right) => left.index - right.index);
     const gapWidth = gaps.reduce((sum, gap) => sum + gap.width, 0);
-    const shifted = placed.map(({ centerX, ...chord }, index) => ({
-      ...chord,
-      left: rtl ? 0 : separated!.left[index],
-      centerX,
-    }));
-    const rightOverflow = rtl ? Math.max(0, ...shifted.map(chord => chord.width / 2 - chord.centerX), 0) : 0;
-    const reach = rtl
-      ? Math.max(lineWidth, ...shifted.map(chord => chord.centerX + chord.width / 2), 0)
-      : Math.max(lineWidth + gapWidth, ...shifted.map(chord => chord.left + chord.width), 0);
-    const box = rtl ? Math.max(limit, reach + rightOverflow) : limit;
+    const reach = Math.max(lineWidth + gapWidth, ...edge.map((value, index) => value + placed[index].width), 0);
+    const box = rtl ? Math.max(limit, reach) : limit;
     return {
       lyrics: showText ? rowLyrics : "",
       showText,
@@ -138,9 +145,9 @@ export function layoutChordRows(
       box,
       gaps,
       contentWidth: reach,
-      chords: shifted.map(({ centerX, ...chord }) => ({
+      chords: placed.map(({ centerX: _centerX, ...chord }, index) => ({
         ...chord,
-        left: rtl ? box - centerX - chord.width / 2 : chord.left,
+        left: rtl ? box - edge[index] - chord.width : separated.left[index],
       })),
     };
   });
