@@ -1,3 +1,5 @@
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -11,6 +13,19 @@ export const normalizedBasePath = (value: string | undefined) => {
 
 export default defineConfig(({ mode }) => ({
   base: normalizedBasePath(loadEnv(mode, '.', 'VITE_').VITE_BASE_PATH),
+  resolve: {
+    alias: {
+      '@chords/font-width': fileURLToPath(new URL('../font-width/src/index.js', import.meta.url)),
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        positioning: fileURLToPath(new URL('./chords-lyrics-positioning.html', import.meta.url)),
+      },
+    },
+  },
   plugins: [react(), {
     name: 'remove-development-service-worker',
     apply: 'serve',
