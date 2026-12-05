@@ -1,7 +1,7 @@
 import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 
 const PREFERENCE_KEY = "PREFERENCES";
-const SPACING = { chordGap: [0, 32, 6], lineGap: [0, 48, 14], sectionGap: [8, 72, 36] };
+const SPACING = { chordGap: [0, 32, 6], lineGap: [0, 48, 14], sectionGap: [0, 72, 36] };
 
 function displayPreferences(display) {
   if (![display?.lyrics, display?.chords].every(size => Number.isInteger(size) && size >= 12 && size <= 24)) return null;

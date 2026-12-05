@@ -12,7 +12,7 @@ export const READER_SIZE_RANGE = { min: 12, max: 24, step: 1 } as const;
 export const READER_SPACING_RANGES = {
   chordGap: { min: 0, max: 32, step: 1, label: 'Chords to lyrics' },
   lineGap: { min: 0, max: 48, step: 1, label: 'Between lines' },
-  sectionGap: { min: 8, max: 72, step: 1, label: 'Between sections' },
+  sectionGap: { min: 0, max: 72, step: 1, label: 'Between sections' },
 } as const;
 export const READER_DISPLAY_STORAGE_KEY = 'chords.settings.readerDisplay';
 export const DEFAULT_READER_DISPLAY_PREFERENCES: ReaderDisplayPreferences = { lyrics: 15, chords: 15, chordGap: 6, lineGap: 14, sectionGap: 36 };

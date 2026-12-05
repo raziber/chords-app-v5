@@ -24,6 +24,8 @@ test("preferences write only allow listed font choices and reader sizes", async 
   const assistant = { ...stored, fonts: { ...preferences.fonts, hebrew: "assistant" } };
   assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", assistant)).preferences, assistant);
   const spaced = { ...preferences, display: { lyrics: 17, chords: 22, chordGap: 10, lineGap: 22, sectionGap: 48 } };
+  const tight = { ...preferences, display: { lyrics: 17, chords: 22, chordGap: 0, lineGap: 0, sectionGap: 0 } };
+  assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", tight)).preferences.display, tight.display);
   assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", spaced)).preferences, spaced);
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, fonts: { ...preferences.fonts, hebrew: "unknown" } }), { statusCode: 400 });
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, display: { ...preferences.display, lyrics: 25 } }), { statusCode: 400 });
