@@ -111,10 +111,26 @@ test("parses metadata, sections, lyrics, and chord positions from a song page", 
   assert.deepEqual(parseTab4uSongPage(html, "https://www.tab4u.com/tabs/songs/241_song.html"), {
     id: "241", title: "אקדח", artist: "אביתר בנאי", source_url: "https://www.tab4u.com/tabs/songs/241_song.html", source_font: "cousine",
     sections: [
-      { name: "פתיחה", lines: [{ type: "chords", chords: [{ chord: "Gm", position: 0 }, { chord: "F", position: 4 }] }] },
+      { name: "פתיחה", ltr: true, lines: [{ type: "chords", chords: [{ chord: "Gm", position: 0 }, { chord: "F", position: 4 }] }] },
       { name: "בית", lines: [{ type: "chords", chords: [{ chord: "D", position: 1 }, { chord: "Cm", position: 4 }] }, { type: "lyrics", text: "מילים לשיר" }] },
     ],
   });
+});
+
+test("marks a left-to-right arrow on Tab4U chord titles and leaves marked titles alone", () => {
+  const html = `<h1>אקורדים לשיר Song של <a class="artistTitle">Artist</a></h1><div id="songContentTPL">
+    <table><tr><td class="song">סולו:</td></tr><tr><td class="chords"><span class="c_C">Am</span></td></tr></table>
+    <table><tr><td class="song">קודה:</td></tr><tr><td class="chords"><span class="c_C">C</span>&nbsp;<span class="c_C">G</span></td></tr></table>
+    <table class="br"><tr><td class="song"><span class="titLine">מעבר:</span><span class="dirLTRArrow"></span></td></tr><tr><td class="chords"><span class="c_C">D</span> <span class="c_C">F</span></td></tr></table>
+    <table><tr><td class="song">מעבר כמו הפתיחה</td></tr></table>
+    </div>`;
+  const sections = parseTab4uSongPage(html, "https://www.tab4u.com/tabs/songs/241_song.html").sections;
+  assert.deepEqual(sections.map((section) => ({ name: section.name, ltr: section.ltr === true })), [
+    { name: "סולו", ltr: false },
+    { name: "קודה", ltr: false },
+    { name: "מעבר", ltr: true },
+  ]);
+  assert.equal(sections[2].lines.at(-1)?.text, "מעבר כמו הפתיחה");
 });
 
 test("song fetches and parses only the validated Tab4U page", async () => {

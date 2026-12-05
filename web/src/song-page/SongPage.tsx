@@ -292,7 +292,10 @@ export function SongPage({
               {sheetReady && activeSong.sections?.length ? (
                 activeSong.sections.map((section, index) => (
                   <section key={`${section.name}-${index}`}>
-                    <h3>{section.name}</h3>
+                    <h3>
+                      <span>{section.name}</span>
+                      {section.ltr && <LeftToRightArrow />}
+                    </h3>
                     <SongLines
                       lines={section.lines}
                       steps={steps}
@@ -389,5 +392,15 @@ export function SongPage({
         />
       )}
     </>
+  );
+}
+
+/** Left-to-right reading mark drawn beside a Tab4U section title. */
+function LeftToRightArrow() {
+  return (
+    <svg className="ltr-arrow" viewBox="0 0 34 12" aria-hidden="true">
+      <path d="M1 6h24" />
+      <path d="M19 1.5 32 6 19 10.5" />
+    </svg>
   );
 }

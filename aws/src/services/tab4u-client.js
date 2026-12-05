@@ -155,6 +155,28 @@ function chordLine(content) {
   return chords.length ? { type: "chords", chords } : null;
 }
 
+// Tab4U draws a left-to-right arrow on these section titles.
+const LTR_TITLE_MARKERS = ["מעבר", "בית", "verse", "פזמון", "chorus", "פתיחה", "intro", "bridge", "סולו", "solo", "סיום", "ending", "outro", "אינסטרומנטלי", "instrumen", "גיטרה ראשונה", "גיטרה שניה"];
+
+function spanHasClass(html, className) {
+  return [...String(html).matchAll(/<span\b([^>]*)>/gi)].some(([, attributes]) => classNames(attributes).includes(className));
+}
+
+/**
+ * Whether a section title carries Tab4U's left-to-right arrow.
+ * The page includes an empty dirLTRArrow span, or its script adds that span
+ * when a known title is not yet marked titLine and the same table has two chords.
+ */
+function sectionReadsLeftToRight(tableHtml, songCellHtml) {
+  if (spanHasClass(tableHtml, "dirLTRArrow")) return true;
+  if (spanHasClass(tableHtml, "titLine")) return false;
+  const text = musicalText(songCellHtml).toLowerCase();
+  if (!text.includes(":")) return false;
+  if (!LTR_TITLE_MARKERS.some((marker) => text.includes(marker))) return false;
+  const chords = [...String(tableHtml).matchAll(/<span\b([^>]*)>/gi)].filter(([, attributes]) => classNames(attributes).includes("c_C"));
+  return chords.length >= 2;
+}
+
 export function parseTab4uSongPage(html, sourceUrl) {
   const safeSourceUrl = validateTab4uSongUrl(sourceUrl);
   const songId = new URL(safeSourceUrl).pathname.match(/^\/tabs\/songs\/(\d+)_/)?.[1];
@@ -170,22 +192,32 @@ export function parseTab4uSongPage(html, sourceUrl) {
   const sections = [];
   let current = { name: "Song", lines: [] };
   const pushSection = () => { if (current.lines.length) sections.push(current); };
-  for (const [, attributes, inner] of content.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)) {
-    const classes = classNames(attributes);
-    if (classes.includes("chords") || classes.includes("chords_en")) {
-      const line = chordLine(inner);
-      if (line) current.lines.push(line);
-      continue;
-    }
-    if (!classes.includes("song")) continue;
-    const sectionLabel = inner.match(/<span\b[^>]*class=(["'])[^"']*\btitLine\b[^"']*\1[^>]*>([\s\S]*?)<\/span>/i);
-    const text = musicalText(inner);
-    const shortLabel = !sectionLabel && text.length <= 30 && /[:：]$/.test(text);
-    if (sectionLabel || shortLabel) {
-      pushSection();
-      current = { name: musicalText(sectionLabel?.[2] ?? text).replace(/[:：]\s*$/, "") || "Section", lines: [] };
-    } else if (text) {
-      current.lines.push({ type: "lyrics", text });
+  for (const [, , tableHtml] of content.matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi)) {
+    const cells = [...tableHtml.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)];
+    const firstSongIndex = cells.findIndex(([, attributes]) => classNames(attributes).includes("song"));
+    const arrow = firstSongIndex >= 0 && sectionReadsLeftToRight(tableHtml, cells[firstSongIndex][2]);
+    for (let index = 0; index < cells.length; index += 1) {
+      const [, attributes, inner] = cells[index];
+      const classes = classNames(attributes);
+      if (classes.includes("chords") || classes.includes("chords_en")) {
+        const line = chordLine(inner);
+        if (line) current.lines.push(line);
+        continue;
+      }
+      if (!classes.includes("song")) continue;
+      const sectionLabel = inner.match(/<span\b[^>]*class=(["'])[^"']*\btitLine\b[^"']*\1[^>]*>([\s\S]*?)<\/span>/i);
+      const text = musicalText(inner);
+      const shortLabel = !sectionLabel && text.length <= 30 && /[:：]$/.test(text);
+      if (sectionLabel || shortLabel) {
+        pushSection();
+        current = {
+          name: musicalText(sectionLabel?.[2] ?? text).replace(/[:：]\s*$/, "") || "Section",
+          lines: [],
+          ...(arrow && index === firstSongIndex ? { ltr: true } : {}),
+        };
+      } else if (text) {
+        current.lines.push({ type: "lyrics", text });
+      }
     }
   }
   pushSection();

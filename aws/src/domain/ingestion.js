@@ -140,7 +140,7 @@ export function buildIngestionPlan(input, now = new Date().toISOString()) {
 }
 
 // Tab4U has its own parser version and never creates Ultimate Guitar aliases.
-export const TAB4U_CONTENT_VERSION = 1;
+export const TAB4U_CONTENT_VERSION = 2;
 
 /** Builds a catalog write for a validated, parsed Tab4U song, preserving an existing identity. */
 export function buildTab4uIngestionPlan(parsedSong, previous, now = new Date().toISOString()) {

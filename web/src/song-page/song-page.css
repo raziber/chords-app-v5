@@ -12,6 +12,10 @@
 /* Paired chord and lyric rows wrap together so every chord stays on its lyric column. */
 .sheet{overflow-x:hidden}
 .sheet section:first-child{margin-top:4px}
+.sheet h3{display:flex;align-items:center;gap:16px}
+.sheet h3>span{min-width:0}
+.ltr-arrow{display:block;flex:0 0 auto;width:34px;height:12px;margin-inline-start:auto;overflow:visible}
+.ltr-arrow path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
 .song-lines{min-width:0;width:100%}
 .chorded-line{min-width:0;max-width:100%;overflow-x:auto}
 .chorded-line .chords{height:1.5em;min-width:0;width:100%;overflow:visible}
