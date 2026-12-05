@@ -19,6 +19,9 @@
 /* The lyric pre must not widen the row. Inter is slightly wider in the browser than the measured wrap, and that extra width was a scrollbar under every line. */
 .measured-chords{overflow-x:hidden}
 .measured-chords pre{min-width:0;width:100%}
+.measured-row.has-chord-gap{overflow-x:auto}
+.measured-row.has-chord-gap pre{max-width:none;overflow:visible}
+.chord-gap{display:inline-block}
 
 .queue-backdrop{animation:queue-fade-in 220ms ease both}.queue-sheet{overscroll-behavior:contain;animation:queue-slide-in 220ms ease both}.queue-backdrop.is-closing{animation:queue-fade-out 220ms ease both}.queue-backdrop.is-closing .queue-sheet{animation:queue-slide-out 220ms ease both;pointer-events:none}
 @keyframes queue-slide-in{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes queue-slide-out{from{transform:translateY(0)}to{transform:translateY(100%)}}@keyframes queue-fade-in{from{opacity:0}to{opacity:1}}@keyframes queue-fade-out{from{opacity:1}to{opacity:0}}

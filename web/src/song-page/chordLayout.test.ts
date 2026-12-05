@@ -55,6 +55,32 @@ describe("saved chord anchors", () => {
     expect(moved.left + moved.width / 2).toBeCloseTo(projected[0].box - distance, 4);
   });
 
+  it("opens the lyric between two chords that would overlap", () => {
+    const word = "disproportionatelylongword";
+    const saved = saveChordAnchors(roboto, word, [
+      { chord: "Am7", position: 1 },
+      { chord: "Fmaj7", position: 3 },
+    ]);
+    const row = layoutChordRows(roboto, word, saved, ["Am7", "Fmaj7"], 22, 22, false, 800, true)[0];
+    const [first, second] = [...row.chords].sort((left, right) => left.left - right.left);
+
+    expect(row.gaps.length).toBeGreaterThan(0);
+    expect(second.left).toBeGreaterThanOrEqual(first.left + first.width + 4 - 0.01);
+    const inserted = row.gaps.filter((gap) => gap.index <= second.center.index).reduce((sum, gap) => sum + gap.width, 0);
+    const stops = characterStops(roboto, word);
+    const center = lyricAnchorX(stops, second.center) * (22 / roboto.unitsPerEm);
+    expect(second.left + second.width / 2).toBeCloseTo(center + inserted, 4);
+  });
+
+  it("leaves a line unchanged when the chords already clear each other", () => {
+    const saved = saveChordAnchors(roboto, lyrics, [
+      { chord: "Am7", position: 0 },
+      { chord: "F", position: 12 },
+    ]);
+    const row = layoutChordRows(roboto, lyrics, saved, ["Am7", "F"], 22, 22, false, 800, true)[0];
+    expect(row.gaps).toEqual([]);
+  });
+
   it("keeps a Latin word inside a Hebrew line reading left to right", () => {
     const text = "שלום AB";
     const place = (index: number) => layoutChordRows(cousine, text, [{

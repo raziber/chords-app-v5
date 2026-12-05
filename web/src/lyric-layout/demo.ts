@@ -52,7 +52,7 @@ function positive(input: HTMLInputElement, fallback: number): number {
   return value > 0 ? value : fallback;
 }
 
-function measureOf(font: ParsedFont): LineMeasure {
+function measureOf(font: LayoutFont): LineMeasure {
   return {
     unitsPerEm: font.unitsPerEm,
     width: (text) => measureText(font, text),

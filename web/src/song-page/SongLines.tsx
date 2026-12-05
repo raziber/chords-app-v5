@@ -1,5 +1,5 @@
 /** Renders chord and lyric lines with responsive alignment. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SongFont } from "../hebrewFont";
 import { transposeChord } from "../music";
 import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
@@ -167,9 +167,15 @@ function MeasuredChordedLine({
       {rows.map((row, index) => {
         const shift = rtl ? 0 : Math.max(0, ...row.chords.map(chord => -chord.left), 0);
         const box = rtl ? row.box : undefined;
+        const opened = row.gaps.length > 0;
+        const content = opened ? row.contentWidth + shift : undefined;
         return (
-          <div key={index} style={rtl ? { width: box, minWidth: box } : { width: "100%", minWidth: 0 }}>
-            <div className="chords">
+          <div
+            key={index}
+            className={opened ? "measured-row has-chord-gap" : "measured-row"}
+            style={rtl ? { width: box, minWidth: box } : { width: "100%", minWidth: 0 }}
+          >
+            <div className="chords" style={content ? { width: content } : undefined}>
               {row.chords.map((chord, chordIndex) => (
                 <button
                   key={chordIndex}
@@ -181,12 +187,29 @@ function MeasuredChordedLine({
                 </button>
               ))}
             </div>
-            {row.showText ? <pre style={shift ? { transform: `translateX(${shift}px)` } : undefined}>{row.lyrics}</pre> : null}
+            {row.showText ? (
+              <pre style={{ ...(shift ? { transform: `translateX(${shift}px)` } : {}), ...(content ? { width: content - shift } : {}) }}>
+                {lyricWithGaps(row.lyrics, row.gaps)}
+              </pre>
+            ) : null}
           </div>
         );
       })}
     </div>
   );
+}
+
+function lyricWithGaps(text: string, gaps: { index: number; width: number }[]): ReactNode {
+  if (!gaps.length) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  gaps.forEach((gap, index) => {
+    parts.push(text.slice(cursor, gap.index));
+    parts.push(<span key={index} className="chord-gap" style={{ width: gap.width }} />);
+    cursor = gap.index;
+  });
+  parts.push(text.slice(cursor));
+  return parts;
 }
 
 function ChordedLine({

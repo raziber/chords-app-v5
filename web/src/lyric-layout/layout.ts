@@ -65,6 +65,39 @@ export type BoxMetrics = {
 /** Minimum clear space between two chord boxes, in unzoomed pixels. */
 export const CHORD_GAP = 4;
 
+export type ChordSlot = { center: number; width: number; index: number };
+
+/**
+ * Move later chords right until they clear the chord before them.
+ * A gap opens on a letter boundary between the two centers, so each center
+ * stays on its letter. The first chord is left where it is, even when it
+ * starts before the line.
+ */
+export function separateChords(slots: ChordSlot[], gap = CHORD_GAP): { left: number[]; gaps: { index: number; width: number }[] } {
+  const order = slots.map((slot, orderIndex) => ({ ...slot, orderIndex })).sort((a, b) => a.center - b.center || a.index - b.index);
+  const left = new Array<number>(slots.length);
+  const gaps: { index: number; width: number }[] = [];
+  let inserted = 0;
+  let lastRight = -Infinity;
+  let previousIndex = -1;
+  for (const slot of order) {
+    let slotLeft = slot.center - slot.width / 2 + inserted;
+    if (lastRight !== -Infinity && slotLeft < lastRight + gap) {
+      const extra = lastRight + gap - slotLeft;
+      const split = Math.max(previousIndex + 1, Math.min(slot.index, Math.ceil((previousIndex + slot.index) / 2)));
+      const existing = gaps.find((item) => item.index === split);
+      if (existing) existing.width += extra;
+      else gaps.push({ index: split, width: extra });
+      inserted += extra;
+      slotLeft += extra;
+    }
+    left[slot.orderIndex] = slotLeft;
+    lastRight = slotLeft + slot.width;
+    previousIndex = slot.index;
+  }
+  return { left, gaps };
+}
+
 const SAMPLE_LYRICS = 'Yesterday I heard a disproportionatelylongword ringing out';
 
 /**

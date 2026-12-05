@@ -9,6 +9,7 @@
  */
 
 import { characterStops, chordLyricAnchors, lyricAnchorX, measureText, type LayoutFont, type LyricPoint } from "@chords/font-width";
+import { separateChords } from "../lyric-layout/layout";
 import { chordDisplayOffsets } from "./songPageUtils";
 
 export type { LayoutFont, LyricPoint };
@@ -28,6 +29,9 @@ export type LayoutRow = {
   from: number;
   box: number;
   chords: PlacedChord[];
+  /** Extra space opened in the lyric so the chords above it do not overlap. */
+  gaps: { index: number; width: number }[];
+  contentWidth: number;
 };
 
 /** Extends a lyric with spaces so a chart column past the text still has a character. */
@@ -62,7 +66,9 @@ function mirroredChords(lyrics: string, chords: { chord: string; position: numbe
 
 /**
  * Splits a measured line into rows that fit `width`, then places each chord
- * so its center stays on the saved lyric point.
+ * so its center stays on the saved lyric point. On a left-to-right line, a
+ * chord that would cover the previous chord shifts right and the lyric opens
+ * at a letter between those centers.
  */
 export function layoutChordRows(
   font: LayoutFont,
@@ -108,15 +114,31 @@ export function layoutChordRows(
       return [{ ...local, name, width: chordWidth, left: centerX - chordWidth / 2, centerX }];
     });
     const lineWidth = (rtl ? prefixExtent(rowStops, Math.max(0, rowStops.length - 1)) : (rowStops.at(-1)?.end ?? 0)) * scale;
-    const rightOverflow = rtl ? Math.max(0, ...placed.map(chord => chord.width / 2 - chord.centerX), 0) : 0;
-    const reach = Math.max(lineWidth, ...placed.map(chord => chord.centerX + chord.width / 2), 0);
+    const separated = rtl ? undefined : separateChords(placed.map(chord => ({
+      center: chord.centerX,
+      width: chord.width,
+      index: chord.center.index,
+    })));
+    const gaps = separated?.gaps ?? [];
+    const gapWidth = gaps.reduce((sum, gap) => sum + gap.width, 0);
+    const shifted = placed.map(({ centerX, ...chord }, index) => ({
+      ...chord,
+      left: rtl ? 0 : separated!.left[index],
+      centerX,
+    }));
+    const rightOverflow = rtl ? Math.max(0, ...shifted.map(chord => chord.width / 2 - chord.centerX), 0) : 0;
+    const reach = rtl
+      ? Math.max(lineWidth, ...shifted.map(chord => chord.centerX + chord.width / 2), 0)
+      : Math.max(lineWidth + gapWidth, ...shifted.map(chord => chord.left + chord.width), 0);
     const box = rtl ? Math.max(limit, reach + rightOverflow) : limit;
     return {
       lyrics: showText ? rowLyrics : "",
       showText,
       from: span.from,
       box,
-      chords: placed.map(({ centerX, ...chord }) => ({
+      gaps,
+      contentWidth: reach,
+      chords: shifted.map(({ centerX, ...chord }) => ({
         ...chord,
         left: rtl ? box - centerX - chord.width / 2 : chord.left,
       })),
