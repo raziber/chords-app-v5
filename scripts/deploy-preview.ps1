@@ -11,7 +11,7 @@ $webRoot = Join-Path $repositoryRoot 'web'
 $distRoot = Join-Path $webRoot 'dist'
 $publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-dev-pages-{0}" -f [guid]::NewGuid().ToString('N'))
 $publishWorktree = [System.IO.Path]::GetFullPath($publishWorktree)
-$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
 if (-not $publishWorktree.StartsWith($tempRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'The temporary publishing worktree is outside the temporary directory.'
 }
@@ -84,7 +84,7 @@ try {
         $devRoot = Join-Path $publishWorktree 'dev'
         if (Test-Path -LiteralPath $devRoot) {
             $resolvedDevRoot = (Resolve-Path -LiteralPath $devRoot).Path
-            if (-not $resolvedDevRoot.StartsWith($publishWorktree.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'The development publish directory is outside the temporary worktree.' }
+            if (-not $resolvedDevRoot.StartsWith($publishWorktree.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'The development publish directory is outside the temporary worktree.' }
             Remove-Item -LiteralPath $devRoot -Recurse -Force
         }
         New-Item -ItemType Directory -Path $devRoot | Out-Null
