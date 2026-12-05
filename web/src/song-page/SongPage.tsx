@@ -16,7 +16,7 @@ import { ArtistScreen } from "../ArtistScreen";
 import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
-import type { SongFont } from "../hebrewFont";
+import { sourceFontForSong, type SongFont } from "../hebrewFont";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { Metronome } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
@@ -300,6 +300,7 @@ export function SongPage({
                       choose={chooseShape}
                       rtl={direction === "rtl"}
                       songFont={songFont}
+                      sourceFont={sourceFontForSong(activeSong)}
                       lyricSize={displayPreferences.lyrics}
                       chordSize={displayPreferences.chords}
                     />

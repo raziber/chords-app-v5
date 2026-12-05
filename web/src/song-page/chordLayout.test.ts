@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from "node:fs";
-import { characterStops, lyricAnchorX, parseFont } from "@chords/font-width";
+import { characterStops, lyricAnchorX, measureText, parseFont } from "@chords/font-width";
 import { layoutChordRows, saveChordAnchors } from "./chordLayout";
 
 const roboto = parseFont(readFileSync(new URL("../../../font-width/fixtures/RobotoMono-Regular.ttf", import.meta.url)));
 const inter = parseFont(readFileSync(new URL("../../../font-width/fixtures/Inter-Regular-latin.ttf", import.meta.url)));
 const cousine = parseFont(readFileSync(new URL("../../../font-width/fixtures/Cousine-Hebrew.ttf", import.meta.url)));
 const openSans = parseFont(readFileSync(new URL("../../../font-width/fixtures/OpenSans-Regular.ttf", import.meta.url)));
+const assistant = parseFont(readFileSync(new URL("../../../font-width/fixtures/Assistant-Regular.ttf", import.meta.url)));
 
 const lyrics = "Paper moons above the street";
 
@@ -37,6 +38,11 @@ describe("saved chord anchors", () => {
     expect(lyricAnchorX(stops, saved[0].center) * (22 / inter.unitsPerEm)).toBeCloseTo(fittedChord.left + fittedChord.width / 2, 5);
   });
 
+  it("measures Hebrew lyrics in Assistant Regular", () => {
+    expect(measureText(assistant, "שלום")).toBe(1910);
+    expect(measureText(assistant, "Am")).toBeGreaterThan(0);
+  });
+
   it("keeps a Hebrew chord on the reader's column and on that character in another font", () => {
     const text = "מילים לשיר";
     const saved = saveChordAnchors(cousine, text, [
@@ -51,8 +57,9 @@ describe("saved chord anchors", () => {
     const projected = layoutChordRows(openSans, text, saved, ["D", "Cm"], 20, 28, true, 400, true);
     const distance = lyricAnchorX(characterStops(openSans, text), saved[0].center) * (20 / openSans.unitsPerEm);
     const moved = projected[0].chords[0];
+    const inserted = projected[0].gaps.filter(gap => gap.index <= saved[0].center.index).reduce((sum, gap) => sum + gap.width, 0);
     expect(moved.center).toEqual(saved[0].center);
-    expect(moved.left + moved.width / 2).toBeCloseTo(projected[0].box - distance, 4);
+    expect(moved.left + moved.width / 2).toBeCloseTo(projected[0].box - distance - inserted, 4);
   });
 
   it("opens the lyric between two chords that would overlap", () => {
@@ -79,6 +86,38 @@ describe("saved chord anchors", () => {
     ]);
     const row = layoutChordRows(roboto, lyrics, saved, ["Am7", "F"], 22, 22, false, 800, true)[0];
     expect(row.gaps).toEqual([]);
+  });
+
+  it("separates Hebrew chords that would stack on the right", () => {
+    const names = ["Gm", "F", "Eb", "Gm/C#"];
+    const saved = saveChordAnchors(cousine, "", [
+      { chord: "Gm", position: 0 },
+      { chord: "F", position: 3 },
+      { chord: "Eb", position: 6 },
+      { chord: "Gm/C#", position: 10 },
+    ], true);
+    const row = layoutChordRows(assistant, "", saved, names, 20, 20, true, 320, false, cousine)[0];
+    const chords = [...row.chords].sort((left, right) => left.left - right.left);
+
+    expect(chords).toHaveLength(4);
+    expect(chords[chords.length - 1].left - chords[0].left).toBeGreaterThan(80);
+    for (let index = 1; index < chords.length; index += 1) {
+      expect(chords[index].left).toBeGreaterThanOrEqual(chords[index - 1].left + chords[index - 1].width + 4 - 0.01);
+    }
+    expect(Math.max(...chords.map(chord => chord.left + chord.width))).toBeLessThanOrEqual(row.box + 0.01);
+  });
+
+  it("opens a Hebrew lyric when two chords would overlap", () => {
+    const text = "תשכבי על הרצפה";
+    const saved = saveChordAnchors(cousine, text, [
+      { chord: "Gm/C#", position: 0 },
+      { chord: "Fmaj7", position: 2 },
+    ], true);
+    const row = layoutChordRows(assistant, text, saved, ["Gm/C#", "Fmaj7"], 20, 20, true, 420, true)[0];
+    const [first, second] = [...row.chords].sort((left, right) => left.left - right.left);
+
+    expect(row.gaps.length).toBeGreaterThan(0);
+    expect(second.left).toBeGreaterThanOrEqual(first.left + first.width + 4 - 0.01);
   });
 
   it("keeps a Latin word inside a Hebrew line reading left to right", () => {

@@ -190,7 +190,7 @@ export function parseTab4uSongPage(html, sourceUrl) {
   }
   pushSection();
   if (!sections.length) throw unavailable();
-  return { id: songId, title, artist, source_url: safeSourceUrl, ...(artistUrl ? { artist_url: artistUrl } : {}), sections };
+  return { id: songId, title, artist, source_url: safeSourceUrl, source_font: "cousine", ...(artistUrl ? { artist_url: artistUrl } : {}), sections };
 }
 
 async function readLimited(response) {

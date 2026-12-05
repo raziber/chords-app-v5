@@ -6,6 +6,12 @@
   font-weight: 400;
 }
 
+.sheet[dir='rtl'].hebrew-font-assistant pre,
+.sheet[dir='rtl'].hebrew-font-assistant .chords {
+  font-family: 'Assistant', Arial, sans-serif;
+  font-weight: 400;
+}
+
 .sheet[dir='rtl'].hebrew-font-open-sans pre,
 .sheet[dir='rtl'].hebrew-font-open-sans .chords {
   font-family: 'Open Sans', Arial, sans-serif;

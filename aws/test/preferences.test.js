@@ -20,6 +20,8 @@ test("preferences write only allow listed font choices and reader sizes", async 
   assert.ok(command instanceof PutCommand);
   assert.equal(command.input.Item.userId, "user-2");
   assert.deepEqual(result.preferences, preferences);
+  const assistant = { ...preferences, fonts: { ...preferences.fonts, hebrew: "assistant" } };
+  assert.deepEqual((await putPreferences(repositoryWith(async () => ({})), "user-2", assistant)).preferences, assistant);
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, fonts: { ...preferences.fonts, hebrew: "unknown" } }), { statusCode: 400 });
   await assert.rejects(putPreferences(repositoryWith(async () => ({})), "user-2", { ...preferences, display: { ...preferences.display, lyrics: 25 } }), { statusCode: 400 });
 });
