@@ -19,10 +19,11 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.headers.has('authorization')) return;
   if (request.mode === 'navigate') {
+    const shell = SHELL.includes(new URL(request.url).href);
     event.respondWith(fetch(request).then(async response => {
-      await caches.open(CACHE).then(cache => cache.put(SHELL[1], response.clone()));
+      if (shell) await caches.open(CACHE).then(cache => cache.put(SHELL[1], response.clone()));
       return response;
-    }).catch(() => caches.match(SHELL[1])));
+    }).catch(() => caches.match(shell ? SHELL[1] : request)));
     return;
   }
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
