@@ -2,7 +2,16 @@ import type { Song } from './types';
 
 export type FontScript = 'hebrew' | 'latin';
 export type SongFont = 'cousine' | 'assistant' | 'open-sans' | 'roboto-mono' | 'inter';
-export type FontPreferences = Record<FontScript, SongFont>;
+export type FontPreferences = { hebrew: SongFont; latin: SongFont; heading: Record<FontScript, SongFont> };
+export type StoredFontPreferences = { hebrew?: string | null; latin?: string | null; headingHebrew?: string | null; headingLatin?: string | null };
+
+export const songFontFamily: Record<SongFont, string> = {
+  cousine: "'Cousine', monospace",
+  assistant: "'Assistant', Arial, sans-serif",
+  'open-sans': "'Open Sans', Arial, sans-serif",
+  'roboto-mono': "'Roboto Mono', monospace",
+  inter: "'Inter', Arial, sans-serif",
+};
 
 export const fontOptions: Record<FontScript, { value: SongFont; label: string }[]> = {
   hebrew: [
@@ -16,12 +25,14 @@ export const fontOptions: Record<FontScript, { value: SongFont; label: string }[
   ],
 };
 
-export const FONT_STORAGE_KEYS: Record<FontScript, string> = {
+export const FONT_STORAGE_KEYS = {
   hebrew: 'chords.settings.hebrewFont',
   latin: 'chords.settings.englishFont',
-};
+  headingHebrew: 'chords.settings.headingHebrewFont',
+  headingLatin: 'chords.settings.headingLatinFont',
+} as const;
 
-const defaults: FontPreferences = { hebrew: 'assistant', latin: 'inter' };
+const defaults: FontPreferences = { hebrew: 'assistant', latin: 'inter', heading: { hebrew: 'assistant', latin: 'inter' } };
 
 /**
  * The font whose columns the chart was written in.
@@ -43,15 +54,34 @@ export function isCompatibleFont(value: string | null, script: FontScript): valu
   return fontOptions[script].some(option => option.value === value);
 }
 
-export function getFontPreferences(storage: Pick<Storage, 'getItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): FontPreferences {
+/** Accepts local storage and account preferences. Missing heading fonts use the script default. */
+export function fontPreferencesFrom(value: StoredFontPreferences | null | undefined): FontPreferences {
   return {
-    hebrew: compatiblePreference(storage?.getItem(FONT_STORAGE_KEYS.hebrew) ?? null, 'hebrew'),
-    latin: compatiblePreference(storage?.getItem(FONT_STORAGE_KEYS.latin) ?? null, 'latin'),
+    hebrew: compatiblePreference(value?.hebrew ?? null, 'hebrew'),
+    latin: compatiblePreference(value?.latin ?? null, 'latin'),
+    heading: {
+      hebrew: compatiblePreference(value?.headingHebrew ?? null, 'hebrew'),
+      latin: compatiblePreference(value?.headingLatin ?? null, 'latin'),
+    },
   };
+}
+
+export function getFontPreferences(storage: Pick<Storage, 'getItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): FontPreferences {
+  return fontPreferencesFrom({
+    hebrew: storage?.getItem(FONT_STORAGE_KEYS.hebrew),
+    latin: storage?.getItem(FONT_STORAGE_KEYS.latin),
+    headingHebrew: storage?.getItem(FONT_STORAGE_KEYS.headingHebrew),
+    headingLatin: storage?.getItem(FONT_STORAGE_KEYS.headingLatin),
+  });
 }
 
 export function saveFontPreference(script: FontScript, value: SongFont, storage: Pick<Storage, 'setItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): void {
   if (isCompatibleFont(value, script)) storage?.setItem(FONT_STORAGE_KEYS[script], value);
+}
+
+export function saveHeadingFont(script: FontScript, value: SongFont, storage: Pick<Storage, 'setItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): void {
+  if (!isCompatibleFont(value, script)) return;
+  storage?.setItem(script === 'hebrew' ? FONT_STORAGE_KEYS.headingHebrew : FONT_STORAGE_KEYS.headingLatin, value);
 }
 
 export function fontScriptForSong(song: Pick<Song, 'search_source' | 'source_url' | 'title' | 'artist' | 'sections'>): FontScript {

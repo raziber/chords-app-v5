@@ -4,18 +4,20 @@ import { captureReaderPosition, DEFAULT_READER_DISPLAY_PREFERENCES, getReaderDis
 describe('reader display preferences', () => {
   it('loads independently stored lyric and chord sizes', () => {
     const storage = { getItem: () => JSON.stringify({ lyrics: 18, chords: 13 }) };
-    expect(getReaderDisplayPreferences(storage)).toEqual({ lyrics: 18, chords: 13 });
+    expect(getReaderDisplayPreferences(storage)).toEqual({ ...DEFAULT_READER_DISPLAY_PREFERENCES, lyrics: 18, chords: 13 });
   });
 
   it('uses safe defaults for missing, malformed, or out-of-range values', () => {
     expect(getReaderDisplayPreferences({ getItem: () => '{broken' })).toEqual(DEFAULT_READER_DISPLAY_PREFERENCES);
-    expect(getReaderDisplayPreferences({ getItem: () => JSON.stringify({ lyrics: 99, chords: 17 }) })).toEqual({ lyrics: 15, chords: 17 });
+    expect(getReaderDisplayPreferences({ getItem: () => JSON.stringify({ lyrics: 99, chords: 17, sectionGap: 20 }) })).toEqual({ ...DEFAULT_READER_DISPLAY_PREFERENCES, chords: 17 });
+    expect(getReaderDisplayPreferences({ getItem: () => JSON.stringify({ lyrics: 18, chords: 13, heading: 16, chordGap: 12, lineGap: 80, headingGap: 4, sectionEnd: 30 }) })).toEqual({ lyrics: 18, chords: 13, heading: 16, chordGap: 12, lineGap: 14, headingGap: 4, sectionEnd: 30 });
   });
 
   it('persists both sizes together', () => {
     const setItem = vi.fn();
-    saveReaderDisplayPreferences({ lyrics: 16, chords: 20 }, { setItem });
-    expect(setItem).toHaveBeenCalledWith(READER_DISPLAY_STORAGE_KEY, JSON.stringify({ lyrics: 16, chords: 20 }));
+    const value = { lyrics: 16, chords: 20, heading: 14, chordGap: 8, lineGap: 20, headingGap: 10, sectionEnd: 40 };
+    saveReaderDisplayPreferences(value, { setItem });
+    expect(setItem).toHaveBeenCalledWith(READER_DISPLAY_STORAGE_KEY, JSON.stringify(value));
   });
 });
 

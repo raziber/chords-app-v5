@@ -22,6 +22,11 @@ describe('page layout', () => {
 
   it('keeps the adjustable lyrics size more specific than the base font shorthand', () => {
     expect(styles).toMatch(/\.sheet pre\{[^}]*font:15px\/1\.5/);
-    expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\)\}/);
+    expect(reader).toMatch(/\.sheet\.sheet pre,\.sheet\.sheet \.tab\{font-size:var\(--lyrics-font-size,15px\);line-height:1;padding-bottom:\.15em\}/);
+    expect(reader).toMatch(/--chord-lyric-gap/);
+    expect(reader).toMatch(/--line-gap/);
+    expect(reader).toMatch(/--heading-gap/);
+    expect(reader).toMatch(/\.sheet\.sheet \.song-lines>:last-child:not\(:has\(\.measured-row\)\),\.sheet\.sheet \.song-lines>:last-child \.measured-row:last-child\{margin-bottom:var\(--section-end-gap/);
+    expect(reader).toMatch(/\.sheet\.sheet section\{margin:0\}/);
   });
 });

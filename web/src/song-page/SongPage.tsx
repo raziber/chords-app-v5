@@ -16,7 +16,7 @@ import { ArtistScreen } from "../ArtistScreen";
 import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
-import { sourceFontForSong, type SongFont } from "../hebrewFont";
+import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { Metronome } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
@@ -42,6 +42,7 @@ type Props = {
   history?: Song[];
   recommendationDiscovery?: number;
   songFont: SongFont;
+  headingFont: SongFont;
   displayPreferences: ReaderDisplayPreferences;
   queue: SongQueue;
   onBack: () => void;
@@ -68,6 +69,7 @@ export function SongPage({
   history = [],
   recommendationDiscovery = 50,
   songFont,
+  headingFont,
   displayPreferences,
   queue,
   onBack,
@@ -286,13 +288,22 @@ export function SongPage({
                 {
                   "--lyrics-font-size": `${displayPreferences.lyrics}px`,
                   "--chord-font-size": `${displayPreferences.chords}px`,
+                  "--chord-lyric-gap": `${displayPreferences.chordGap}px`,
+                  "--line-gap": `${displayPreferences.lineGap}px`,
+                  "--heading-gap": `${displayPreferences.headingGap}px`,
+                  "--section-end-gap": `${displayPreferences.sectionEnd}px`,
+                  "--heading-font-size": `${displayPreferences.heading}px`,
+                  "--heading-font-family": songFontFamily[headingFont],
                 } as CSSProperties
               }
             >
               {sheetReady && activeSong.sections?.length ? (
                 activeSong.sections.map((section, index) => (
                   <section key={`${section.name}-${index}`}>
-                    <h3>{section.name}</h3>
+                    <h3>
+                      <span>{section.name}</span>
+                      {section.ltr && <LeftToRightArrow />}
+                    </h3>
                     <SongLines
                       lines={section.lines}
                       steps={steps}
@@ -389,5 +400,15 @@ export function SongPage({
         />
       )}
     </>
+  );
+}
+
+/** Left-to-right reading mark drawn beside a Tab4U section title. */
+function LeftToRightArrow() {
+  return (
+    <svg className="ltr-arrow" viewBox="0 0 34 12" aria-hidden="true">
+      <path d="M1 6h24" />
+      <path d="M19 1.5 32 6 19 10.5" />
+    </svg>
   );
 }
