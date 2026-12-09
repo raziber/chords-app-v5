@@ -15,7 +15,7 @@ $webRoot = Join-Path $repositoryRoot 'web'
 $distRoot = Join-Path $webRoot 'dist'
 $publishWorktree = Join-Path ([System.IO.Path]::GetTempPath()) ("chords-gh-pages-{0}" -f [guid]::NewGuid().ToString('N'))
 $publishWorktree = [System.IO.Path]::GetFullPath($publishWorktree)
-$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
 if (-not $publishWorktree.StartsWith($tempRoot, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'The temporary publishing worktree is outside the temporary directory.' }
 
 function Invoke-Git {
@@ -98,7 +98,7 @@ try {
         $publishItems = @(Get-ChildItem -LiteralPath $publishWorktree -Force | Where-Object Name -notin @('.git', 'dev'))
         foreach ($item in $publishItems) {
             $resolvedItem = (Resolve-Path -LiteralPath $item.FullName).Path
-            if (-not $resolvedItem.StartsWith($publishWorktree.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'A production publish item is outside the temporary worktree.' }
+            if (-not $resolvedItem.StartsWith($publishWorktree.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'A production publish item is outside the temporary worktree.' }
         }
         foreach ($item in $publishItems) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
 
