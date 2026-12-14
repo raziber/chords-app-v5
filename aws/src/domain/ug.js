@@ -1,6 +1,6 @@
 import { structureTabLines } from "./tab.js";
 
-export const CONTENT_VERSION = 3;
+export const CONTENT_VERSION = 4;
 
 export function decodeHtmlEntities(value) {
   return String(value ?? "")

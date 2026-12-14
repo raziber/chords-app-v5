@@ -2,7 +2,7 @@
  * Detects ASCII tablature and turns each staff into structured marks.
  *
  * A staff line is a string label, a bar, and a body of dashes, frets, and
- * technique glyphs. Consecutive staff lines form one or more staves. Nearby
+ * technique glyphs or words such as full. Consecutive staff lines form one or more staves. Nearby
  * chord lines stay attached by column. Nearby lyric or annotation lines attach
  * only when they sit directly against the staff; they are column-synced only
  * when their spacing matches the tab grid.
@@ -11,8 +11,8 @@
 const STAFF_LINE = /^\s*([A-Ga-g](?:#|b|♯|♭)?)\s*\|{1,2}(.*)$/;
 const REPEAT_SUFFIX = /(?:\s+|\|)(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
 const REPEAT_LINE = /^\s*(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
-const TAB_BODY = /^[\s0-9xhHpPbBrRsStTvV\/\\~^*.()[\]{}|:\-–—=]*$/;
-const TECHNIQUE = /[xhHpPbBrRsStTvV\/\\~^*]/;
+const TAB_BODY = /^[\s0-9A-Za-z/\\~^*.()[\]{}|:\-–—=]*$/;
+const TECHNIQUE = /[/\\~^*]/;
 const CHORD_TOKEN = /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
 
 function normalizeRepeat(value) {
@@ -75,6 +75,13 @@ function tokenizeBody(body) {
         index = close + 1;
         continue;
       }
+    }
+    if (/[A-Za-z]/.test(char)) {
+      let end = index + 1;
+      while (end < body.length && /[A-Za-z]/.test(body[end])) end += 1;
+      marks.push({ column: index, text: body.slice(index, end) });
+      index = end;
+      continue;
     }
     if (TECHNIQUE.test(char) || char === "." || char === "*") {
       marks.push({ column: index, text: char });

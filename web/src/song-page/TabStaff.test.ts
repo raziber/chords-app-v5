@@ -28,6 +28,42 @@ describe('TabStaff', () => {
     expect(markup).toContain('>15<');
     expect(markup).toContain('>eb<');
     expect(markup).not.toContain('---------------15');
+    const bars = [...markup.matchAll(/class="tab-bar" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)];
+    expect(bars.length).toBeGreaterThan(0);
+    const [, , y1, , y2] = bars[0];
+    expect(Number(y1)).toBeGreaterThan(8);
+    expect(Number(y2) - Number(y1)).toBe(5 * 18);
+  });
+
+  it('centers a multi-digit fret on the columns it occupies', () => {
+    const [line] = prepareReaderLines([{
+      type: 'tab',
+      lines: [
+        'e|10-\\-8---|',
+        'B|--------|',
+        'G|--------|',
+        'D|--------|',
+        'A|--------|',
+        'E|--------|',
+      ],
+    }]);
+    const markup = renderToStaticMarkup(createElement(TabStaff, {
+      line,
+      steps: 0,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+    }));
+    const ten = markup.match(/<text class="tab-mark" x="([\d.]+)"[^>]*>10</);
+    const slide = markup.match(/<text class="tab-mark" x="([\d.]+)"[^>]*>\\</);
+    const eight = markup.match(/<text class="tab-mark" x="([\d.]+)"[^>]*>8</);
+    const tenX = Number(ten?.[1]);
+    const slideX = Number(slide?.[1]);
+    const eightX = Number(eight?.[1]);
+    expect(slideX - tenX).toBeCloseTo((eightX - slideX) * 1.25, 5);
+    const closing = [...markup.matchAll(/class="tab-bar" x1="([\d.]+)" y1="([\d.]+)" x2="[\d.]+" y2="([\d.]+)"/g)].at(-1);
+    expect(Number(closing?.[3]) - Number(closing?.[2])).toBe(5 * 18);
+    expect(Number(closing?.[1])).toBeGreaterThan(eightX);
   });
 
   it('keeps chord buttons and a repeat marker on the staff', () => {

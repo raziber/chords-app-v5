@@ -4,8 +4,8 @@ import type { Chord, Line, TabLyrics, TabStaffData } from "../types";
 const STAFF_LINE = /^\s*([A-Ga-g](?:#|b|♯|♭)?)\s*\|{1,2}(.*)$/;
 const REPEAT_SUFFIX = /(?:\s+|\|)(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
 const REPEAT_LINE = /^\s*(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
-const TAB_BODY = /^[\s0-9xhHpPbBrRsStTvV/\\~^*.()[\]{}|:\-–—=]*$/;
-const TECHNIQUE = /[xhHpPbBrRsStTvV/\\~^*]/;
+const TAB_BODY = /^[\s0-9A-Za-z/\\~^*.()[\]{}|:\-–—=]*$/;
+const TECHNIQUE = /[/\\~^*]/;
 const CHORD_TOKEN =
   /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
 
@@ -68,6 +68,13 @@ function tokenizeBody(body: string) {
         index = close + 1;
         continue;
       }
+    }
+    if (/[A-Za-z]/.test(char)) {
+      let end = index + 1;
+      while (end < body.length && /[A-Za-z]/.test(body[end])) end += 1;
+      marks.push({ column: index, text: body.slice(index, end) });
+      index = end;
+      continue;
     }
     if (TECHNIQUE.test(char) || char === "." || char === "*") {
       marks.push({ column: index, text: char });
@@ -234,7 +241,7 @@ export function prepareReaderLines(lines: Line[]): Line[] {
   let index = 0;
   while (index < source.length) {
     const current = source[index];
-    if (current.type === "tab" && current.staff?.strings?.length) {
+    if (current.type === "tab" && current.staff?.strings?.length && !(current.lines ?? []).some((entry) => isTabStaffLine(entry))) {
       output.push(current);
       index += 1;
       continue;
@@ -262,6 +269,7 @@ export function prepareReaderLines(lines: Line[]): Line[] {
       ...staves[0].staff,
       repeat: staves[0].staff.repeat || (trailingRepeat ? normalizeRepeat(trailingRepeat) : null),
     });
+    const carried = source.slice(index, end).find((line) => line.type === "tab");
     if (context.consumeBefore) output.pop();
     staves.forEach((entry, staffIndex) => {
       const last = staffIndex === staves.length - 1;
@@ -277,10 +285,13 @@ export function prepareReaderLines(lines: Line[]): Line[] {
         },
       };
       if (staffIndex === 0 && context.chords) tab.chords = context.chords;
+      else if (staffIndex === 0 && carried?.chords) tab.chords = carried.chords;
       if (last && context.lyrics) tab.lyrics = context.lyrics;
       else if (staffIndex === 0 && context.lyrics?.placement === "above") tab.lyrics = context.lyrics;
+      else if (last && carried?.lyrics) tab.lyrics = carried.lyrics;
       if (last && (context.repeat || entry.staff.repeat)) tab.repeat = context.repeat || entry.staff.repeat || undefined;
       else if (entry.staff.repeat) tab.repeat = entry.staff.repeat;
+      else if (last && carried?.repeat) tab.repeat = carried.repeat;
       output.push(tab);
     });
     index = end + context.consumeAfter;

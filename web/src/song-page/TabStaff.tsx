@@ -28,13 +28,17 @@ export function TabStaff({
   const labelWidth = Math.max(22, Math.round(lyricSize * 1.7));
   const padX = 6;
   const padY = 8;
-  const width = padX * 2 + labelWidth + Math.max(staff.columns, 8) * colWidth;
   const height = padY * 2 + staff.strings.length * rowHeight;
   const bodyX = padX + labelWidth;
   const chords = line.chords ?? [];
   const names = chords.map((chord) => transposeChord(chord.chord, steps));
+  const stringY = (index: number) => padY + index * rowHeight + rowHeight / 2;
+  const barX = (column: number) => bodyX + (column + 0.5) * colWidth;
+  const closingBar = staff.columns > 0 && staff.bars.includes(staff.columns - 1) ? staff.columns - 1 : null;
+  const stringEnd = closingBar == null ? bodyX + Math.max(staff.columns, 1) * colWidth : barX(closingBar);
+  const width = stringEnd + padX;
 
-  const columnX = (column: number) => bodyX + column * colWidth + colWidth / 2;
+  const markX = (column: number, length: number) => bodyX + (column + length / 2) * colWidth;
   const sourceX = (position: number) => bodyX + (position - staff.prefix) * colWidth;
 
   const bodyWidth = width - labelWidth;
@@ -76,24 +80,24 @@ export function TabStaff({
               aria-label={`Tablature, ${staff.labels.join(" ")}`}
             >
               {staff.strings.map((string, index) => {
-                const y = padY + index * rowHeight + rowHeight / 2;
+                const y = stringY(index);
                 return (
                   <g key={`${string.label}-${index}`}>
-                    <line className="tab-string" x1={bodyX} y1={y} x2={width - padX} y2={y} />
+                    <line className="tab-string" x1={bodyX} y1={y} x2={stringEnd} y2={y} />
                     {string.marks.map((mark, markIndex) => {
-                      const x = columnX(mark.column);
-                      const markWidth = Math.max(colWidth, mark.text.length * colWidth * 0.72);
+                      const span = Math.max(mark.text.length, 1);
+                      const x = markX(mark.column, span);
                       return (
                         <g key={`${mark.text}-${markIndex}`}>
                           <rect
                             className="tab-mark-bg"
-                            x={x - markWidth / 2}
+                            x={x - (span * colWidth) / 2}
                             y={y - rowHeight * 0.38}
-                            width={markWidth}
+                            width={span * colWidth}
                             height={rowHeight * 0.76}
                             rx={3}
                           />
-                          <text className="tab-mark" x={x} y={y} dominantBaseline="middle" textAnchor="middle">
+                          <text className="tab-mark" x={x} y={y} dominantBaseline="central" textAnchor="middle">
                             {mark.text}
                           </text>
                         </g>
@@ -106,10 +110,10 @@ export function TabStaff({
                 <line
                   key={`bar-${bar}`}
                   className="tab-bar"
-                  x1={bodyX + bar * colWidth}
-                  y1={padY + 2}
-                  x2={bodyX + bar * colWidth}
-                  y2={height - padY - 2}
+                  x1={barX(bar)}
+                  y1={stringY(0)}
+                  x2={barX(bar)}
+                  y2={stringY(staff.strings.length - 1)}
                 />
               ))}
             </svg>

@@ -42,6 +42,23 @@ describe('tab parsing', () => {
     expect(tab.repeat).toBe('x2');
   });
 
+  it('keeps the string that carries a technique word such as full', () => {
+    const [tab] = prepareReaderLines([{
+      type: 'tab',
+      staff: { labels: ['eb', 'Gb', 'Db', 'Ab', 'Eb'], columns: 8, prefix: 3, strings: [], bars: [] },
+      lines: [
+        'eb|------------------10--10b--(10)---------------|',
+        'Bb|-10-b-(10)8--10-b--------------full-----------|',
+        'Gb|--------------------------------9-b-----------|',
+        'Db|----------------------------------------------|',
+        'Ab|----------------------------------------------|',
+        'Eb|----------------------------------------------|',
+      ],
+    }]);
+    expect(tab.staff?.labels).toEqual(['eb', 'Bb', 'Gb', 'Db', 'Ab', 'Eb']);
+    expect(tab.staff?.strings[1].marks.map(mark => mark.text)).toContain('full');
+  });
+
   it('keeps unsynced neighboring lyrics as captions', () => {
     const [tab] = prepareReaderLines([
       { type: 'lyrics', text: 'Play the intro quietly' },

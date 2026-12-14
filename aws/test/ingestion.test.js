@@ -24,7 +24,7 @@ test("ingestion plans are deterministic and use one alias identity", () => {
 test("cache hit avoids persistence and missing page data has an explicit conflict", async () => {
   let writes = 0;
   const repository = {
-    async getBySourceUrl() { return { metadata: { songId: "canonical-id", ug_tab_id: "42", content_version: 3 }, content: { id: "42", title: "cached" } }; },
+    async getBySourceUrl() { return { metadata: { songId: "canonical-id", ug_tab_id: "42", content_version: 4 }, content: { id: "42", title: "cached" } }; },
     async persist() { writes += 1; },
   };
   const result = await createIngestionService(repository).ingest({ tab_url: "https://tabs.ultimate-guitar.com/tab/a/song-chords-42" });
@@ -39,7 +39,7 @@ test("cache hit avoids persistence and missing page data has an explicit conflic
     (error) => error.statusCode === 409 && error.code === "CACHE_MISS",
   );
 
-  repository.getBySourceUrl = async () => ({ metadata: { songId: "partial", content_version: 3, ingestion_complete: false }, content: { title: "partial" } });
+  repository.getBySourceUrl = async () => ({ metadata: { songId: "partial", content_version: 4, ingestion_complete: false }, content: { title: "partial" } });
   await assert.rejects(
     () => createIngestionService(repository).ingest({ tab_url: "https://tabs.ultimate-guitar.com/tab/a/partial-44" }),
     (error) => error.statusCode === 409 && error.code === "STALE_CONTENT",

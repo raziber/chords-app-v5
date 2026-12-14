@@ -12,6 +12,41 @@ const sweetChildIntro = [
   "Eb|----------------------------|------------------------------|",
 ];
 
+test("keeps a string that contains a technique word and records that word", () => {
+  const lines = [
+    "eb|------------------10--10b--(10)---------------|",
+    "Bb|-10-b-(10)8--10-b--------------full-----------|",
+    "Gb|--------------------------------9-b-----------|",
+    "Db|----------------------------------------------|",
+    "Ab|----------------------------------------------|",
+    "Eb|----------------------------------------------|",
+  ];
+  const [staff] = parseTabBlock(lines);
+  assert.deepEqual(staff.staff.labels, ["eb", "Bb", "Gb", "Db", "Ab", "Eb"]);
+  const bend = staff.staff.strings[1].marks.map((mark) => mark.text);
+  assert.ok(bend.includes("full"));
+});
+
+test("keeps slide marks on the columns the ASCII uses", () => {
+  const [staff] = parseTabBlock([
+    "eb|-------------------------------------------------------------|",
+    "Bb|---10---8--7-----10--8--7----10---8------10---8-----10-\\-8---|",
+    "Gb|-------------------------------------9------------9----------|",
+    "Db|-------------------------------------------------------------|",
+    "Ab|-------------------------------------------------------------|",
+    "Eb|-------------------------------------------------------------|",
+  ]);
+  const marks = staff.staff.strings[1].marks;
+  const slide = marks[marks.length - 3];
+  const next = marks[marks.length - 1];
+  const glyph = marks[marks.length - 2];
+  assert.equal(slide.text, "10");
+  assert.equal(glyph.text, "\\");
+  assert.equal(next.text, "8");
+  assert.equal(glyph.column - slide.column, 3);
+  assert.equal(next.column - glyph.column, 2);
+});
+
 test("recognizes standard, bass, and alternate-tuning staff lines", () => {
   assert.equal(isTabStaffLine("e|---0---1---|"), true);
   assert.equal(isTabStaffLine("Eb|----------------|"), true);

@@ -18,7 +18,7 @@ function request(body) {
 test("direct migration invocation returns a canonical cached song", async () => {
   const repository = {
     async getBySourceUrl() {
-      return { metadata: { songId: "dynamo-id", ug_tab_id: "7", content_version: 3, ingestion_complete: true }, content: { id: "7", title: "Cached" } };
+      return { metadata: { songId: "dynamo-id", ug_tab_id: "7", content_version: 4, ingestion_complete: true }, content: { id: "7", title: "Cached" } };
     },
   };
   const result = await createHandler(repository)({ operation: "ingest-song", tab_url: "https://tabs.ultimate-guitar.com/tab/a/cached-7" });
