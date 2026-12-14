@@ -1,5 +1,9 @@
 export type Chord = { chord: string; position: number };
-export type Line = { type: 'chords' | 'lyrics' | 'tab' | 'empty'; text?: string; lines?: string[]; chords?: Chord[] };
+export type TabMark = { column: number; text: string };
+export type TabString = { label: string; marks: TabMark[] };
+export type TabStaffData = { labels: string[]; columns: number; prefix: number; strings: TabString[]; bars: number[] };
+export type TabLyrics = { text: string; placement: 'above' | 'below'; synced: boolean; tokens?: { text: string; column: number }[] };
+export type Line = { type: 'chords' | 'lyrics' | 'tab' | 'empty'; text?: string; lines?: string[]; chords?: Chord[]; staff?: TabStaffData; lyrics?: TabLyrics; repeat?: string };
 export type ChordShapeCapo = { fret?: number; startString?: number; lastString?: number; start_string?: number; last_string?: number; finger?: number };
 export type ChordShape = { frets?: number[]; fingers?: number[]; fret?: number; base_fret?: number; type?: string; name?: string; list_capos?: ChordShapeCapo[]; listCapos?: ChordShapeCapo[] };
 export type SongVersion = { id: string | number; song_name?: string; artist_name?: string; type?: string; version?: number; votes?: number; tab_url?: string; tonality_name?: string };

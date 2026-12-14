@@ -1,5 +1,6 @@
 /** Song page transformations, parsing, and display helpers. */
 import { transposeChord } from "../music";
+import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Instrument, Line, Song } from "../types";
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
@@ -125,7 +126,7 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
   }
   flush();
   if (!sections.length) sections.push(section);
-  return sections;
+  return sections.map((entry) => ({ ...entry, lines: prepareReaderLines(entry.lines) }));
 }
 
 export function chordDisplayOffsets(

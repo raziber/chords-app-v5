@@ -5,6 +5,8 @@ import { transposeChord } from "../music";
 import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
 import { displayFont, loadReaderFonts, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
+import { TabStaff } from "./TabStaff";
+import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Line } from "../types";
 
 export function SongLines({
@@ -49,20 +51,21 @@ export function SongLines({
     loadReaderFonts().then(loaded => { if (live) setFonts(loaded); }).catch(() => undefined);
     return () => { live = false; };
   }, []);
-  const saved = useMemo(() => fonts ? saveLineAnchors(lines, displayFont(fonts, sourceFont), rtl) : undefined, [fonts, lines, rtl, sourceFont]);
+  const prepared = useMemo(() => prepareReaderLines(lines), [lines]);
+  const saved = useMemo(() => fonts ? saveLineAnchors(prepared, displayFont(fonts, sourceFont), rtl) : undefined, [fonts, prepared, rtl, sourceFont]);
   const measured = fonts ? displayFont(fonts, songFont) : undefined;
   const rendered: import("react").ReactNode[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
+  for (let index = 0; index < prepared.length; index += 1) {
+    const line = prepared[index];
     // Blank chart lines are not drawn. The line gap is the space between the lines that remain.
     if (line.type === "empty" || (line.type === "lyrics" && !(line.text ?? "").trim())) continue;
-    if (line.type === "chords" && lines[index + 1]?.type === "lyrics" && (lines[index + 1].text ?? "").trim()) {
+    if (line.type === "chords" && prepared[index + 1]?.type === "lyrics" && (prepared[index + 1].text ?? "").trim()) {
       const anchors = saved?.get(index);
       rendered.push(
         measured && anchors && width > 0 ? (
           <MeasuredChordedLine
             key={index}
-            lyrics={lines[index + 1].text ?? ""}
+            lyrics={prepared[index + 1].text ?? ""}
             chords={anchors}
             font={measured}
             sourceFont={displayFont(fonts!, sourceFont)}
@@ -79,7 +82,7 @@ export function SongLines({
           <ChordedLine
             key={index}
             line={line}
-            lyrics={lines[index + 1].text ?? ""}
+            lyrics={prepared[index + 1].text ?? ""}
             columns={columns}
             steps={steps}
             shapes={shapes}
@@ -115,6 +118,8 @@ export function SongLines({
             shapes={shapes}
             choose={choose}
             rtl={rtl}
+            lyricSize={lyricSize}
+            chordSize={chordSize}
           />
         ),
       );
@@ -272,16 +277,20 @@ function SongLine({
   shapes,
   choose,
   rtl,
+  lyricSize,
+  chordSize,
 }: {
   line: Line;
   steps: number;
   shapes?: Record<string, ChordShape[]>;
   choose: (name: string, data: ChordShape[]) => void;
   rtl: boolean;
+  lyricSize: number;
+  chordSize: number;
 }) {
   if (line.type === "empty" || (line.type === "lyrics" && !(line.text ?? "").trim())) return null;
   if (line.type === "tab")
-    return <pre className="tab">{(line.lines ?? [line.text ?? ""]).join("\n")}</pre>;
+    return <TabStaff line={line} steps={steps} shapes={shapes} choose={choose} lyricSize={lyricSize} chordSize={chordSize} />;
   if (line.type === "lyrics") return <pre>{line.text}</pre>;
   const chords = line.chords ?? [];
   const names = chords.map((chord) => transposeChord(chord.chord, steps));

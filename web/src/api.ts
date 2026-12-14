@@ -84,11 +84,33 @@ const demoSong: Song = { id:'demo-midnight', title:'Get Lucky (feat. Pharrell Wi
 // Fictional songs provide varied metadata for trying list controls without a backend.
 const demoSongs: Song[] = [demoSong, ...[
   { id: 'demo-lanterns', title: 'Lanterns at Dawn', artist: 'The Paper Moons', tonality: 'C', tuning: 'Standard', bpm: 92, type: 'Chords' },
-  { id: 'demo-tide', title: 'Turning Tide', artist: 'The Paper Moons', tonality: 'G', tuning: 'Drop D', bpm: 118, type: 'Tab' },
+  { id: 'demo-tide', title: 'Turning Tide', artist: 'The Paper Moons', tonality: 'G', tuning: 'Drop D', bpm: 118, type: 'Tab', sections: [
+    { name: 'Intro', lines: [
+      { type: 'tab', lines: [
+        'D|---------------0----2------|-----------------0----2-----|',
+        'A|-----0---------------------|-----0-----------------------|',
+        'G|---------2-0-----2----2----|---------2-0-----2----2-----|',
+        'D|---0-----------------------|---0-------------------------|',
+        'A|---------------------------|-----------------------------|',
+        'D|---------------------------|-----------------------------|',
+      ] },
+      { type: 'empty' },
+      { type: 'chords', chords: [{ chord: 'G', position: 3 }, { chord: 'D', position: 16 }] },
+      { type: 'lyrics', text: 'e|---3-------2-------|' },
+      { type: 'lyrics', text: 'B|---0-------3-------|' },
+      { type: 'lyrics', text: 'G|---0-------2-------|' },
+      { type: 'lyrics', text: 'D|---0-------0-------|' },
+      { type: 'lyrics', text: 'A|---2-------x-------|' },
+      { type: 'lyrics', text: 'E|---3---------------|' },
+      { type: 'lyrics', text: 'Turn     back' },
+      { type: 'lyrics', text: '(x2)' },
+    ] },
+    { name: 'Verse', lines: [{ type: 'chords', chords: [{ chord: 'G', position: 0 }, { chord: 'D', position: 8 }] }, { type: 'lyrics', text: 'A little light along the way' }] },
+  ] } as Song,
   { id: 'demo-orbit', title: 'Little Orbit', artist: 'Northbound Lights', tonality: 'Am', tuning: 'Standard', bpm: 104, type: 'Chords' },
   { id: 'demo-maps', title: 'Maps of Home', artist: 'Northbound Lights', tonality: 'D', tuning: 'Drop D', bpm: 76, type: 'Chords' },
   { id: 'demo-garden', title: 'After the Rain', artist: 'The Paper Moons', tonality: 'Em', tuning: 'Standard', bpm: 132, type: 'Tab' },
-].map(song => ({ ...song, raw_content: '[Verse]\nC       G\nA little light along the way\nAm      F\nA melody for another day' }))];
+].map(song => song.sections ? song : { ...song, raw_content: '[Verse]\nC       G\nA little light along the way\nAm      F\nA melody for another day' })];
 const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[],"artists":[]}');
 const ownerQuery = (ownerId?: string, shareId?: string) => { const query = new URLSearchParams(); if (ownerId) query.set('owner_id', ownerId); if (shareId) query.set('share_id', shareId); const value = query.toString(); return value ? `?${value}` : ''; };
 const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));

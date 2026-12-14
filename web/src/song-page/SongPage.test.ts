@@ -43,6 +43,9 @@ describe('personal song text', () => {
       { name: 'Verse', lines: [{ type: 'chords', chords: [{ chord: 'Am7', position: 0 }, { chord: 'F', position: 10 }] }, { type: 'lyrics', text: 'Words here' }, { type: 'empty' }] },
       { name: 'Chorus', lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'G', position: 3 }] }, { type: 'lyrics', text: 'Sing' }] },
     ]);
+    const tabSection = sectionsFromPersonalText('[Intro]\ne|---0-------|\nB|---1-------|\nG|---0-------|\nD|---2-------|\nA|---3-------|\nE|-----------|')[0];
+    expect(tabSection.lines[0].type).toBe('tab');
+    expect(tabSection.lines[0].staff?.strings).toHaveLength(6);
   });
 });
 
@@ -174,6 +177,54 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose up"');
     expect(markup).not.toContain('Use original shapes');
     expect(markup).toMatch(/aria-label="Reset transpose"[^>]*disabled/);
+  });
+
+  it('draws stored ASCII tablature as an SVG staff', () => {
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      song: {
+        id: 'tab-1',
+        title: 'Sweet Child O Mine',
+        artist: 'Guns N\' Roses',
+        sections: [{
+          name: 'Intro',
+          lines: [{
+            type: 'tab',
+            lines: [
+              'eb|---------------15----14------|',
+              'Bb|-----15---------------------|',
+              'Gb|---------14-12-----14----14-|',
+              'Db|---12-----------------------|',
+              'Ab|----------------------------|',
+              'Eb|----------------------------|',
+            ],
+          }],
+        }],
+      },
+      originalSong: { id: 'tab-1', title: 'Sweet Child O Mine', artist: 'Guns N\' Roses' },
+      library: { playlists: [], items: [] },
+      songFont: 'inter',
+      headingFont: 'inter',
+      displayPreferences: { lyrics: 16, chords: 16, heading: 12, chordGap: 6, lineGap: 14, headingGap: 12, sectionEnd: 26 },
+      queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
+      onBack: () => undefined,
+      onSong: () => undefined,
+      onArtist: () => undefined,
+      onAddToQueue: () => undefined,
+      onQueueMove: () => undefined,
+      onQueueHistory: () => undefined,
+      onQueueRemove: () => undefined,
+      onQueueReorder: () => undefined,
+      onQueueClear: () => undefined,
+      onRefresh: () => undefined,
+      onError: () => undefined,
+      onSavePersonal: async () => undefined,
+      onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined,
+    }));
+    expect(markup).toContain('class="tab tab-staff"');
+    expect(markup).toContain('<svg');
+    expect(markup).toContain('>15<');
+    expect(markup).not.toContain('eb|---------------15');
   });
 });
 

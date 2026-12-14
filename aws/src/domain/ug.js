@@ -1,4 +1,6 @@
-export const CONTENT_VERSION = 2;
+import { structureTabLines } from "./tab.js";
+
+export const CONTENT_VERSION = 3;
 
 export function decodeHtmlEntities(value) {
   return String(value ?? "")
@@ -82,7 +84,7 @@ export function parseContent(rawContent) {
   }
   regularLines(body.slice(lastIndex));
   flush();
-  return sections;
+  return sections.map((section) => ({ ...section, lines: structureTabLines(section.lines) }));
 }
 
 export function parseChordShapes(applicature) {
