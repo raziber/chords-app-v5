@@ -1,4 +1,4 @@
-import { HeartIcon, PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon, DownIcon, UpIcon, ResetIcon } from '../icons';
+import { HeartIcon, PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon, DownIcon, UpIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
 import { useCoverColor } from "./coverColor";
@@ -257,10 +257,6 @@ export function SongPage({
                 <button type="button" aria-label="Transpose up" title="Transpose up"
                   onClick={() => { setSteps((x) => Math.min(11, x + 1)); }}>
                   <UpIcon />
-                </button>
-                <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0}
-                  onClick={() => { setSteps(0); }}>
-                  <ResetIcon />
                 </button>
               </div>
             </div>

@@ -173,7 +173,7 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose 0 semitones"');
     expect(markup).toContain('aria-label="Transpose up"');
     expect(markup).not.toContain('Use original shapes');
-    expect(markup).toMatch(/aria-label="Reset transpose"[^>]*disabled/);
+    expect(markup).not.toContain('Reset transpose');
   });
 });
 
