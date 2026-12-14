@@ -25,7 +25,8 @@ export function TabStaff({
 
   const colWidth = Math.max(9, Math.round(lyricSize * 0.72));
   const rowHeight = Math.max(16, Math.round(lyricSize * 1.15));
-  const labelWidth = Math.max(22, Math.round(lyricSize * 1.7));
+  const longestLabel = Math.max(2, ...staff.strings.map((string) => string.label.length));
+  const labelWidth = Math.max(36, Math.round(longestLabel * lyricSize * 0.9 + 12));
   const padX = 6;
   const padY = 8;
   const height = padY * 2 + staff.strings.length * rowHeight;

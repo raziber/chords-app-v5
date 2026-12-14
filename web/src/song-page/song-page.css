@@ -8,7 +8,7 @@
 .tab-layout{display:grid}
 .tab-staff-row{display:flex;align-items:stretch}
 .tab-label-rail{position:sticky;left:0;z-index:1;display:flex;flex-direction:column;flex:none;box-sizing:border-box;background:color-mix(in srgb,var(--cover-color,#8a5a20) 16%,#14120f);color:#b7bbae;font-size:calc(var(--tab-font-size,15px) * .78);font-weight:700}
-.tab-label-rail span{display:flex;align-items:center;line-height:1}
+.tab-label-rail span{display:flex;align-items:center;justify-content:center;width:100%;line-height:1;text-align:center}
 .tab-svg{display:block;max-width:none;overflow:visible}
 .tab-string{stroke:#6f7468;stroke-width:1.2}
 .tab-bar{stroke:#9aa08f;stroke-width:1.4}

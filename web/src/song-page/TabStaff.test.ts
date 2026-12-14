@@ -27,6 +27,9 @@ describe('TabStaff', () => {
     expect(markup).toContain('<svg');
     expect(markup).toContain('>15<');
     expect(markup).toContain('>eb<');
+    expect(markup).toContain('tab-label-rail');
+    const railWidth = Number(markup.match(/tab-label-rail" style="width:(\d+)px/)?.[1]);
+    expect(railWidth).toBeGreaterThanOrEqual(36);
     expect(markup).not.toContain('---------------15');
     const bars = [...markup.matchAll(/class="tab-bar" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)];
     expect(bars.length).toBeGreaterThan(0);
