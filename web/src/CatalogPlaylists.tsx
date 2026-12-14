@@ -88,7 +88,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
 
   if (isDemo) return null;
   return <section className="catalog-playlists" aria-labelledby="curated-playlists-title">
-    <div className="section-head"><h2 id="curated-playlists-title">Curated playlists</h2>{loading && <i role="status">Loading…</i>}</div>
+    <div className="section-head"><h2 id="curated-playlists-title">Playlists</h2>{loading && <i role="status">Loading…</i>}</div>
     {error && <ErrorMessage message={error} />}
     <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><PlaylistCover playlist={{ ...playlist, kind: 'user' }} songs={playlist.preview_songs ?? []} size="large"/><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>
   </section>;

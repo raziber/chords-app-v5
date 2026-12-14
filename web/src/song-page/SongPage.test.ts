@@ -165,7 +165,7 @@ describe('reader display sizing', () => {
     expect(markup).toContain('--section-end-gap:40px');
     expect(markup).toContain('--heading-font-size:14px');
     expect(markup).toContain('--heading-font-family:&#x27;Inter&#x27;, Arial, sans-serif');
-    expect(markup).toMatch(/class="song-page-artist"[^>]*>Artist<\/button><h1[^>]*>Song<\/h1>/);
+    expect(markup).toMatch(/<h1[^>]*>Song<\/h1>[\s\S]*class="song-page-artist"[^>]*>Artist<\/button>/);
     expect(markup).toMatch(/class="song-page-recommendations"[\s\S]*More from Artist[\s\S]*More like this/);
     expect(markup).not.toContain('Personal version</summary>');
     expect(markup).toMatch(/class="song-page-hero-actions".*aria-label="Actions for Song"/);

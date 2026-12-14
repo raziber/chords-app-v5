@@ -33,6 +33,7 @@ export function ShapeModal({
         <CloseButton onClick={close} label="Close" />
         <p>CHORD</p>
         <h2>{title}</h2>
+        <small className="chord-full-name">{shape?.name || title}</small>
         <div className="chord-diagram-slot">
           {display ? (
             <ChordDiagram title={title} display={display} />
@@ -109,7 +110,7 @@ function ChordDiagram({ title, display }: { title: string; display: ChordShapeDi
       ))}
       {display.baseFret > 1 && (
         <text className="base-fret" x={left - 13} y={top + gap * 0.65}>
-          {display.baseFret}
+          {display.baseFret}fr
         </text>
       )}
       {display.barres.map((barre, i) => (
@@ -125,7 +126,7 @@ function ChordDiagram({ title, display }: { title: string; display: ChordShapeDi
       {display.frets.map((fret, string) =>
         fret <= 0 ? (
           <text key={`m${string}`} className="marker" x={x(string)} y={22}>
-            {fret === 0 ? "O" : "X"}
+            {fret === 0 ? "○" : "×"}
           </text>
         ) : (
           !hasBarre(string, fret) && (
