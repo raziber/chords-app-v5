@@ -8,10 +8,15 @@ const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A'
 const centsBetween = (frequency: number, reference: number) => 1200 * Math.log2(frequency / reference);
 const samePitch = (frequency: number, reference: number | null, tolerance = 35) => reference !== null && Math.abs(centsBetween(frequency, reference)) <= tolerance;
 
+export function noteFromMidi(midi: number) {
+  return { name: NOTE_NAMES[(midi % 12 + 12) % 12], octave: Math.floor(midi / 12) - 1 };
+}
+
 export function mapFrequency(frequency: number, referenceFrequency = 440) {
   if (!Number.isFinite(frequency) || frequency <= 0) return null;
   const midiReal = 69 + 12 * Math.log2(frequency / referenceFrequency), midi = Math.round(midiReal);
-  return { midi, name: NOTE_NAMES[(midi % 12 + 12) % 12], octave: Math.floor(midi / 12) - 1, cents: (midiReal - midi) * 100 };
+  const note = noteFromMidi(midi);
+  return { midi, name: note.name, octave: note.octave, cents: (midiReal - midi) * 100 };
 }
 
 /** Port of the native tuner's YIN detector, including spectral subharmonic rejection. */

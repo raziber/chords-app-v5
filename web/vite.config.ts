@@ -6,6 +6,9 @@ const filePath = (url: URL) => {
   return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path;
 };
 
+/** Keeps the autocorrelation capture script as a file. AudioWorklet.addModule needs a fetchable URL. */
+export const assetInlineLimit = (file: string): boolean | undefined => file.endsWith('tunerCapture.worklet.js') ? false : undefined;
+
 export const normalizedBasePath = (value: string | undefined) => {
   const path = value?.trim() || '/';
   if (!path.startsWith('/') || !path.endsWith('/')) {
@@ -22,6 +25,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    assetsInlineLimit: assetInlineLimit,
     rollupOptions: {
       input: {
         main: filePath(new URL('./index.html', import.meta.url)),

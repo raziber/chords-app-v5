@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
+import { FRAME_SAMPLES } from './pitchDetector';
 import { TuningForkIcon } from './TuningForkIcon';
-import { pointOnDial } from './TunerScreen';
+import { TunerAlgorithmPicker, TunerScreen, pointOnDial } from './TunerScreen';
+import type { TunerAlgorithmId } from './tunerAlgorithm';
 
 const tunerScreen = readFileSync(new URL('./TunerScreen.tsx', import.meta.url), 'utf8');
 
@@ -38,4 +41,50 @@ describe('tuner entry experience', () => {
     expect(tunerScreen).not.toContain('tuner-reference');
     expect(tunerScreen).not.toContain('Stop tuner');
   });
+
+  it('keeps the standard detector and lets the player select autocorrelation', () => {
+    const chosen: TunerAlgorithmId[] = [];
+    const onChange = (value: TunerAlgorithmId) => chosen.push(value);
+    const radios = (value: TunerAlgorithmId) => radioInputs(TunerAlgorithmPicker({ value, onChange }));
+    expect(radios('standard').map(input => input.props.value)).toEqual(['standard', 'correlation']);
+    expect(radios('standard').find(input => input.props.value === 'standard')?.props.checked).toBe(true);
+    radios('standard').find(input => input.props.value === 'correlation')?.props.onChange?.();
+    radios('correlation').find(input => input.props.value === 'standard')?.props.onChange?.();
+    expect(chosen).toEqual(['correlation', 'standard']);
+
+    expect(tunerScreen).toContain("algorithm === 'correlation'");
+    expect(tunerScreen).toContain('new PitchDetector(context.sampleRate)');
+    expect(tunerScreen).toContain('new TunerProcessor(context.sampleRate)');
+    const worklet = readFileSync(new URL('./tunerCapture.worklet.js', import.meta.url), 'utf8');
+    expect(worklet).toContain(`const frameSize = ${FRAME_SAMPLES}`);
+    expect(worklet).toContain("registerProcessor('chords-tuner-capture'");
+    expect(tunerScreen).toContain("'chords-tuner-capture'");
+  });
+
+  it('shows the stored detector and defaults to standard', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+    const checkedInput = (markup: string) => markup.match(/<input type="radio"[^>]*checked=""[^>]*>/)?.[0] ?? '';
+    try {
+      const standard = renderToStaticMarkup(<TunerScreen />);
+      expect(standard).toContain('Pitch detection');
+      expect(standard).toContain('>Standard<');
+      expect(standard).toContain('>Autocorrelation<');
+      expect(checkedInput(standard)).toContain('value="standard"');
+
+      vi.stubGlobal('localStorage', { getItem: () => 'correlation', setItem: () => undefined });
+      const correlation = renderToStaticMarkup(<TunerScreen />);
+      expect(checkedInput(correlation)).toContain('value="correlation"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
+
+function radioInputs(node: ReactNode): ReactElement<{ value?: string; checked?: boolean; onChange?: () => void }>[] {
+  if (!isValidElement(node)) return [];
+  const props = node.props as { value?: string; checked?: boolean; onChange?: () => void; children?: ReactNode };
+  const here = node.type === 'input' ? [node as ReactElement<{ value?: string; checked?: boolean; onChange?: () => void }>] : [];
+  const children = props.children;
+  const nested = Array.isArray(children) ? children.flatMap(child => radioInputs(child)) : radioInputs(children);
+  return [...here, ...nested];
+}

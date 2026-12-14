@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PitchDetector } from './pitchDetector';
 import { TunerProcessor, type TunerReading } from './tuner';
+import { loadTunerAlgorithm, readingFromPitchFrame, saveTunerAlgorithm, TUNER_ALGORITHMS, type TunerAlgorithmId } from './tunerAlgorithm';
 import './tuner.css';
 
 type HistoryPoint = { time: number; cents: number | null };
 const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
+export function TunerAlgorithmPicker({ value, onChange }: { value: TunerAlgorithmId; onChange: (value: TunerAlgorithmId) => void }) {
+  return <div className="tuner-algorithm">
+    <span id="tuner-algorithm-label">Pitch detection</span>
+    <div role="radiogroup" aria-labelledby="tuner-algorithm-label">
+      {TUNER_ALGORITHMS.map(option => <label key={option.id}>
+        <input type="radio" name="tuner-algorithm" value={option.id} checked={value === option.id} onChange={() => onChange(option.id)} />
+        {option.label}
+      </label>)}
+    </div>
+  </div>;
+}
+
 export function pointOnDial(cents: number, radius: number) {
   const angle = (-125 + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * 250 - 90) * Math.PI / 180;
   return { x: 150 + radius * Math.cos(angle), y: 150 + radius * Math.sin(angle) };
@@ -50,12 +64,19 @@ export function TunerScreen() {
   const [reading, setReading] = useState<TunerReading>(EMPTY);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [microphoneError, setMicrophoneError] = useState(false);
-  const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number } | null>(null);
+  const [algorithm, setAlgorithm] = useState<TunerAlgorithmId>(loadTunerAlgorithm);
+  const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number; worklet?: AudioWorkletNode } | null>(null);
   const lifecycle = useRef(0);
   const stop = useCallback((updateUi = true) => {
     lifecycle.current += 1;
     const current = resource.current;
-    if (current) { cancelAnimationFrame(current.frame); current.stream.getTracks().forEach(track => track.stop()); void current.context.close(); resource.current = null; }
+    if (current) {
+      cancelAnimationFrame(current.frame);
+      if (current.worklet) { current.worklet.port.onmessage = null; current.worklet.disconnect(); }
+      current.stream.getTracks().forEach(track => track.stop());
+      void current.context.close();
+      resource.current = null;
+    }
     if (updateUi) { setReading(EMPTY); setHistory([]); }
   }, []);
 
@@ -63,13 +84,37 @@ export function TunerScreen() {
     stop(false);
     const request = lifecycle.current;
     setMicrophoneError(false);
+    setReading(EMPTY);
+    setHistory([]);
     let stream: MediaStream | undefined;
     let context: AudioContext | undefined;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: algorithm === 'correlation'
+          ? { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          : { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
       if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); return; }
       context = new AudioContext(); await context.resume();
       if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); void context.close(); return; }
+      if (algorithm === 'correlation') {
+        await context.audioWorklet.addModule(new URL('./tunerCapture.worklet.js', import.meta.url));
+        if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); void context.close(); return; }
+        const detector = new PitchDetector(context.sampleRate);
+        const worklet = new AudioWorkletNode(context, 'chords-tuner-capture', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
+        worklet.port.onmessage = (event: MessageEvent<Float32Array>) => {
+          if (request !== lifecycle.current) return;
+          const now = performance.now();
+          const next = readingFromPitchFrame(detector.process(event.data));
+          setReading(next);
+          setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120));
+        };
+        const source = context.createMediaStreamSource(stream);
+        source.connect(worklet);
+        worklet.connect(context.destination);
+        resource.current = { stream, context, frame: 0, worklet };
+        return;
+      }
       const highPass = context.createBiquadFilter(); highPass.type = 'highpass'; highPass.frequency.value = 40;
       const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
       const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
@@ -81,11 +126,12 @@ export function TunerScreen() {
       if (!resource.current) { stream?.getTracks().forEach(track => track.stop()); if (context) void context.close(); }
       if (request === lifecycle.current) setMicrophoneError(true);
     }
-  }, [stop]);
+  }, [algorithm, stop]);
   useEffect(() => { void start(); return () => stop(false); }, [start, stop]);
 
   return <div className="tuner-page">
     <h1>Tuner</h1>
+    <TunerAlgorithmPicker value={algorithm} onChange={next => { saveTunerAlgorithm(next); setAlgorithm(next); }} />
     <div className="tuner-layout"><TunerDial reading={reading} /><ToneHistory points={history} /></div>
     {microphoneError && <div className="tuner-error" role="alert">Microphone access is needed. Check your browser settings. <button onClick={() => void start()}>Try again</button></div>}
   </div>;
