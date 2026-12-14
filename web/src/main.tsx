@@ -17,13 +17,14 @@ import { SearchScreen } from './SearchScreen';
 import { activateQueuedSong, addSongToQueue, clearQueue, loadQueue, queueFromSource, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong, saveQueue } from './songQueue';
 import { loadSongHistory, recordSong, saveSongHistory } from './songHistory';
 import { loadRecommendationDiscovery, saveRecommendationDiscovery } from './recommendationPreferences';
+import { createPreferenceSaver } from './preferenceSync';
 import { TunerScreen } from './TunerScreen';
 import { TuningForkIcon } from './TuningForkIcon';
 import { catalogPlaylistHistoryState, playlistHistoryState, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop, loadSongForReader } from './navigation';
 import { captureReaderPosition, getReaderDisplayPreferences, READER_HEADING_RANGE, READER_SIZE_RANGE, READER_SPACING_RANGES, readerDisplayPreferencesFrom, restoredReaderScrollY, saveReaderDisplayPreferences, type ReaderDisplayPreferences, type ReaderPositionSnapshot, type ReaderSpacing } from './readerDisplayPreferences';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import { useMobileHeaderScroll } from './useMobileHeaderScroll';
-import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
+import type { AccountPreferences, Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import packageInfo from '../package.json';
 import googleSignInButton from './google-sign-in.png';
 import './styles.css';
@@ -46,6 +47,16 @@ function App() {
 const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => sharedPlaylistIdFromLocation() ? 'library' : 'home'); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [authStart] = useState(() => { const opening = isDemo ? { signedIn: false, settled: true } : openingSignIn(Boolean(getToken())); const stored = peekStoredCognitoSession(); if (!isDemo && stored?.usable) setToken(stored.idToken); return opening; }); const [signedIn, setSignedIn] = useState(authStart.signedIn); const [sessionSettled, setSessionSettled] = useState(authStart.settled); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice] = useState<string>(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const [readerSettingsOpen, setReaderSettingsOpen] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>();
   const [recommendationDiscovery, setRecommendationDiscovery] = useState(loadRecommendationDiscovery);
   const [playlistNotice, setPlaylistNotice] = useState('');
+  const preferenceSaver = useRef<ReturnType<typeof createPreferenceSaver<AccountPreferences>>>();
+  useEffect(() => {
+    const saver = createPreferenceSaver<AccountPreferences>({
+      save: preferences => api.savePreferences(preferences),
+      onError: () => setNotice('Preferences could not sync.'),
+      onSuccess: () => setNotice(current => current === 'Preferences could not sync.' ? undefined : current),
+    });
+    preferenceSaver.current = saver;
+    return () => saver.dispose();
+  }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const added = (event: Event) => {
@@ -126,7 +137,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   }, [signedIn]);
   useEffect(() => {
     saveRecommendationDiscovery(recommendationDiscovery);
-    if (!isDemo && signedIn && preferencesReady) void api.savePreferences({ fonts: accountFonts(fontPreferences), display: displayPreferences, recommendations: { discovery: recommendationDiscovery } }).catch(() => setNotice('Preferences could not sync.'));
+    if (!isDemo && signedIn && preferencesReady) preferenceSaver.current?.schedule({ fonts: accountFonts(fontPreferences), display: displayPreferences, recommendations: { discovery: recommendationDiscovery } });
   }, [signedIn, preferencesReady, fontPreferences, displayPreferences, recommendationDiscovery]);
   useEffect(() => {
     if (cognitoEnabled && !isDemo) {
