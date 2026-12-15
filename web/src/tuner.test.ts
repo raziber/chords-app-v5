@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectPitchCandidates, mapFrequency, TunerProcessor } from './tuner';
+import { detectPitchCandidates, mapFrequency, TunerProcessor, VolumeGate } from './tuner';
 
 const sine = (rate: number, size: number, frequency: number, amplitude = 0.8) => Float32Array.from({ length: size }, (_, i) => amplitude * Math.sin(2 * Math.PI * frequency * i / rate));
 
@@ -34,23 +34,22 @@ describe('native-style tuner pipeline', () => {
     for (let i = 0; i < 6; i++) reading = processor.process(high, 165 + i * 33);
     expect(reading).toMatchObject({ note: 'A', octave: 3 });
   });
-  it('rejects a quiet frame when the volume gate is on and still tracks it without the gate', () => {
+  it('rejects a quiet frame with the volume gate and clears it after the dropout hold', () => {
+    const processor = new TunerProcessor(48000);
     const loud = sine(48000, 4096, 440, 0.5);
     const quiet = sine(48000, 4096, 440, 0.02);
-    const play = (volumeGate: boolean) => {
-      const processor = new TunerProcessor(48000, 440, volumeGate);
-      let locked;
-      for (let frame = 0; frame < 6; frame++) locked = processor.process(loud, frame * 33);
-      return { locked, quiet: processor.process(quiet, 200), later: processor.process(quiet, 1200) };
-    };
-    const standard = play(false);
-    const combined = play(true);
-    expect(standard.locked).toMatchObject({ note: 'A', octave: 4 });
-    expect(standard.quiet).toMatchObject({ note: 'A' });
-    expect(standard.quiet?.state === 'locked' || standard.quiet?.state === 'in-tune').toBe(true);
-    expect(combined.locked).toMatchObject({ note: 'A', octave: 4 });
-    expect(combined.quiet).toMatchObject({ note: 'A', state: 'unstable' });
-    expect(combined.later).toMatchObject({ note: null, state: 'silence' });
+    let locked;
+    for (let frame = 0; frame < 6; frame++) locked = processor.process(loud, frame * 33);
+    expect(locked).toMatchObject({ note: 'A', octave: 4 });
+    expect(processor.process(quiet, 200)).toMatchObject({ note: 'A', state: 'unstable' });
+    expect(processor.process(quiet, 1200)).toMatchObject({ note: null, state: 'silence' });
+  });
+  it('rejects a frame whose scaled peak is under 0.1', () => {
+    const quiet = new Float32Array(4096);
+    quiet.fill(0.0004);
+    const measured = new VolumeGate().measure(quiet);
+    expect(measured.accepted).toBe(false);
+    expect(measured.level).toBeLessThan(0.001);
   });
   it('rejects white noise', () => {
     let seed = 17;
