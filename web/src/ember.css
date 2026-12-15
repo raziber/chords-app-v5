@@ -163,7 +163,7 @@ main {
   gap: 4px;
 }
 
-.nav button {
+.nav > button {
   width: auto;
   min-width: 64px;
   border-radius: var(--radius-control);
@@ -293,6 +293,76 @@ main {
   border-bottom-color: rgba(255, 255, 255, 0.06);
 }
 
+.playlist-card,
+.artist-result-card,
+.settings-history > button,
+.library-screen section > ul li,
+.queue-list li,
+.queue-history > button,
+.nav-active-sheet {
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  font-family: var(--font-ui);
+}
+
+.playlist-open,
+.artist-result-card,
+.settings-history > button,
+.queue-song,
+.queue-history > button,
+.library-screen section > ul li {
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px;
+}
+
+.playlist-open .playlist-cover-row {
+  width: 43px;
+  height: 43px;
+  border-radius: var(--radius-token);
+}
+
+.playlist-open strong,
+.settings-history > button strong,
+.queue-song strong,
+.artist-result-card strong,
+.catalog-playlist-card strong,
+.library-screen section > ul li > button:first-child,
+.nav-active-sheet strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.playlist-open small,
+.settings-history > button small,
+.queue-song small,
+.queue-history small,
+.artist-result-card small,
+.catalog-playlist-card small,
+.nav-active-sheet small:last-child {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.playlist-card:hover,
+.artist-result-card:hover,
+.settings-history > button:hover,
+.library-screen section > ul li:hover,
+.queue-list li:hover,
+.queue-history > button:hover,
+.catalog-playlist-card:hover,
+.nav-active-sheet:hover,
+.jump-back-card:hover {
+  background: var(--surface-hover);
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
 .more,
 .pill,
 .primary,
@@ -385,11 +455,11 @@ main {
 }
 
 .catalog-playlist-card {
-  min-height: 152px;
-  padding: 12px;
-  background:
-    linear-gradient(180deg, rgba(232, 168, 87, 0.12), rgba(20, 23, 31, 0.2) 42%, var(--surface)),
-    var(--surface);
+  min-height: 0;
+  padding: 8px;
+  background: transparent;
+  border-radius: var(--radius-control);
+  box-shadow: none;
 }
 
 .catalog-playlist-card .playlist-cover {
@@ -480,27 +550,28 @@ main {
 .jump-back-card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
+  min-height: 56px;
   padding: 8px;
   text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  background: transparent;
+  border: 0;
   border-radius: var(--radius-control);
-  box-shadow: var(--top-highlight), var(--card-shadow);
+  box-shadow: none;
+  font-family: var(--font-ui);
 }
 
 .jump-back-card:hover {
   background: var(--surface-hover);
-  border-color: var(--border-strong);
-  box-shadow: var(--top-highlight-hover), 0 10px 24px -6px rgba(0, 0, 0, 0.6);
-  transform: translateY(-1px);
+  transform: none;
 }
 
 .jump-back-card .cover {
-  width: 48px;
-  height: 48px;
-  flex-basis: 48px;
+  width: 43px;
+  height: 43px;
+  flex-basis: 43px;
+  border-radius: var(--radius-token);
 }
 
 .jump-back-card span {
@@ -517,8 +588,16 @@ main {
   white-space: nowrap;
 }
 
+.jump-back-card strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .jump-back-card small {
   color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .meta-badge {
@@ -861,7 +940,21 @@ main:has(.song-page-layout) {
 }
 
 .chord-token,
-.song-chord-strip button,
+.song-chord-strip button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--amber-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
 .top-result-chords button {
   flex: none;
   font-family: var(--font-mono);
@@ -878,8 +971,14 @@ main:has(.song-page-layout) {
 
 .chord-token:hover,
 .song-chord-strip button:hover,
-.top-result-chords button:hover,
 .sheet .chords button:hover {
+  color: #fff4e4;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.top-result-chords button:hover {
   color: #fff4e4;
   background: rgba(232, 168, 87, 0.24);
   border-color: rgba(232, 168, 87, 0.48);
@@ -999,9 +1098,9 @@ main:has(.song-page-layout) {
 .sheet .chords button {
   font-family: inherit;
   color: var(--amber-bright);
-  background: rgba(232, 168, 87, 0.09);
-  box-shadow: inset 0 0 0 1px rgba(232, 168, 87, 0.18);
-  border-radius: var(--radius-token);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
   font-weight: 600;
   letter-spacing: -0.02em;
   padding: 0;
@@ -1124,7 +1223,7 @@ main:has(.song-page-layout) {
     font-size: 11px;
   }
 
-  .nav button {
+  .nav > button {
     width: 100%;
     min-width: 0;
     display: flex;
@@ -1136,7 +1235,7 @@ main:has(.song-page-layout) {
     font-size: 13px;
   }
 
-  .nav button b {
+  .nav > button b {
     display: grid;
     place-items: center;
     width: 20px;
@@ -1171,39 +1270,38 @@ main:has(.song-page-layout) {
     min-height: 0;
   }
 
-  .nav-saved-list button {
-    color: var(--muted);
-    font-size: 12px;
+  .nav-saved-list .song-card {
+    width: 100%;
   }
 
-  .nav-saved-list strong,
-  .nav-saved-list small {
+  .nav-saved-list > small {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .nav-saved-list small {
+    padding: 0 8px;
     color: var(--subtle);
+    font-size: 14px;
     font-weight: 400;
   }
 
   .nav-active-sheet {
     display: grid;
-    gap: 4px;
+    gap: 2px;
+    min-height: 56px;
     margin-top: 12px;
-    padding: 10px;
+    padding: 8px;
     text-align: left;
-    background: var(--surface);
-    border: 1px solid var(--border-subtle);
+    background: transparent;
+    border: 0;
     border-radius: var(--radius-control);
-    box-shadow: var(--top-highlight);
+    box-shadow: none;
+    font-family: var(--font-ui);
   }
 
-  .nav-active-sheet small {
+  .nav-active-sheet small:first-child {
     color: var(--subtle);
     font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
   .content,
@@ -1296,7 +1394,7 @@ main .nav .nav-active-sheet {
   display: none;
 }
 
-main .nav button {
+main .nav > button {
   border: 1px solid transparent;
 }
 
