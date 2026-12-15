@@ -34,6 +34,24 @@ describe('native-style tuner pipeline', () => {
     for (let i = 0; i < 6; i++) reading = processor.process(high, 165 + i * 33);
     expect(reading).toMatchObject({ note: 'A', octave: 3 });
   });
+  it('rejects a quiet frame when the volume gate is on and still tracks it without the gate', () => {
+    const loud = sine(48000, 4096, 440, 0.5);
+    const quiet = sine(48000, 4096, 440, 0.02);
+    const play = (volumeGate: boolean) => {
+      const processor = new TunerProcessor(48000, 440, volumeGate);
+      let locked;
+      for (let frame = 0; frame < 6; frame++) locked = processor.process(loud, frame * 33);
+      return { locked, quiet: processor.process(quiet, 200), later: processor.process(quiet, 1200) };
+    };
+    const standard = play(false);
+    const combined = play(true);
+    expect(standard.locked).toMatchObject({ note: 'A', octave: 4 });
+    expect(standard.quiet).toMatchObject({ note: 'A' });
+    expect(standard.quiet?.state === 'locked' || standard.quiet?.state === 'in-tune').toBe(true);
+    expect(combined.locked).toMatchObject({ note: 'A', octave: 4 });
+    expect(combined.quiet).toMatchObject({ note: 'A', state: 'unstable' });
+    expect(combined.later).toMatchObject({ note: null, state: 'silence' });
+  });
   it('rejects white noise', () => {
     let seed = 17;
     const noise = Float32Array.from({ length: 4096 }, () => { seed = seed * 16807 % 2147483647; return (seed / 2147483647 - 0.5) * 0.16; });

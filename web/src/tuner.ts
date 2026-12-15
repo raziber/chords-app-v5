@@ -1,4 +1,5 @@
 /** Browser-side pitch detection and note mapping; The tuner uses standard A4 tuning by default. */
+import { VolumeGate } from './pitchDetector';
 export type TunerState = 'silence' | 'acquiring' | 'locked' | 'in-tune' | 'unstable';
 export type TunerReading = { frequencyHz: number | null; note: string | null; octave: number | null; cents: number | null; confidence: number; state: TunerState };
 export type PitchCandidate = { frequencyHz: number; confidence: number; periodicityError: number; spectralSupport: number };
@@ -70,12 +71,20 @@ class OneEuroFilter {
   }
 }
 
+/**
+ * Standard YIN tuner. Combined passes `volumeGate` so a quiet frame is rejected
+ * before pitch choice and confidence rejection. Rejection uses the 900 ms dropout hold.
+ */
 export class TunerProcessor {
   private lockedFrequency: number | null = null; private pendingFrequency: number | null = null; private pendingNote = ''; private pendingFrames = 0; private inTuneFrames = 0; private lastReliable = 0;
   private octaveChallengeFrequency: number | null = null; private octaveChallengeFrames = 0;
   private last: TunerReading = this.empty('silence'); private filter = new OneEuroFilter();
-  constructor(private sampleRate: number, public referenceFrequency = 440) {}
+  private readonly volumeGate: VolumeGate | null;
+  constructor(private sampleRate: number, public referenceFrequency = 440, volumeGate = false) {
+    this.volumeGate = volumeGate ? new VolumeGate() : null;
+  }
   process(audio: Float32Array, timestamp: number): TunerReading {
+    if (this.volumeGate && !this.volumeGate.measure(audio).accepted) return this.dropout(timestamp, 'silence');
     let energy = 0; for (const sample of audio) energy += sample * sample;
     if (Math.sqrt(energy / audio.length) < 0.004) return this.dropout(timestamp, 'silence');
     const candidates = detectPitchCandidates(audio, this.sampleRate);

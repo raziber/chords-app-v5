@@ -1,6 +1,9 @@
 /**
- * Device-local choice between the standard tuner and the autocorrelation detector.
- * The choice stays in this browser. Audio for either detector stays in the page.
+ * Device-local choice among Standard, Autocorrelation, and Combined.
+ * The choice stays in this browser. Audio for every detector stays in the page.
+ *
+ * Combined keeps Standard's filters, overlapping windows, smoothing, and dropout
+ * hold, and rejects quiet frames with the autocorrelation volume gate.
  */
 
 import type { PitchFrame } from './pitchDetector';
@@ -9,6 +12,7 @@ import { noteFromMidi, type TunerReading } from './tuner';
 export const TUNER_ALGORITHMS = [
   { id: 'standard', label: 'Standard' },
   { id: 'correlation', label: 'Autocorrelation' },
+  { id: 'combined', label: 'Combined' },
 ] as const;
 
 export type TunerAlgorithmId = typeof TUNER_ALGORITHMS[number]['id'];
@@ -18,7 +22,8 @@ export const TUNER_ALGORITHM_STORAGE_KEY = 'chords.tuner.algorithm';
 const defaultStorage = () => typeof localStorage === 'undefined' ? undefined : localStorage;
 
 export function tunerAlgorithmFromChoice(value: string | null | undefined): TunerAlgorithmId {
-  return value === 'correlation' ? 'correlation' : 'standard';
+  if (value === 'correlation' || value === 'combined') return value;
+  return 'standard';
 }
 
 export function loadTunerAlgorithm(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): TunerAlgorithmId {

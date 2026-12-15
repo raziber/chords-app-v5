@@ -119,7 +119,7 @@ export function TunerScreen() {
       const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
       const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
       context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
-      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate); let lastAnalysis = 0;
+      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate, 440, algorithm === 'combined'); let lastAnalysis = 0;
       const tick = (now: number) => { if (now - lastAnalysis >= 33) { lastAnalysis = now; analyser.getFloatTimeDomainData(samples); const next = processor.process(samples, now); setReading(next); setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120)); } if (resource.current) resource.current.frame = requestAnimationFrame(tick); };
       resource.current = { stream, context, frame: requestAnimationFrame(tick) };
     } catch {

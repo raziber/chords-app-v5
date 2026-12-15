@@ -36,25 +36,30 @@ describe('tuner entry experience', () => {
   });
 
   it('uses standard tuning and only offers retry when microphone access fails', () => {
-    expect(tunerScreen).toContain('new TunerProcessor(context.sampleRate)');
+    expect(tunerScreen).toContain('new TunerProcessor(context.sampleRate, 440,');
     expect(tunerScreen).toContain('{microphoneError &&');
     expect(tunerScreen).not.toContain('tuner-reference');
     expect(tunerScreen).not.toContain('Stop tuner');
   });
 
-  it('keeps the standard detector and lets the player select autocorrelation', () => {
+  it('keeps standard and autocorrelation selectable and adds combined', () => {
     const chosen: TunerAlgorithmId[] = [];
     const onChange = (value: TunerAlgorithmId) => chosen.push(value);
     const radios = (value: TunerAlgorithmId) => radioInputs(TunerAlgorithmPicker({ value, onChange }));
-    expect(radios('standard').map(input => input.props.value)).toEqual(['standard', 'correlation']);
+    expect(radios('standard').map(input => input.props.value)).toEqual(['standard', 'correlation', 'combined']);
     expect(radios('standard').find(input => input.props.value === 'standard')?.props.checked).toBe(true);
     radios('standard').find(input => input.props.value === 'correlation')?.props.onChange?.();
-    radios('correlation').find(input => input.props.value === 'standard')?.props.onChange?.();
-    expect(chosen).toEqual(['correlation', 'standard']);
+    radios('correlation').find(input => input.props.value === 'combined')?.props.onChange?.();
+    radios('combined').find(input => input.props.value === 'standard')?.props.onChange?.();
+    expect(chosen).toEqual(['correlation', 'combined', 'standard']);
 
     expect(tunerScreen).toContain("algorithm === 'correlation'");
     expect(tunerScreen).toContain('new PitchDetector(context.sampleRate)');
-    expect(tunerScreen).toContain('new TunerProcessor(context.sampleRate)');
+    expect(tunerScreen).toContain("new TunerProcessor(context.sampleRate, 440, algorithm === 'combined')");
+    expect(tunerScreen).toContain('highPass.frequency.value = 40');
+    expect(tunerScreen).toContain('lowPass.frequency.value = 3500');
+    expect(tunerScreen).toContain('analyser.fftSize = 4096');
+    expect(tunerScreen).toContain('now - lastAnalysis >= 33');
     const worklet = readFileSync(new URL('./tunerCapture.worklet.js', import.meta.url), 'utf8');
     expect(worklet).toContain(`const frameSize = ${FRAME_SAMPLES}`);
     expect(worklet).toContain("registerProcessor('chords-tuner-capture'");
@@ -69,11 +74,16 @@ describe('tuner entry experience', () => {
       expect(standard).toContain('Pitch detection');
       expect(standard).toContain('>Standard<');
       expect(standard).toContain('>Autocorrelation<');
+      expect(standard).toContain('>Combined<');
       expect(checkedInput(standard)).toContain('value="standard"');
 
       vi.stubGlobal('localStorage', { getItem: () => 'correlation', setItem: () => undefined });
       const correlation = renderToStaticMarkup(<TunerScreen />);
       expect(checkedInput(correlation)).toContain('value="correlation"');
+
+      vi.stubGlobal('localStorage', { getItem: () => 'combined', setItem: () => undefined });
+      const combined = renderToStaticMarkup(<TunerScreen />);
+      expect(checkedInput(combined)).toContain('value="combined"');
     } finally {
       vi.unstubAllGlobals();
     }

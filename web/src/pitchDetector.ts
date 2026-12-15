@@ -5,8 +5,38 @@
  * search from B0 through C7. C7 only bounds the search. A new frequency within
  * 5% of the previous one keeps three quarters of the previous value. The last
  * unanimous frequency is held through disagreement and released after 3 seconds.
- * The volume gate reads the peak of the first 500 samples.
+ * Quiet frames are rejected by `VolumeGate` before that search.
  */
+
+/**
+ * Volume gate used by the autocorrelation detector and the combined tuner.
+ *
+ * The peak is the largest absolute value among every third sample in the first 500.
+ * It is scaled by 100. A frame is rejected when that scaled peak is under 0.1, or
+ * under 0.3 times a peak that decays by 0.96 on each frame. The first two frames
+ * only warm the decaying peak.
+ */
+export class VolumeGate {
+  private baseVolume = -1.99;
+
+  reset(): void {
+    this.baseVolume = -1.99;
+  }
+
+  measure(samples: Float32Array): { accepted: boolean; level: number } {
+    let peak = 0;
+    const volumeEnd = Math.min(samples.length, 500);
+    for (let i = 0; i < volumeEnd; i += 3) peak = Math.max(peak, Math.abs(samples[i]));
+    const volume = peak * 100;
+    this.baseVolume = this.baseVolume > 0
+      ? Math.max(volume, this.baseVolume) * 0.96
+      : this.baseVolume + 1;
+    return {
+      accepted: !(volume < 0.1 || volume < 0.3 * this.baseVolume),
+      level: Math.min(peak, 1),
+    };
+  }
+}
 
 export const FRAME_SAMPLES = 4410;
 const FILTER_WIDTH = 16;
@@ -49,9 +79,9 @@ export class PitchDetector {
   private readonly scores = new Float64Array(NOTE_COUNT);
   private readonly waveform = new Float64Array(FRAME_SAMPLES - 1);
   private readonly history = new Int16Array(HISTORY_SIZE);
+  private readonly volumeGate = new VolumeGate();
   private waveformLength = 0;
   private nearbyScore = 0;
-  private baseVolume = -1.99;
   private frequency = 0;
   private lastMajor = 0;
   private lastStableTime = 0;
@@ -75,7 +105,7 @@ export class PitchDetector {
   }
 
   reset(): void {
-    this.baseVolume = -1.99;
+    this.volumeGate.reset();
     this.frequency = 0;
     this.lastMajor = 0;
     this.lastStableTime = 0;
@@ -86,17 +116,9 @@ export class PitchDetector {
   }
 
   process(samples: Float32Array): PitchFrame {
-    let peak = 0;
-    const volumeEnd = Math.min(samples.length, 500);
-    for (let i = 0; i < volumeEnd; i += 3) peak = Math.max(peak, Math.abs(samples[i]));
-    const frame: PitchFrame = { reading: null, level: Math.min(peak, 1), confusionLevel: this.confusionLevel };
-    const volume = peak * 100;
-
-    // Warm up for two blocks before using the decaying peak as a relative gate.
-    this.baseVolume = this.baseVolume > 0
-      ? Math.max(volume, this.baseVolume) * 0.96
-      : this.baseVolume + 1;
-    if (volume < 0.1 || volume < 0.3 * this.baseVolume) return frame;
+    const volume = this.volumeGate.measure(samples);
+    const frame: PitchFrame = { reading: null, level: volume.level, confusionLevel: this.confusionLevel };
+    if (!volume.accepted) return frame;
 
     this.waveformLength = Math.min(samples.length, FRAME_SAMPLES) - FILTER_WIDTH + 1;
     this.filter(samples);

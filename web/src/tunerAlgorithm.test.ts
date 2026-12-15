@@ -13,14 +13,18 @@ const memory = () => {
 const tone = (frequency: number) => Float32Array.from({ length: 4410 }, (_, i) => 0.6 * Math.sin(2 * Math.PI * frequency * i / 48000));
 
 describe('tuner algorithm choice', () => {
-  it('offers the autocorrelation detector and keeps the standard detector selectable', () => {
-    expect(TUNER_ALGORITHMS.map(option => option.id)).toEqual(['standard', 'correlation']);
+  it('offers combined and keeps standard and autocorrelation selectable', () => {
+    expect(TUNER_ALGORITHMS.map(option => option.id)).toEqual(['standard', 'correlation', 'combined']);
+    expect(TUNER_ALGORITHMS.map(option => option.label)).toEqual(['Standard', 'Autocorrelation', 'Combined']);
     const storage = memory();
     expect(loadTunerAlgorithm(storage)).toBe('standard');
     expect(tunerAlgorithmFromChoice('unknown')).toBe('standard');
 
+    saveTunerAlgorithm('combined', storage);
+    expect(storage.getItem(TUNER_ALGORITHM_STORAGE_KEY)).toBe('combined');
+    expect(loadTunerAlgorithm(storage)).toBe('combined');
+
     saveTunerAlgorithm('correlation', storage);
-    expect(storage.getItem(TUNER_ALGORITHM_STORAGE_KEY)).toBe('correlation');
     expect(loadTunerAlgorithm(storage)).toBe('correlation');
 
     saveTunerAlgorithm('standard', storage);

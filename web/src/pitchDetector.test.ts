@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { midiFrequency, PitchDetector } from './pitchDetector';
+import { midiFrequency, PitchDetector, VolumeGate } from './pitchDetector';
 
 function tone(sampleRate: number, frequency: number, partials = [0.6], phaseOffset = 0) {
   return Float32Array.from({ length: 4410 }, (_, i) => {
@@ -17,6 +17,15 @@ function played(detector: PitchDetector, samples: Float32Array) {
 function near(actual: number, expected: number, tolerance: number) {
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
 }
+
+describe('volume gate', () => {
+  it('rejects a quiet frame', () => {
+    const quiet = new Float32Array(500).fill(0.0004);
+    const measured = new VolumeGate().measure(quiet);
+    expect(measured.accepted).toBe(false);
+    expect(measured.level).toBeLessThan(0.001);
+  });
+});
 
 describe('autocorrelation pitch detector', () => {
   for (const sampleRate of [44100, 48000]) {
