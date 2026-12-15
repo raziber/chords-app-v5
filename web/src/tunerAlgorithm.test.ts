@@ -13,22 +13,36 @@ const memory = () => {
 const tone = (frequency: number) => Float32Array.from({ length: 4410 }, (_, i) => 0.6 * Math.sin(2 * Math.PI * frequency * i / 48000));
 
 describe('tuner algorithm choice', () => {
-  it('offers combined and keeps standard and autocorrelation selectable', () => {
-    expect(TUNER_ALGORITHMS.map(option => option.id)).toEqual(['standard', 'correlation', 'combined']);
-    expect(TUNER_ALGORITHMS.map(option => option.label)).toEqual(['Standard', 'Autocorrelation', 'Combined']);
+  it('defaults to balanced and keeps smooth and steady selectable', () => {
+    expect(TUNER_ALGORITHMS.map(option => option.id)).toEqual(['balanced', 'smooth', 'steady']);
+    expect(TUNER_ALGORITHMS.map(option => option.label)).toEqual(['Balanced', 'Smooth', 'Steady']);
     const storage = memory();
-    expect(loadTunerAlgorithm(storage)).toBe('standard');
-    expect(tunerAlgorithmFromChoice('unknown')).toBe('standard');
+    expect(loadTunerAlgorithm(storage)).toBe('balanced');
+    expect(tunerAlgorithmFromChoice(null)).toBe('balanced');
+    expect(tunerAlgorithmFromChoice('unknown')).toBe('balanced');
 
-    saveTunerAlgorithm('combined', storage);
-    expect(storage.getItem(TUNER_ALGORITHM_STORAGE_KEY)).toBe('combined');
-    expect(loadTunerAlgorithm(storage)).toBe('combined');
+    saveTunerAlgorithm('smooth', storage);
+    expect(storage.getItem(TUNER_ALGORITHM_STORAGE_KEY)).toBe('smooth');
+    expect(loadTunerAlgorithm(storage)).toBe('smooth');
 
-    saveTunerAlgorithm('correlation', storage);
-    expect(loadTunerAlgorithm(storage)).toBe('correlation');
+    saveTunerAlgorithm('steady', storage);
+    expect(loadTunerAlgorithm(storage)).toBe('steady');
 
-    saveTunerAlgorithm('standard', storage);
-    expect(loadTunerAlgorithm(storage)).toBe('standard');
+    saveTunerAlgorithm('balanced', storage);
+    expect(loadTunerAlgorithm(storage)).toBe('balanced');
+  });
+
+  it('maps a stored standard, autocorrelation, or combined choice onto the new names', () => {
+    expect(tunerAlgorithmFromChoice('standard')).toBe('smooth');
+    expect(tunerAlgorithmFromChoice('correlation')).toBe('steady');
+    expect(tunerAlgorithmFromChoice('combined')).toBe('balanced');
+    const storage = memory();
+    storage.setItem(TUNER_ALGORITHM_STORAGE_KEY, 'standard');
+    expect(loadTunerAlgorithm(storage)).toBe('smooth');
+    storage.setItem(TUNER_ALGORITHM_STORAGE_KEY, 'correlation');
+    expect(loadTunerAlgorithm(storage)).toBe('steady');
+    storage.setItem(TUNER_ALGORITHM_STORAGE_KEY, 'combined');
+    expect(loadTunerAlgorithm(storage)).toBe('balanced');
   });
 
   it('maps an autocorrelation frame onto the meter and leaves silence empty', () => {

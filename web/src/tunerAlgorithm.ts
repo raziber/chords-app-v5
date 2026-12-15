@@ -1,34 +1,43 @@
 /**
- * Device-local choice among Standard, Autocorrelation, and Combined.
- * The choice stays in this browser. Audio for every detector stays in the page.
+ * Device-local tuner pitch detection. The choice stays in this browser.
+ * Audio for every detector stays in the page.
  *
- * Combined keeps Standard's filters, overlapping windows, smoothing, and dropout
- * hold, and rejects quiet frames with the autocorrelation volume gate.
+ * Balanced is the default. It keeps Smooth's filters, overlapping windows,
+ * smoothing, and dropout hold, and rejects quiet frames with Steady's volume gate.
+ * A stored Standard, Autocorrelation, or Combined choice opens as Smooth, Steady, or Balanced.
  */
 
 import type { PitchFrame } from './pitchDetector';
 import { noteFromMidi, type TunerReading } from './tuner';
 
 export const TUNER_ALGORITHMS = [
-  { id: 'standard', label: 'Standard' },
-  { id: 'correlation', label: 'Autocorrelation' },
-  { id: 'combined', label: 'Combined' },
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'smooth', label: 'Smooth' },
+  { id: 'steady', label: 'Steady' },
 ] as const;
 
 export type TunerAlgorithmId = typeof TUNER_ALGORITHMS[number]['id'];
 
 export const TUNER_ALGORITHM_STORAGE_KEY = 'chords.tuner.algorithm';
 
+const LEGACY_CHOICES: Record<string, TunerAlgorithmId> = {
+  balanced: 'balanced',
+  combined: 'balanced',
+  smooth: 'smooth',
+  standard: 'smooth',
+  steady: 'steady',
+  correlation: 'steady',
+};
+
 const defaultStorage = () => typeof localStorage === 'undefined' ? undefined : localStorage;
 
 export function tunerAlgorithmFromChoice(value: string | null | undefined): TunerAlgorithmId {
-  if (value === 'correlation' || value === 'combined') return value;
-  return 'standard';
+  return (value && LEGACY_CHOICES[value]) || 'balanced';
 }
 
 export function loadTunerAlgorithm(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): TunerAlgorithmId {
   try { return tunerAlgorithmFromChoice(storage?.getItem(TUNER_ALGORITHM_STORAGE_KEY)); }
-  catch { return 'standard'; }
+  catch { return 'balanced'; }
 }
 
 export function saveTunerAlgorithm(algorithm: TunerAlgorithmId, storage: Pick<Storage, 'setItem'> | undefined = defaultStorage()): void {

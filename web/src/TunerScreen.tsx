@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PitchDetector } from './pitchDetector';
 import { TunerProcessor, type TunerReading } from './tuner';
-import { loadTunerAlgorithm, readingFromPitchFrame, saveTunerAlgorithm, TUNER_ALGORITHMS, type TunerAlgorithmId } from './tunerAlgorithm';
+import { loadTunerAlgorithm, readingFromPitchFrame } from './tunerAlgorithm';
 import './tuner.css';
 
 type HistoryPoint = { time: number; cents: number | null };
 const EMPTY: TunerReading = { frequencyHz: null, note: null, octave: null, cents: null, confidence: 0, state: 'silence' };
-export function TunerAlgorithmPicker({ value, onChange }: { value: TunerAlgorithmId; onChange: (value: TunerAlgorithmId) => void }) {
-  return <div className="tuner-algorithm">
-    <span id="tuner-algorithm-label">Pitch detection</span>
-    <div role="radiogroup" aria-labelledby="tuner-algorithm-label">
-      {TUNER_ALGORITHMS.map(option => <label key={option.id}>
-        <input type="radio" name="tuner-algorithm" value={option.id} checked={value === option.id} onChange={() => onChange(option.id)} />
-        {option.label}
-      </label>)}
-    </div>
-  </div>;
-}
 
 export function pointOnDial(cents: number, radius: number) {
   const angle = (-125 + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * 250 - 90) * Math.PI / 180;
@@ -64,7 +53,7 @@ export function TunerScreen() {
   const [reading, setReading] = useState<TunerReading>(EMPTY);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [microphoneError, setMicrophoneError] = useState(false);
-  const [algorithm, setAlgorithm] = useState<TunerAlgorithmId>(loadTunerAlgorithm);
+  const algorithm = loadTunerAlgorithm();
   const resource = useRef<{ stream: MediaStream; context: AudioContext; frame: number; worklet?: AudioWorkletNode } | null>(null);
   const lifecycle = useRef(0);
   const stop = useCallback((updateUi = true) => {
@@ -90,14 +79,14 @@ export function TunerScreen() {
     let context: AudioContext | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: algorithm === 'correlation'
+        audio: algorithm === 'steady'
           ? { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
           : { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
       if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); return; }
       context = new AudioContext(); await context.resume();
       if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); void context.close(); return; }
-      if (algorithm === 'correlation') {
+      if (algorithm === 'steady') {
         await context.audioWorklet.addModule(new URL('./tunerCapture.worklet.js', import.meta.url));
         if (request !== lifecycle.current) { stream.getTracks().forEach(track => track.stop()); void context.close(); return; }
         const detector = new PitchDetector(context.sampleRate);
@@ -119,7 +108,7 @@ export function TunerScreen() {
       const lowPass = context.createBiquadFilter(); lowPass.type = 'lowpass'; lowPass.frequency.value = 3500;
       const analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
       context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
-      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate, 440, algorithm === 'combined'); let lastAnalysis = 0;
+      const samples = new Float32Array(analyser.fftSize), processor = new TunerProcessor(context.sampleRate, 440, algorithm === 'balanced'); let lastAnalysis = 0;
       const tick = (now: number) => { if (now - lastAnalysis >= 33) { lastAnalysis = now; analyser.getFloatTimeDomainData(samples); const next = processor.process(samples, now); setReading(next); setHistory(old => [...old, { time: now, cents: next.note ? next.cents : null }].filter(point => point.time >= now - 3000).slice(-120)); } if (resource.current) resource.current.frame = requestAnimationFrame(tick); };
       resource.current = { stream, context, frame: requestAnimationFrame(tick) };
     } catch {
@@ -131,7 +120,6 @@ export function TunerScreen() {
 
   return <div className="tuner-page">
     <h1>Tuner</h1>
-    <TunerAlgorithmPicker value={algorithm} onChange={next => { saveTunerAlgorithm(next); setAlgorithm(next); }} />
     <div className="tuner-layout"><TunerDial reading={reading} /><ToneHistory points={history} /></div>
     {microphoneError && <div className="tuner-error" role="alert">Microphone access is needed. Check your browser settings. <button onClick={() => void start()}>Try again</button></div>}
   </div>;

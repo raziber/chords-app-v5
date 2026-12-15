@@ -72,7 +72,7 @@ class OneEuroFilter {
 }
 
 /**
- * Standard YIN tuner. Combined passes `volumeGate` so a quiet frame is rejected
+ * Smooth YIN tuner. Balanced passes `volumeGate` so a quiet frame is rejected
  * before pitch choice and confidence rejection. Rejection uses the 900 ms dropout hold.
  */
 export class TunerProcessor {
