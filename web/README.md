@@ -32,11 +32,14 @@ $devApiUrl = (aws cloudformation describe-stacks --stack-name chords-app-dev --r
 .\scripts\build-live.ps1 -BasePath /chords-app-v5/dev/ -ApiBaseUrl $devApiUrl
 ```
 
-For production on GitHub Pages, build the approved source at `/chords-app-v5/`:
+For production on GitHub Pages, `scripts/deploy-production.ps1` reads `ApiUrl`, `CognitoIssuer`, and `CognitoClientId` from the `chords-app` stack and passes them to the build together. The site must call the API whose authorizer trusts that Cognito client. Signing in with the production user pool while calling the dev API makes API Gateway reject every new ID token, and the app shows that 401 as an expired session.
 
 ```powershell
 cd web
-.\scripts\build-live.ps1 -BasePath /chords-app-v5/
+$productionApiUrl = (aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text).Trim()
+$issuer = (aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoIssuer`].ParameterValue' --output text).Trim()
+$client = (aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoClientId`].ParameterValue' --output text).Trim()
+.\scripts\build-live.ps1 -BasePath /chords-app-v5/ -ApiBaseUrl $productionApiUrl -CognitoIssuer $issuer -CognitoClientId $client
 ```
 
 The script reads only `AWS_API_BASE_URL` and `GOOGLE_WEB_CLIENT_ID`, validates both, exposes them to `npm run build` as `VITE_` variables, and removes them from its process environment when the build finishes. It does not create a `.env` file or copy `local.properties` into source control. These are public browser configuration values; never add an AWS secret, Google client secret, or other credential to this build.

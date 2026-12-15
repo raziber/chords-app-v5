@@ -213,7 +213,10 @@ Then run `deploy-dev` or `deploy-prod` from any directory. These entrypoints
 call the same PowerShell workflows, so Bash environments also need `pwsh`.
 The development deployment reads the `chords-app-dev` API URL and checks that
 the stack uses shared production data. It does not use the production API URL
-from `local.properties` for `/dev/`.
+from `local.properties` for `/dev/`. Production deployment reads `ApiUrl`,
+`CognitoIssuer`, and `CognitoClientId` from the `chords-app` stack and passes
+them together. The API URL in `local.properties` is not used for that publish,
+because a Cognito client from one stack is rejected by the other stack's API.
 
 For a backend change, run `scripts/review-dev-backend.ps1` to build a change
 set for `chords-app-dev` using the current production table and bucket names.

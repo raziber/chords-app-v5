@@ -38,6 +38,11 @@ foreach ($line in Get-Content -LiteralPath $propertiesPath) {
 if ($BasePath -eq '/chords-app-v5/dev/' -and [string]::IsNullOrWhiteSpace($ApiBaseUrl)) {
     throw 'Development builds require -ApiBaseUrl from the chords-app-dev stack.'
 }
+# Cognito ID tokens are valid for one stack's authorizer only. Falling back to
+# local.properties can call the other stack, and every fresh sign-in then returns 401.
+if ((-not [string]::IsNullOrWhiteSpace($CognitoIssuer) -or -not [string]::IsNullOrWhiteSpace($CognitoClientId)) -and [string]::IsNullOrWhiteSpace($ApiBaseUrl)) {
+    throw 'Cognito sign-in must be paired with -ApiBaseUrl from the same stack. Using a different API rejects every new token as an expired session.'
+}
 $resolvedApiBaseUrl = if ([string]::IsNullOrWhiteSpace($ApiBaseUrl)) { $properties['AWS_API_BASE_URL'] } else { $ApiBaseUrl.Trim() }
 $googleClientId = $properties['GOOGLE_WEB_CLIENT_ID']
 

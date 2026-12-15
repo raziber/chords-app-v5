@@ -73,12 +73,15 @@ try {
     }
 
     Write-Host 'Building the GitHub Pages release...'
+    $apiOutput = & aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($apiOutput)) { throw 'Could not read the ApiUrl output from chords-app.' }
+    $productionApiUrl = $apiOutput.Trim()
     $issuer = & aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoIssuer`].ParameterValue' --output text --no-cli-pager
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the production authentication configuration.' }
     $client = & aws cloudformation describe-stacks --stack-name chords-app --region eu-north-1 --profile chords-app --query 'Stacks[0].Parameters[?ParameterKey==`CognitoClientId`].ParameterValue' --output text --no-cli-pager
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the production authentication client.' }
     if (($issuer -and -not $client) -or ($client -and -not $issuer)) { throw 'The production Cognito issuer and client must both be configured.' }
-    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/' -CognitoIssuer "$issuer" -CognitoClientId "$client"
+    & (Join-Path $webRoot 'scripts\build-live.ps1') -BasePath '/chords-app-v5/' -ApiBaseUrl $productionApiUrl -CognitoIssuer "$issuer" -CognitoClientId "$client"
     if (-not (Test-Path -LiteralPath (Join-Path $distRoot 'index.html'))) {
         throw 'The production build did not create web/dist/index.html.'
     }
