@@ -23,7 +23,10 @@ export function accountIdentity(token: string): AccountIdentity {
     if (!encoded) return {};
     const binary = atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
     const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, char => char.charCodeAt(0)))) as Record<string, unknown>;
-    return { name: textClaim(payload.name) ?? textClaim(payload.given_name), email: textClaim(payload.email), picture: pictureClaim(payload.picture) };
+    const given = textClaim(payload.given_name);
+    const family = textClaim(payload.family_name);
+    const name = textClaim(payload.name) ?? (given || family ? [given, family].filter(Boolean).join(' ') : undefined);
+    return { name, email: textClaim(payload.email), picture: pictureClaim(payload.picture) };
   } catch { return {}; }
 }
 

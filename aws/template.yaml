@@ -89,7 +89,12 @@ Resources:
       ProviderName: Google
       ProviderType: Google
       UserPoolId: !Ref SessionUserPool
-      AttributeMapping: { email: email }
+      AttributeMapping:
+        email: email
+        name: name
+        given_name: given_name
+        family_name: family_name
+        picture: picture
       ProviderDetails:
         client_id: !Ref GoogleClientId
         client_secret: !Ref GoogleClientSecret

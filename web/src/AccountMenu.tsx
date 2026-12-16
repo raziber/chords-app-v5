@@ -1,4 +1,4 @@
-/** Account button and menu in the header, in place of a second settings control. */
+/** Signed-in account row. The photo and name come from the Google sign-in token. */
 import { useEffect, useRef, useState } from 'react';
 import { getToken } from './api';
 import { accountIdentity, accountInitial } from './accountIdentity';
@@ -9,6 +9,7 @@ export function AccountMenu({ signedIn, onOptions, onSignOut }: { signedIn: bool
   const root = useRef<HTMLDivElement>(null);
   const identity = accountIdentity(signedIn ? getToken() : '');
   const initial = accountInitial(identity);
+  const label = identity.name || identity.email;
   const showPhoto = Boolean(identity.picture) && !pictureFailed;
 
   useEffect(() => { setPictureFailed(false); }, [identity.picture]);
@@ -21,14 +22,17 @@ export function AccountMenu({ signedIn, onOptions, onSignOut }: { signedIn: bool
     return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  return <div className="account-menu" ref={root}>
-    <button type="button" className="account-menu-button" aria-label="Account" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(current => !current)}>
-      {showPhoto ? <img src={identity.picture} alt="" referrerPolicy="no-referrer" onError={() => setPictureFailed(true)} /> : initial ? <span aria-hidden="true">{initial}</span> : <PersonMark />}
+  return <div className="account-menu nav-account" ref={root}>
+    <button type="button" className="account-menu-button" aria-label={label ? `Account, ${label}` : 'Account'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(current => !current)}>
+      <span className="account-avatar">
+        {showPhoto ? <img src={identity.picture} alt="" referrerPolicy="no-referrer" onError={() => setPictureFailed(true)} /> : initial ? <span aria-hidden="true">{initial}</span> : <PersonMark />}
+      </span>
+      <span className="account-name">{label || 'Account'}</span>
     </button>
     {open && <div className="account-menu-panel" role="menu">
       {(identity.name || identity.email) && <div className="account-menu-identity">{identity.name && <strong>{identity.name}</strong>}{identity.email && <small>{identity.email}</small>}</div>}
       <button type="button" role="menuitem" onClick={() => { setOpen(false); onOptions(); }}>Options</button>
-      {signedIn && <button type="button" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>Log out</button>}
+      {signedIn && <button type="button" className="account-sign-out" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>Log out</button>}
     </div>}
   </div>;
 }

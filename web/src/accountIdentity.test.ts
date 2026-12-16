@@ -21,6 +21,10 @@ describe('account identity', () => {
     expect(accountInitial(identity)).toBe('R');
   });
 
+  it('builds a name from the given and family names when the full name is absent', () => {
+    expect(accountIdentity(token({ given_name: 'Razi', family_name: 'Berg' })).name).toBe('Razi Berg');
+  });
+
   it('keeps a non-latin name', () => {
     expect(accountIdentity(token({ name: 'רזי' })).name).toBe('רזי');
   });
