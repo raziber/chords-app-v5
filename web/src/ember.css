@@ -365,8 +365,7 @@ main {
 .queue-list li:hover,
 .queue-history > button:hover,
 .catalog-playlist-card:hover,
-.nav-active-sheet:hover,
-.jump-back-card:hover {
+.nav-active-sheet:hover {
   background: var(--surface-hover);
   border-color: transparent;
   box-shadow: none;
@@ -529,64 +528,6 @@ main {
   margin: 0 0 28px;
 }
 
-.jump-back-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.jump-back-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 56px;
-  padding: 8px;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
-  box-shadow: none;
-  font-family: var(--font-ui);
-}
-
-.jump-back-card:hover {
-  background: var(--surface-hover);
-  transform: none;
-}
-
-.jump-back-card .cover {
-  width: 43px;
-  height: 43px;
-  flex-basis: 43px;
-  border-radius: var(--radius-token);
-}
-
-.jump-back-card span {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.jump-back-card strong,
-.jump-back-card small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.jump-back-card strong {
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.jump-back-card small {
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 400;
-}
 
 .meta-badge {
   display: inline-flex;
@@ -1263,10 +1204,6 @@ main:has(.song-page-layout) {
     padding: 0;
   }
 
-  .jump-back-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .search-results-layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: start;
@@ -1282,10 +1219,6 @@ main:has(.song-page-layout) {
 }
 
 @media (min-width: 1024px) {
-  .jump-back-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .catalog-playlist-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
