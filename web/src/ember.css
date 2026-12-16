@@ -174,7 +174,6 @@ main {
   color: var(--amber-accent);
 }
 
-.nav-saved,
 .nav-active-sheet,
 .nav-brand {
   display: none;
@@ -512,28 +511,6 @@ main {
   margin: 0;
   font-size: clamp(26px, 4vw, 36px);
   font-weight: 700;
-}
-
-.home-search-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--muted);
-  box-shadow: var(--top-highlight), var(--card-shadow);
-}
-
-.home-search-trigger kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-token);
-  padding: 1px 6px;
 }
 
 .jump-back-in,
@@ -1248,45 +1225,11 @@ main:has(.song-page-layout) {
     border-radius: var(--radius-control);
   }
 
-  .nav-saved {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    flex: 1;
-    margin-top: 16px;
-  }
-
-  .nav-saved h2 {
-    margin: 0 10px 8px;
-    color: var(--subtle);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .nav-saved-list {
-    overflow: auto;
-    min-height: 0;
-  }
-
-  .nav-saved-list .song-card {
-    width: 100%;
-  }
-
-  .nav-saved-list > small {
-    display: block;
-    padding: 0 8px;
-    color: var(--subtle);
-    font-size: 14px;
-    font-weight: 400;
-  }
-
   .nav-active-sheet {
     display: grid;
+    margin-top: auto;
     gap: 2px;
     min-height: 56px;
-    margin-top: 12px;
     padding: 8px;
     text-align: left;
     background: transparent;
@@ -1389,18 +1332,12 @@ main:has(.song-page-layout) {
 
 /* These rules outrank older layout styles that still paint the previous rail and full-bleed reader. */
 main .nav .nav-brand,
-main .nav .nav-saved,
 main .nav .nav-active-sheet {
   display: none;
 }
 
 main .nav > button {
   border: 1px solid transparent;
-}
-
-main .nav .nav-saved small {
-  padding: 0 10px;
-  color: var(--muted);
 }
 
 @media (min-width: 768px) {
@@ -1417,10 +1354,12 @@ main .nav .nav-saved small {
     border-radius: 0;
   }
 
-  main .nav .nav-brand,
-  main .nav .nav-saved,
-  main .nav .nav-active-sheet {
+  main .nav .nav-brand {
     display: flex;
+  }
+
+  main .nav .nav-active-sheet {
+    display: grid;
   }
 
   main .content:has(.song-page-layout),
@@ -1436,10 +1375,6 @@ main .nav .nav-saved small {
 
 @media (max-width: 767px) {
   main .nav .nav-brand {
-    display: none;
-  }
-
-  .home-search-trigger {
     display: none;
   }
 
@@ -1504,4 +1439,139 @@ main .nav .nav-saved small {
 
 .song-page-recommendations {
   max-width: 100%;
+}
+
+/* The sticky header blur fades out instead of ending on a hard edge. */
+header.app-header {
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+header.app-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(100% + 72px);
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(8, 9, 12, 0.92) 0%, rgba(8, 9, 12, 0.62) 42%, rgba(8, 9, 12, 0) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 100%);
+}
+
+.search-shortcut {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-token);
+  padding: 1px 6px;
+}
+
+.header-search input {
+  flex: 1;
+  width: auto;
+}
+
+.account-menu {
+  position: relative;
+}
+
+.app-header-actions .account-menu-button {
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #3c342b;
+  color: #f6f1e8;
+}
+
+.app-header-actions .account-menu-button:hover {
+  background: #4a4036;
+  color: #f6f1e8;
+}
+
+.app-header-actions .account-menu-button img,
+.app-header-actions .account-menu-button span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.app-header-actions .account-menu-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.app-header-actions .account-menu-button svg circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.account-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 6;
+  display: grid;
+  min-width: 220px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--floating);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--floating-shadow);
+}
+
+.account-menu-identity {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.account-menu-identity strong {
+  color: var(--ink-bright);
+  font-size: 14px;
+}
+
+.account-menu-identity small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.app-header-actions .account-menu-panel button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.app-header-actions .account-menu-panel button:hover {
+  background: var(--surface);
+  color: var(--ink-bright);
 }
