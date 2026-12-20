@@ -171,22 +171,23 @@ main {
   color: var(--muted);
 }
 
-.nav > button:hover,
-.nav-account .account-menu-button:hover {
-  background: var(--surface-hover);
-  color: var(--ink-bright);
-}
+@media (hover: hover) and (pointer: fine) {
+  .nav > button:not(.nav-brand):hover,
+  .nav-account .account-menu-button:hover {
+    background: var(--surface-hover);
+    color: var(--ink-bright);
+  }
 
-.nav > button.active:hover {
-  background: var(--surface);
-  color: var(--ink-bright);
+  .nav > button.active:hover {
+    background: var(--surface);
+    color: var(--ink-bright);
+  }
 }
 
 .nav .active {
   color: var(--amber-accent);
 }
 
-.nav-active-sheet,
 .nav-brand {
   display: none;
 }
@@ -319,8 +320,7 @@ main {
 .settings-history > button,
 .library-screen section > ul li,
 .queue-list li,
-.queue-history > button,
-.nav-active-sheet {
+.queue-history > button {
   background: transparent;
   border-color: transparent;
   border-radius: var(--radius-control);
@@ -350,8 +350,7 @@ main {
 .queue-song strong,
 .artist-result-card strong,
 .catalog-playlist-card strong,
-.library-screen section > ul li > button:first-child,
-.nav-active-sheet strong {
+.library-screen section > ul li > button:first-child {
   color: var(--ink);
   font-size: 15px;
   font-weight: 600;
@@ -362,8 +361,7 @@ main {
 .queue-song small,
 .queue-history small,
 .artist-result-card small,
-.catalog-playlist-card small,
-.nav-active-sheet small:last-child {
+.catalog-playlist-card small {
   color: var(--muted);
   font-size: 14px;
   font-weight: 400;
@@ -375,8 +373,7 @@ main {
 .library-screen section > ul li:hover,
 .queue-list li:hover,
 .queue-history > button:hover,
-.catalog-playlist-card:hover,
-.nav-active-sheet:hover {
+.catalog-playlist-card:hover {
   background: var(--surface-hover);
   border-color: transparent;
   box-shadow: none;
@@ -1268,11 +1265,25 @@ main:has(.song-page-layout) .app-header {
     backdrop-filter: none;
   }
 
-  .nav-brand {
+  .nav > button {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .nav > button.nav-brand {
     display: flex;
     align-items: center;
     gap: 8px;
+    width: auto;
     margin: 0 4px 16px;
+    padding: 8px 6px;
     color: var(--ink-bright);
     font-weight: 750;
     letter-spacing: -0.04em;
@@ -1291,18 +1302,6 @@ main:has(.song-page-layout) .app-header {
     font-size: 11px;
   }
 
-  .nav > button {
-    width: 100%;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 10px;
-    padding: 8px 10px;
-    color: var(--muted);
-    font-size: 13px;
-  }
-
   .nav > button b {
     display: grid;
     place-items: center;
@@ -1314,28 +1313,6 @@ main:has(.song-page-layout) .app-header {
     color: var(--ink-bright);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius-control);
-  }
-
-  .nav-active-sheet {
-    display: grid;
-    margin-top: 12px;
-    gap: 2px;
-    min-height: 56px;
-    padding: 8px;
-    text-align: left;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-control);
-    box-shadow: none;
-    font-family: var(--font-ui);
-  }
-
-  .nav-active-sheet small:first-child {
-    color: var(--subtle);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
   }
 
   .content,
@@ -1415,8 +1392,7 @@ main:has(.song-page-layout) .app-header {
 }
 
 /* These rules outrank older layout styles that still paint the previous rail and full-bleed reader. */
-main .nav .nav-brand,
-main .nav .nav-active-sheet {
+main .nav .nav-brand {
   display: none;
 }
 
@@ -1440,10 +1416,6 @@ main .nav > button {
 
   main .nav .nav-brand {
     display: flex;
-  }
-
-  main .nav .nav-active-sheet {
-    display: grid;
   }
 
   main .content:has(.song-page-layout),
@@ -1681,18 +1653,18 @@ header.app-header::before {
   text-align: left;
 }
 
-.account-menu-panel button:hover {
-  background: var(--surface-hover);
-  color: var(--ink-bright);
+.account-menu-panel button:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .account-menu-panel button:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .account-menu-panel .account-sign-out {
   color: #ff5d5d;
-}
-
-.account-menu-panel .account-sign-out:hover {
-  background: rgba(255, 93, 93, 0.14);
-  color: #ff8d8d;
 }
 
 @media (max-width: 767px) {
