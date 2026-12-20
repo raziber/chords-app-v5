@@ -1,7 +1,7 @@
 ﻿import { useId } from 'react';
 
 /** Device-local accent preference and accessible colors for the dark interface. */
-export const DEFAULT_ACCENT = '#e88617';
+export const DEFAULT_ACCENT = '#e8a857';
 const replacedDefaultAccent = '#d9b77a';
 export const ACCENT_STORAGE_KEY = 'chords.settings.accent';
 const validColor = (value: string | null): value is string => Boolean(value && /^#[0-9a-f]{6}$/i.test(value));

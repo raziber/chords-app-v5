@@ -24,6 +24,10 @@ export function SongCard({
           </button>
         </div>
       </div>
+      {(song.tonality || song.capo != null) && <div className="song-card-badges">
+        {song.tonality && <span className="meta-badge">{song.tonality}</span>}
+        {song.capo != null && <span className="meta-badge">Capo {song.capo}</span>}
+      </div>}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { HeartIcon, PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon, DownIcon, UpIcon, ResetIcon } from '../icons';
+import { PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
 import { useCoverColor } from "./coverColor";
@@ -17,6 +17,9 @@ import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
+import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
+import { songSectionClass } from "./sectionStyle";
+import { uniqueSongChords } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { Metronome } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
@@ -60,6 +63,7 @@ type Props = {
   onSavePersonal: (song: Song) => Promise<void>;
   onRestoreOriginal: () => Promise<void>;
   onSubmitCorrection: (song: Song) => Promise<void>;
+  onLyricsSize?: (value: number) => void;
 };
 
 export function SongPage({
@@ -87,6 +91,7 @@ export function SongPage({
   onSavePersonal,
   onRestoreOriginal,
   onSubmitCorrection,
+  onLyricsSize,
 }: Props) {
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
@@ -101,6 +106,7 @@ export function SongPage({
       loading: boolean;
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
   const sourceLink = safeSourceLink(activeSong.source_url);
@@ -110,6 +116,8 @@ export function SongPage({
   const direction = songDirection(activeSong);
   const sheetReady = !sheetPending || Boolean(activeSong.sections?.length || activeSong.raw_content);
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
+  const chordStrip = uniqueSongChords(activeSong, steps);
+  const soundingKey = steps === 0 ? "Concert pitch" : displayedKey ? `Sounds ${displayedKey}` : `Transpose ${steps > 0 ? "+" : ""}${steps}`;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
@@ -155,6 +163,32 @@ export function SongPage({
         style={{ "--cover-color": coverColor } as CSSProperties}
       >
         <SongHeader
+          liked={liked}
+          onToggleLike={() => void changeLike()}
+          steps={steps}
+          onTranspose={setSteps}
+          lyricsSize={displayPreferences.lyrics}
+          onLyricsSize={(value) => onLyricsSize?.(Math.max(READER_SIZE_RANGE.min, Math.min(READER_SIZE_RANGE.max, value)))}
+          lyricsRange={READER_SIZE_RANGE}
+          mobileToolsOpen={mobileToolsOpen}
+          setMobileToolsOpen={setMobileToolsOpen}
+          queueControls={queue.songs.length > 0 ? (
+            <div className="queue-controls" aria-label="Queue navigation">
+              <button type="button" aria-label="Previous song" title="Previous song"
+                disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>
+                <PreviousIcon />
+              </button>
+              <button type="button" aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`} title="Open queue"
+                aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
+                <QueueFilledIcon />
+              </button>
+              <button type="button" aria-label="Next song" title="Next song"
+                disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0}
+                onClick={() => onQueueMove(queue.currentIndex + 1)}>
+                <NextIcon />
+              </button>
+            </div>
+          ) : undefined}
           actions={
               <PersonalVersionTools
                 song={song}
@@ -215,71 +249,24 @@ export function SongPage({
           setShowTuningNotes={setShowTuningNotes}
         />
         <div className="song-page-body">
-          <section className="song-page-controls" aria-label="Song controls">
-            <div className="song-page-actions">
-              <button
-                className={liked ? "liked" : ""}
-                onClick={changeLike}
-                aria-label={liked ? "Unlike song" : "Like song"}
-              >
-                <HeartIcon filled={liked} />
-              </button>
-              <PlaylistPicker
-                trigger={<PlusIcon />}
-                song={activeSong}
-                playlists={library.playlists}
-                onRefresh={onRefresh}
-                onError={onError}
-              />
-              {queue.songs.length > 0 && (
-                <div className="queue-controls" aria-label="Queue navigation">
-                  <button type="button" aria-label="Previous song" title="Previous song"
-                    disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>
-                    <PreviousIcon />
+          {chordStrip.length > 0 && (
+            <div className="song-chord-strip" aria-label="Song chords">
+              <span>CHORDS</span>
+              <div className="song-chord-strip-list">
+                {chordStrip.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="chord-token"
+                    onClick={() => void chooseShape(name, activeSong.chord_shapes?.[name] ?? [])}
+                  >
+                    {name}
                   </button>
-                  <button type="button" aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`} title="Open queue"
-                    aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
-                    <QueueFilledIcon />
-                  </button>
-                  <button type="button" aria-label="Next song" title="Next song"
-                    disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0}
-                    onClick={() => onQueueMove(queue.currentIndex + 1)}>
-                    <NextIcon />
-                  </button>
-                </div>
-              )}
-              <div className="transpose-pill" role="group" aria-label="Transpose">
-                <button type="button" aria-label="Transpose down" title="Transpose down"
-                  onClick={() => { setSteps((x) => Math.max(-11, x - 1)); }}>
-                  <DownIcon />
-                </button>
-                <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{steps > 0 ? `+${steps}` : steps}</output>
-                <button type="button" aria-label="Transpose up" title="Transpose up"
-                  onClick={() => { setSteps((x) => Math.min(11, x + 1)); }}>
-                  <UpIcon />
-                </button>
-                <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0}
-                  onClick={() => { setSteps(0); }}>
-                  <ResetIcon />
-                </button>
+                ))}
               </div>
+              <small className="sounding-key">{soundingKey}</small>
             </div>
-            {showKeyNotes && keyNotes.length > 0 && (
-              <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
-                <small>Notes in {displayedKey}</small>
-                <strong>{keyNotes.join("  ·  ")}</strong>
-              </div>
-            )}
-            {showTuningNotes && tuning && (
-              <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
-                <small>{tuning}</small>
-                <strong>
-                  {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
-                </strong>
-              </div>
-            )}
-            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} bpm={bpm} setBpm={setBpm} open={showMetronome} />
-          </section>
+          )}
           <div className="song-page-content-grid">
             <div
               className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
@@ -299,8 +286,8 @@ export function SongPage({
             >
               {sheetReady && activeSong.sections?.length ? (
                 activeSong.sections.map((section, index) => (
-                  <section key={`${section.name}-${index}`}>
-                    <h3>
+                  <section key={`${section.name}-${index}`} className={songSectionClass(section.name)}>
+                    <h3 className="song-section-label">
                       <span>{section.name}</span>
                       {section.ltr && <LeftToRightArrow />}
                     </h3>
@@ -364,6 +351,32 @@ export function SongPage({
               onError={onError}
             />
           </div>}
+          <section className="song-page-controls" aria-label="Song controls">
+            <div className="song-page-actions">
+              <PlaylistPicker
+                trigger={<PlusIcon />}
+                song={activeSong}
+                playlists={library.playlists}
+                onRefresh={onRefresh}
+                onError={onError}
+              />
+            </div>
+            {showKeyNotes && keyNotes.length > 0 && (
+              <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
+                <small>Notes in {displayedKey}</small>
+                <strong>{keyNotes.join("  ·  ")}</strong>
+              </div>
+            )}
+            {showTuningNotes && tuning && (
+              <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
+                <small>{tuning}</small>
+                <strong>
+                  {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
+                </strong>
+              </div>
+            )}
+            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} bpm={bpm} setBpm={setBpm} open={showMetronome} />
+          </section>
         </div>
       </div>
       {shape && (
