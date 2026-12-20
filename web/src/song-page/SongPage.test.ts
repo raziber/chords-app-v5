@@ -11,6 +11,7 @@ import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrum
 import { readFileSync } from 'node:fs';
 
 const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
+const emberCss = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -175,8 +176,9 @@ describe('reader display sizing', () => {
     expect(markup).toMatch(/class="song-page-recommendations"[\s\S]*More from Artist[\s\S]*More like this/);
     expect(markup).not.toContain('Personal version</summary>');
     expect(markup).toMatch(/class="song-page-hero-actions".*aria-label="Actions for Song"/);
-    expect(markup).toMatch(/aria-expanded="false" aria-controls="song-metronome"[^>]*>100 BPM<\/button>/);
-    expect(markup).toMatch(/id="song-metronome" hidden/);
+    expect(markup).toMatch(/aria-haspopup="dialog" aria-expanded="false"[^>]*>100 BPM<\/button>/);
+    expect(markup).not.toContain('id="song-metronome"');
+    expect(markup).not.toContain('class="metronome"');
     expect(markup).toContain('aria-label="Transpose"');
     expect(markup).toContain('aria-label="Transpose down"');
     expect(markup).toContain('aria-label="Transpose 0 semitones"');
@@ -296,7 +298,14 @@ describe('queue history controls', () => {
 });
 
 type HeaderProps = Parameters<typeof SongHeader>[0];
-type ElementWithProps = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
+type ElementWithProps = ReactElement<{
+  className?: string;
+  onClick?: () => void;
+  children?: ReactNode;
+  'aria-haspopup'?: string;
+  'aria-expanded'?: boolean;
+  'aria-controls'?: string;
+}>;
 
 function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
   return {
@@ -356,6 +365,9 @@ describe('song header transpose and key-notes controls', () => {
       expect(pill).toContain('aria-label="Transpose up"');
     }
 
+    expect(markup).not.toContain('key-meta-pill');
+    expect(markup).not.toContain('>Key D<');
+
     let open = false;
     const onTranspose = vi.fn();
     const setShowKeyNotes = vi.fn((update: boolean | ((prev: boolean) => boolean)) => {
@@ -371,9 +383,7 @@ describe('song header transpose and key-notes controls', () => {
     expect(open).toBe(false);
 
     const keyChip = findElements(tree, (el) => el.type === 'button' && Boolean(el.props.className?.includes('key-meta-pill')));
-    expect(keyChip).toHaveLength(1);
-    keyChip[0].props.onClick?.();
-    expect(open).toBe(true);
+    expect(keyChip).toHaveLength(0);
     expect(onTranspose).not.toHaveBeenCalled();
   });
 
@@ -402,12 +412,33 @@ describe('song header transpose and key-notes controls', () => {
     expect(onTranspose).not.toHaveBeenCalled();
   });
 
-  it('centers transpose pill buttons, icons, and output on a shared line', () => {
+  it('centers transpose pill buttons, icons, and output on a shared line with a fixed key width', () => {
     expect(songPageCss).toContain('.transpose-pill{display:inline-flex;align-items:center;');
     expect(songPageCss).toMatch(/\.transpose-pill button\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*line-height:1/);
+    expect(songPageCss).toMatch(/\.transpose-pill button\.transpose-key,\.song-page-header-controls \.transpose-pill button\.transpose-key\{[^}]*width:48px;min-width:48px/);
     expect(songPageCss).toMatch(/\.transpose-pill svg\{[^}]*display:block/);
-    expect(songPageCss).toMatch(/\.transpose-pill output\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*line-height:1/);
+    expect(songPageCss).toMatch(/\.transpose-pill output\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*width:100%;[^}]*white-space:nowrap;[^}]*line-height:1;text-align:center/);
     expect(songPageCss).toMatch(/\.key-notes\.song-header-key-notes\{[^}]*position:sticky;/);
+    expect(emberCss).toMatch(/\.song-page-header-controls \.transpose-pill button\.transpose-key,\s*\.song-page-mobile-toolbar \.transpose-pill button\.transpose-key\s*\{[^}]*width:\s*48px;[^}]*min-width:\s*48px;/);
+  });
+
+  it('opens the metronome dialog from desktop and mobile BPM chips with synced tempo and dialog ARIA', () => {
+    const closedMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false })));
+    expect(closedMarkup.match(/aria-haspopup="dialog" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(closedMarkup).not.toContain('aria-controls="song-metronome"');
+
+    const openMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true })));
+    expect(openMarkup.match(/aria-haspopup="dialog" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+
+    const setShowMetronome = vi.fn();
+    const tree = SongHeader(makeHeaderProps({ bpm: 128, showMetronome: false, setShowMetronome }));
+    const bpmButtons = findElements(tree, (el) => el.type === 'button' && el.props['aria-haspopup'] === 'dialog');
+    expect(bpmButtons).toHaveLength(2);
+
+    bpmButtons[0].props.onClick?.();
+    bpmButtons[1].props.onClick?.();
+    expect(setShowMetronome).toHaveBeenNthCalledWith(1, true);
+    expect(setShowMetronome).toHaveBeenNthCalledWith(2, true);
   });
 });
 

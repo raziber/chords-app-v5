@@ -412,10 +412,17 @@ export function SongPage({
                 </strong>
               </div>
             )}
-            <Metronome songId={activeSong.id} songBpm={activeSong.bpm} bpm={bpm} setBpm={setBpm} open={showMetronome} />
           </section>
         </div>
       </div>
+      <Metronome
+        songId={activeSong.id}
+        songBpm={activeSong.bpm}
+        bpm={bpm}
+        setBpm={setBpm}
+        open={showMetronome}
+        onClose={() => setShowMetronome(false)}
+      />
       {shape && (
         <ShapeModal
           title={shape.name}

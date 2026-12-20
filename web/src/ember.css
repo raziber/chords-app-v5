@@ -785,6 +785,13 @@ main:has(.song-page-layout) .app-header {
   border-radius: var(--radius-inner);
 }
 
+.song-page-header-controls .transpose-pill button.transpose-key,
+.song-page-mobile-toolbar .transpose-pill button.transpose-key {
+  width: 48px;
+  min-width: 48px;
+  padding: 0 2px;
+}
+
 .song-page-header-controls .transpose-pill output,
 .song-page-header-controls .header-chip {
   font-family: var(--font-mono);
@@ -1061,6 +1068,26 @@ main:has(.song-page-layout) .app-header {
   font-size: 12px;
 }
 
+.chord-sheet.metronome-modal {
+  width: min(360px, 100%);
+}
+
+.metronome-modal h2 {
+  font-size: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.metronome-modal .metronome-controls {
+  justify-content: center;
+  padding: 16px 0 0;
+}
+
+.metronome-modal .metronome-controls label,
+.metronome-modal .metronome-controls input,
+.metronome-modal .original-tempo {
+  text-align: center;
+}
+
 .queue-sheet {
   border-radius: 8px 8px 0 0;
 }
@@ -1237,6 +1264,11 @@ main:has(.song-page-layout) .app-header {
     align-self: end;
   }
 
+  .chord-sheet.metronome-modal {
+    width: 100%;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
   .modal-backdrop:has(.chord-sheet) {
     place-items: end center;
     padding: 0;
@@ -1336,13 +1368,6 @@ main .nav > button {
   .settings,
   .artist-heading {
     padding-top: 8px;
-  }
-}
-
-@media (max-width: 1100px) {
-  .song-page-header .key-meta-pill,
-  .song-page-header-controls button[aria-controls="song-metronome"] {
-    display: none;
   }
 }
 

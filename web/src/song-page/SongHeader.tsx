@@ -107,16 +107,6 @@ export function SongHeader({
         <div className="song-page-header-controls">
           {queueControls}
           {transposePill}
-          {displayedKey && (
-            <button
-              type="button"
-              className="header-chip key-notes-trigger key-meta-pill"
-              aria-expanded={showKeyNotes}
-              onClick={() => setShowKeyNotes((value) => !value)}
-            >
-              Key {displayedKey}
-            </button>
-          )}
           {hasCapo && (
             <span className="header-chip" aria-label={`Capo ${activeSong.capo}`}>
               Capo {activeSong.capo}
@@ -134,7 +124,14 @@ export function SongHeader({
           >
             <HeartIcon filled={liked} />
           </button>
-          <button type="button" className="header-chip key-notes-trigger" aria-expanded={showMetronome} aria-controls="song-metronome" onClick={() => setShowMetronome((value) => !value)}>
+          <button
+            type="button"
+            className="header-chip key-notes-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={showMetronome}
+            aria-controls={showMetronome ? "song-metronome" : undefined}
+            onClick={() => setShowMetronome(true)}
+          >
             {bpm} BPM
           </button>
           {tuning && (
@@ -173,7 +170,14 @@ export function SongHeader({
           <button type="button" className={`header-chip${liked ? " liked" : ""}`} onClick={onToggleLike} aria-label={liked ? "Unlike song" : "Like song"}>
             <HeartIcon filled={liked} />
           </button>
-          <button type="button" className="header-chip" aria-expanded={showMetronome} aria-controls="song-metronome" onClick={() => setShowMetronome((value) => !value)}>
+          <button
+            type="button"
+            className="header-chip"
+            aria-haspopup="dialog"
+            aria-expanded={showMetronome}
+            aria-controls={showMetronome ? "song-metronome" : undefined}
+            onClick={() => setShowMetronome(true)}
+          >
             {bpm} BPM
           </button>
         </div>
