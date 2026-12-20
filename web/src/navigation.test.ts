@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
 import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong, loadSongForReader } from './navigation';
+
+const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
+const mainSource: string = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
 
 describe('reader back navigation', () => {
   it('keeps the search state mounted while reading a song opened from it', () => {
@@ -68,4 +73,25 @@ describe('reader back navigation', () => {
     expect(services.songFromSource).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe('left navigation rail', () => {
+  it('excludes the brand button from nav hover fills and gates nav hover styles to fine pointers', () => {
+    expect(emberCss).toMatch(
+      /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.nav > button:not\(\.nav-brand\):hover,\s*\.nav-account \.account-menu-button:hover\s*\{/,
+    );
+    expect(emberCss).not.toContain('.nav-brand:hover');
+    expect(emberCss).toMatch(
+      /\.nav > button\.nav-brand\s*\{[^}]*width:\s*auto;[^}]*color:\s*var\(--ink-bright\);/,
+    );
+    expect(mainSource).toContain('className="nav-brand" aria-label="Chords home" onClick={onHome}');
+  });
+
+  it('omits the removed active sheet button and its unused props and CSS', () => {
+    expect(mainSource).not.toContain('nav-active-sheet');
+    expect(mainSource).not.toContain('Active sheet');
+    expect(mainSource).not.toContain('activeSong');
+    expect(mainSource).not.toContain('onOpenSong');
+    expect(emberCss).not.toContain('nav-active-sheet');
+  });
 });

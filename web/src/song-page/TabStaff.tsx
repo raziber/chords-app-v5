@@ -3,6 +3,21 @@ import { transposeChord } from "../music";
 import { embeddedShapesForChord } from "./songPageUtils";
 import type { ChordShape, Line } from "../types";
 
+/**
+ * Shifts numeric fret marks and parenthesized numeric marks (such as ghost notes)
+ * by `steps` semitones while leaving letter and technique marks unchanged.
+ *
+ * Below-zero frets render as signed negative numbers rather than clamping so
+ * exact pitch intervals remain visible relative to the open string.
+ */
+export function transposeTabMark(text: string, steps: number): string {
+  if (steps === 0) return text;
+  if (/^\d+$/.test(text)) return String(Number(text) + steps);
+  const parenthesized = text.match(/^\((\d+)\)$/);
+  if (parenthesized) return `(${Number(parenthesized[1]) + steps})`;
+  return text;
+}
+
 export function TabStaff({
   line,
   steps,
@@ -37,7 +52,21 @@ export function TabStaff({
   const barX = (column: number) => bodyX + (column + 0.5) * colWidth;
   const closingBar = staff.columns > 0 && staff.bars.includes(staff.columns - 1) ? staff.columns - 1 : null;
   const stringEnd = closingBar == null ? bodyX + Math.max(staff.columns, 1) * colWidth : barX(closingBar);
-  const width = stringEnd + padX;
+
+  let maxMarkEnd = 0;
+  const displayedStrings = staff.strings.map((string) => {
+    let cursor = 0;
+    const marks = string.marks.map((mark) => {
+      const text = transposeTabMark(mark.text, steps);
+      const span = Math.max(text.length, 1);
+      const column = steps === 0 ? mark.column : Math.max(mark.column, cursor);
+      cursor = column + span;
+      maxMarkEnd = Math.max(maxMarkEnd, bodyX + cursor * colWidth);
+      return { column, sourceText: mark.text, text, span };
+    });
+    return { label: string.label, marks };
+  });
+  const width = (steps === 0 ? stringEnd : Math.max(stringEnd, maxMarkEnd)) + padX;
 
   const markX = (column: number, length: number) => bodyX + (column + length / 2) * colWidth;
   const sourceX = (position: number) => bodyX + (position - staff.prefix) * colWidth;
@@ -80,21 +109,20 @@ export function TabStaff({
               role="img"
               aria-label={`Tablature, ${staff.labels.join(" ")}`}
             >
-              {staff.strings.map((string, index) => {
+              {displayedStrings.map((string, index) => {
                 const y = stringY(index);
                 return (
                   <g key={`${string.label}-${index}`}>
                     <line className="tab-string" x1={bodyX} y1={y} x2={stringEnd} y2={y} />
                     {string.marks.map((mark, markIndex) => {
-                      const span = Math.max(mark.text.length, 1);
-                      const x = markX(mark.column, span);
+                      const x = markX(mark.column, mark.span);
                       return (
-                        <g key={`${mark.text}-${markIndex}`}>
+                        <g key={`${mark.sourceText}-${markIndex}`}>
                           <rect
                             className="tab-mark-bg"
-                            x={x - (span * colWidth) / 2}
+                            x={x - (mark.span * colWidth) / 2}
                             y={y - rowHeight * 0.38}
-                            width={span * colWidth}
+                            width={mark.span * colWidth}
                             height={rowHeight * 0.76}
                             rx={3}
                           />
