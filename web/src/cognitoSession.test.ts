@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 const methods = vi.hoisted(() => ({ getUser: vi.fn(), signinSilent: vi.fn(), signinRedirect: vi.fn(), signinRedirectCallback: vi.fn(), revokeTokens: vi.fn(), removeUser: vi.fn() }));
-vi.mock('oidc-client-ts', () => ({ UserManager: vi.fn(function () { return methods; }), WebStorageStateStore: vi.fn(function () {}) }));
+const constructed = vi.hoisted(() => ({ settings: undefined as { loadUserInfo?: boolean } | undefined }));
+vi.mock('oidc-client-ts', () => ({ UserManager: vi.fn(function (settings: { loadUserInfo?: boolean }) { constructed.settings = settings; return methods; }), WebStorageStateStore: vi.fn(function () {}) }));
 
 describe('renewable sign-in sessions', () => {
   beforeEach(() => {
@@ -52,5 +53,18 @@ describe('renewable sign-in sessions', () => {
     await expect(session.restoreCognitoSession()).resolves.toBe('new-token');
     expect(methods.signinRedirectCallback).toHaveBeenCalledOnce();
     expect(window.history.replaceState).toHaveBeenCalledOnce();
+  });
+
+  it('asks Cognito for user info and reads the Google profile claims', async () => {
+    methods.getUser.mockResolvedValue({ access_token: 'access' });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ userinfo_endpoint: 'https://issuer.example/oauth2/userInfo' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ name: 'Razi Berg', picture: 'https://example.com/photo.jpg' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const session = await import('./cognitoSession');
+    await expect(session.loadAccountClaims()).resolves.toEqual({ name: 'Razi Berg', picture: 'https://example.com/photo.jpg' });
+    expect(constructed.settings?.loadUserInfo).toBe(true);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://issuer.example/.well-known/openid-configuration');
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'https://issuer.example/oauth2/userInfo', { headers: { Authorization: 'Bearer access' } });
   });
 });

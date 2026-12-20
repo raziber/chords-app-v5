@@ -33,4 +33,12 @@ describe('account identity', () => {
     expect(accountIdentity('not-a-token')).toEqual({});
     expect(accountInitial({})).toBe('');
   });
+
+  it('fills the name and photo from user info when the token only has an email', () => {
+    const identity = accountIdentity(token({ email: 'razi@example.com' }), {
+      name: 'Razi Berg',
+      picture: 'https://example.com/photo.jpg',
+    });
+    expect(identity).toEqual({ name: 'Razi Berg', email: 'razi@example.com', picture: 'https://example.com/photo.jpg' });
+  });
 });
