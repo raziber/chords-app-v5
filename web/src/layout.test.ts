@@ -6,12 +6,36 @@ const containment = readFileSync(new URL('./containment.css', import.meta.url), 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 const reader = readFileSync(new URL('./song-page/song-page.css', import.meta.url), 'utf8');
 const songCard = readFileSync(new URL('./song-card.css', import.meta.url), 'utf8');
+const ember = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
+const searchLibrary = readFileSync(new URL('./search-library.css', import.meta.url), 'utf8');
 
 describe('page layout', () => {
   it('allows song list columns and cards to shrink around long titles', () => {
     expect(songCard).toMatch(/\.song-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
     expect(songCard).toMatch(/\.song-list\s*>\s*\*\s*\{[^}]*min-width:\s*0/s);
     expect(songCard).toMatch(/\.song-card\.interactive-song-card\s*\{[^}]*max-width:\s*100%/s);
+  });
+
+  it('prevents touch tap highlights and sticky hover states on interactive song cards', () => {
+    expect(songCard).toMatch(/\.song-card\.interactive-song-card\s*\{[^}]*-webkit-tap-highlight-color:\s*transparent/s);
+    expect(songCard).toMatch(/\.song-card\.interactive-song-card\s*\{[^}]*user-select:\s*none/s);
+    expect(songCard).toMatch(/\.song-card\.interactive-song-card\s*\{[^}]*-webkit-touch-callout:\s*none/s);
+
+    const hoverFineBlock = /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{(?:[^{}]+|\{[^{}]*\})*\}/gs;
+    const hoverFineBlocks = (css: string) => (css.match(hoverFineBlock) ?? []).join('\n');
+    const withoutHoverFine = (css: string) => css.replace(hoverFineBlock, '');
+
+    expect(hoverFineBlocks(songCard)).toMatch(/\.song-card\.interactive-song-card:hover/);
+    expect(hoverFineBlocks(songCard)).toMatch(/\.song-card\.interactive-song-card:hover\s+\.song-card-artist/);
+    expect(hoverFineBlocks(ember)).toMatch(/\.song-card\.interactive-song-card:hover/);
+    expect(hoverFineBlocks(ember)).toMatch(/\.song-card\.interactive-song-card:hover\s+\.song-card-artist/);
+    expect(hoverFineBlocks(searchLibrary)).toMatch(/\.song-result\s+\.song-card:hover/);
+    expect(hoverFineBlocks(styles)).toMatch(/\.song-card:hover/);
+
+    expect(withoutHoverFine(songCard)).not.toMatch(/\.song-card[^{}]*:hover/);
+    expect(withoutHoverFine(ember)).not.toMatch(/\.song-card[^{}]*:hover/);
+    expect(withoutHoverFine(styles)).not.toMatch(/\.song-card[^{}]*:hover/);
+    expect(withoutHoverFine(searchLibrary)).not.toMatch(/(?<!\.reordering\s)\.song-card[^{}]*:hover/);
   });
   it('contains wide content without disabling the reader content scroller', () => {
     expect(containment).toMatch(/html,\s*body,\s*#root\s*\{[^}]*overflow-x:\s*clip/s);

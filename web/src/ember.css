@@ -256,11 +256,17 @@ main {
   box-shadow: var(--top-highlight);
 }
 
-.song-card:hover,
 .catalog-playlist-card:hover,
 .artist-result-card:hover {
   background: var(--surface-hover);
   border-color: var(--border-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .song-card:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .song-card.interactive-song-card,
@@ -276,10 +282,12 @@ main {
   min-height: 56px;
 }
 
-.song-card.interactive-song-card:hover,
-.song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover),
-:is(.song-result, .library-song) > .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .song-card.interactive-song-card:hover,
+  .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover),
+  :is(.song-result, .library-song) > .song-card.interactive-song-card:has(~ .song-versions-menu .song-actions-trigger:hover) {
+    background: var(--surface-hover);
+  }
 }
 
 .interactive-song-card > .cover,
@@ -292,9 +300,11 @@ main {
   font-weight: 600;
 }
 
-.song-card-artist:hover,
-.song-card.interactive-song-card:hover .song-card-artist {
-  color: var(--amber-bright);
+@media (hover: hover) and (pointer: fine) {
+  .song-card-artist:hover,
+  .song-card.interactive-song-card:hover .song-card-artist {
+    color: var(--amber-bright);
+  }
 }
 
 .song-result,
