@@ -1,0 +1,262 @@
+/* Strumming pattern section for SongPage.
+   Below 1024px this flows directly beneath the chord strip via `.song-page-rail { display: contents; }`.
+   At >=1024px it docks inside the right rail below CHORDS and above the metronome.
+   Patterns always render left-to-right regardless of song lyric direction. */
+
+.song-strumming-section {
+  margin: 0 16px 12px;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.song-strumming-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.song-strumming-heading > span {
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.strumming-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.strumming-pattern {
+  min-width: 0;
+}
+
+.strumming-pattern-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--top-highlight);
+  color: inherit;
+  text-align: left;
+  direction: ltr;
+}
+
+.strumming-pattern-card.is-interactive {
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .strumming-pattern-card.is-interactive:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
+
+  .strumming-pattern-card.is-interactive:hover .strumming-play-icon,
+  .strumming-pattern-card.is-interactive:hover .strumming-bpm {
+    color: var(--amber-bright);
+  }
+}
+
+.strumming-pattern-card.is-active {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--amber-accent) 7%, var(--surface));
+}
+
+.strumming-pattern-card.is-active .strumming-play-icon,
+.strumming-pattern-card.is-active .strumming-bpm {
+  color: var(--amber-bright);
+}
+
+.strumming-pattern-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.strumming-play-icon {
+  flex: none;
+  display: block;
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  color: var(--amber-accent);
+}
+
+.strumming-part {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.strumming-bpm {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.strumming-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-bar + .strumming-bar {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.strumming-bar.is-dense {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-items: end;
+}
+
+.strumming-beat {
+  display: flex;
+  flex-direction: column;
+  flex: var(--beat-slots, 1) 1 0;
+  min-width: 0;
+}
+
+.strumming-beat-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--beat-slots, 1), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.strumming-arrow {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 16px;
+}
+
+.strumming-arrow-svg {
+  display: block;
+  width: 11px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.strumming-slot--down .strumming-arrow {
+  color: var(--amber-bright);
+}
+
+.strumming-slot--up .strumming-arrow {
+  color: var(--ink-bright);
+}
+
+.strumming-rest-mark {
+  display: block;
+  width: 6px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: rgba(142, 150, 168, 0.35);
+}
+
+.strumming-unknown-mark {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--subtle);
+}
+
+.strumming-count {
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.strumming-count.is-downbeat {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.strumming-beat-bracket {
+  display: block;
+  height: 4px;
+  margin: 2px 3px 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0 0 2px 2px;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .strumming-list {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .song-page-rail .song-strumming-section {
+    flex: none;
+    margin: 0;
+    padding: 14px 16px 16px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .song-page-rail .song-page-header + .song-strumming-section {
+    border-top: 0;
+  }
+
+  .song-page-rail .strumming-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}

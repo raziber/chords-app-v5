@@ -5,6 +5,7 @@ import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
 import { RailChordDiagrams } from "./RailChordDiagrams";
+import { applyStrummingPatternBpm, StrummingPatterns } from "./StrummingPatterns";
 import {
   createRailExpandedChordsController,
   shouldExpandChordInRail,
@@ -380,6 +381,14 @@ export function SongPage({
               onCollapse={(name) => railChordsControllerRef.current?.collapse(name)}
             />
           )}
+          <StrummingPatterns
+            strummings={activeSong.strummings}
+            activeBpm={bpm}
+            metronomeOpen={showMetronome}
+            onSelectBpm={(patternBpm) =>
+              applyStrummingPatternBpm(patternBpm, { setBpm, setShowMetronome })
+            }
+          />
           <Metronome
             songId={activeSong.id}
             songBpm={activeSong.bpm}
