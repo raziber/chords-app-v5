@@ -30,6 +30,7 @@
   --accent-surface: color-mix(in srgb, var(--amber-accent) 16%, #14171f);
   --sidebar-width: 240px;
   --song-header-height: 48px;
+  --metronome-panel-width: 300px;
   --radius-card: 8px;
   --radius-control: 6px;
   --radius-token: 4px;
@@ -1086,6 +1087,128 @@ main:has(.song-page-layout) .app-header {
 .metronome-modal .metronome-controls input,
 .metronome-modal .original-tempo {
   text-align: center;
+}
+
+.song-page-header-controls .metronome-trigger[aria-expanded="true"],
+.song-page-mobile-toolbar .metronome-trigger[aria-expanded="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-surface);
+  color: var(--amber-bright);
+}
+
+/* Desktop metronome docks as a fixed right-hand rail below the song header.
+   Below 1024px it overlays the right edge so the 240px left sidebar and song
+   sheet stay readable; at >=1024px the song body shifts left to make room. */
+@media (min-width: 768px) {
+  .metronome-panel {
+    position: fixed;
+    top: var(--song-header-height);
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    width: var(--metronome-panel-width);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px 24px;
+    overflow-y: auto;
+    background: var(--rail);
+    border-left: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--border-subtle);
+    box-shadow: var(--floating-shadow);
+    text-align: left;
+  }
+
+  .metronome-panel .close {
+    top: 14px;
+    right: 16px;
+  }
+
+  .metronome-panel .close:hover {
+    background: var(--surface-hover);
+    color: var(--ink-bright);
+  }
+
+  .metronome-panel > p {
+    margin: 0 0 8px;
+    padding-right: 40px;
+    color: var(--amber-bright);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .metronome-panel h2 {
+    margin: 0 0 20px;
+    color: var(--amber-bright);
+    font-family: var(--font-mono);
+    font-size: 32px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  .metronome-panel .metronome-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px;
+    align-items: end;
+    gap: 10px;
+    padding: 0;
+  }
+
+  .metronome-panel .metronome-controls button {
+    border-radius: var(--radius-control);
+  }
+
+  .metronome-panel .metronome-toggle {
+    width: 100%;
+  }
+
+  .metronome-panel .metronome-controls label {
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .metronome-panel .metronome-controls input {
+    width: 100%;
+    text-align: center;
+  }
+
+  .metronome-panel .tap-tempo {
+    grid-column: 1 / -1;
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-bright);
+  }
+
+  .metronome-panel .tap-tempo:hover {
+    background: var(--surface-hover);
+  }
+
+  .metronome-panel .original-tempo {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}
+
+@media (min-width: 1024px) {
+  .metronome-panel {
+    box-shadow: none;
+  }
+
+  .song-page-layout.has-metronome-panel .song-page-body {
+    margin-right: calc(var(--metronome-panel-width) - 24px);
+  }
+
+  .song-page-layout.has-metronome-panel .song-header-key-notes {
+    max-width: calc(100% - var(--metronome-panel-width) - 8px);
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --metronome-panel-width: 320px;
+  }
 }
 
 .queue-sheet {

@@ -80,4 +80,25 @@ describe('page layout', () => {
     expect(mobileEmber).toMatch(/main:has\(\.song-page-layout\)\s+\.content[^{]*\{[^}]*width:\s*100%/s);
     expect(mobileEmber).toMatch(/main\s+\.nav\s+\.nav-brand[^{]*\{[^}]*display:\s*none/s);
   });
+
+  it('docks the desktop metronome panel on the right, shifts song content at >=1024px, and keeps the mobile bottom sheet', () => {
+    const mediaBlock = (query: string) =>
+      (ember.match(new RegExp(`@media\\s*\\(${query}\\)\\s*\\{(?:[^{}]+|\\{[^{}]*\\})*\\}`, 'gs')) ?? []).join('\n');
+    const desktopEmber = mediaBlock('min-width:\\s*768px');
+    const dockedEmber = mediaBlock('min-width:\\s*1024px');
+    const wideEmber = mediaBlock('min-width:\\s*1280px');
+    const mobileEmber = mediaBlock('max-width:\\s*767px');
+
+    expect(ember).toMatch(/--metronome-panel-width:\s*300px/);
+    expect(wideEmber).toMatch(/--metronome-panel-width:\s*320px/);
+
+    expect(desktopEmber).toMatch(/\.metronome-panel\s*\{[^}]*position:\s*fixed[^}]*top:\s*var\(--song-header-height\)[^}]*right:\s*0[^}]*bottom:\s*0[^}]*width:\s*var\(--metronome-panel-width\)/s);
+    expect(desktopEmber).not.toMatch(/\.song-page-layout\.has-metronome-panel\s+\.song-page-body/);
+
+    expect(dockedEmber).toMatch(/\.song-page-layout\.has-metronome-panel\s+\.song-page-body\s*\{[^}]*margin-right:\s*calc\(var\(--metronome-panel-width\)\s*-\s*24px\)/s);
+    expect(dockedEmber).toMatch(/\.metronome-panel\s*\{[^}]*box-shadow:\s*none/s);
+
+    expect(mobileEmber).toMatch(/\.chord-sheet\.metronome-modal\s*\{[^}]*width:\s*100%/s);
+    expect(mobileEmber).not.toMatch(/\.metronome-panel/);
+  });
 });

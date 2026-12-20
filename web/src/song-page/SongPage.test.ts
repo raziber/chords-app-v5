@@ -178,6 +178,7 @@ describe('reader display sizing', () => {
     expect(markup).toMatch(/class="song-page-hero-actions".*aria-label="Actions for Song"/);
     expect(markup).toMatch(/aria-haspopup="dialog" aria-expanded="false"[^>]*>100 BPM<\/button>/);
     expect(markup).not.toContain('id="song-metronome"');
+    expect(markup).not.toContain('has-metronome-panel');
     expect(markup).not.toContain('class="metronome"');
     expect(markup).toContain('aria-label="Transpose"');
     expect(markup).toContain('aria-label="Transpose down"');
@@ -422,23 +423,37 @@ describe('song header transpose and key-notes controls', () => {
     expect(emberCss).toMatch(/\.song-page-header-controls \.transpose-pill button\.transpose-key,\s*\.song-page-mobile-toolbar \.transpose-pill button\.transpose-key\s*\{[^}]*width:\s*48px;[^}]*min-width:\s*48px;/);
   });
 
-  it('opens the metronome dialog from desktop and mobile BPM chips with synced tempo and dialog ARIA', () => {
-    const closedMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false })));
-    expect(closedMarkup.match(/aria-haspopup="dialog" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
-    expect(closedMarkup).not.toContain('aria-controls="song-metronome"');
+  it('toggles the metronome from desktop and mobile BPM chips with synced tempo and presentation-appropriate ARIA', () => {
+    const mobileClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'modal' })));
+    expect(mobileClosed.match(/aria-haspopup="dialog" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(mobileClosed).not.toContain('aria-controls="song-metronome"');
 
-    const openMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true })));
-    expect(openMarkup.match(/aria-haspopup="dialog" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    const mobileOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'modal' })));
+    expect(mobileOpen.match(/aria-haspopup="dialog" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
 
-    const setShowMetronome = vi.fn();
-    const tree = SongHeader(makeHeaderProps({ bpm: 128, showMetronome: false, setShowMetronome }));
-    const bpmButtons = findElements(tree, (el) => el.type === 'button' && el.props['aria-haspopup'] === 'dialog');
+    const desktopClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'panel' })));
+    expect(desktopClosed.match(/class="[^"]*metronome-trigger" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(desktopClosed).not.toContain('aria-haspopup="dialog"');
+    expect(desktopClosed).not.toContain('aria-controls="song-metronome"');
+
+    const desktopOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'panel' })));
+    expect(desktopOpen.match(/class="[^"]*metronome-trigger" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(desktopOpen).not.toContain('aria-haspopup="dialog"');
+
+    let open = false;
+    const setShowMetronome = vi.fn((update: boolean | ((prev: boolean) => boolean)) => {
+      open = typeof update === 'function' ? update(open) : update;
+    });
+    const tree = SongHeader(makeHeaderProps({ bpm: 128, showMetronome: open, setShowMetronome, metronomePresentation: 'panel' }));
+    const bpmButtons = findElements(tree, (el) => el.type === 'button' && Boolean(el.props.className?.includes('metronome-trigger')));
     expect(bpmButtons).toHaveLength(2);
 
     bpmButtons[0].props.onClick?.();
+    expect(open).toBe(true);
+    bpmButtons[0].props.onClick?.();
+    expect(open).toBe(false);
     bpmButtons[1].props.onClick?.();
-    expect(setShowMetronome).toHaveBeenNthCalledWith(1, true);
-    expect(setShowMetronome).toHaveBeenNthCalledWith(2, true);
+    expect(open).toBe(true);
   });
 });
 

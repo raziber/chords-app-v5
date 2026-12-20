@@ -2,6 +2,7 @@
 import { type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { SongCover } from "../SongCover";
 import { HeartIcon, DownIcon, UpIcon } from "../icons";
+import type { MetronomePresentation } from "../Metronome";
 import { notesInKey } from "../music";
 import type { Song } from "../types";
 import packageInfo from "../../package.json";
@@ -17,6 +18,7 @@ type Props = {
   bpm: number;
   showMetronome: boolean;
   setShowMetronome: Dispatch<SetStateAction<boolean>>;
+  metronomePresentation?: MetronomePresentation;
   showKeyNotes: boolean;
   showTuningNotes: boolean;
   setShowKeyNotes: Dispatch<SetStateAction<boolean>>;
@@ -43,6 +45,7 @@ export function SongHeader({
   bpm,
   showMetronome,
   setShowMetronome,
+  metronomePresentation = "modal",
   showKeyNotes,
   showTuningNotes,
   setShowKeyNotes,
@@ -126,11 +129,11 @@ export function SongHeader({
           </button>
           <button
             type="button"
-            className="header-chip key-notes-trigger"
-            aria-haspopup="dialog"
+            className="header-chip key-notes-trigger metronome-trigger"
+            aria-haspopup={metronomePresentation === "modal" ? "dialog" : undefined}
             aria-expanded={showMetronome}
             aria-controls={showMetronome ? "song-metronome" : undefined}
-            onClick={() => setShowMetronome(true)}
+            onClick={() => setShowMetronome((value) => !value)}
           >
             {bpm} BPM
           </button>
@@ -172,11 +175,11 @@ export function SongHeader({
           </button>
           <button
             type="button"
-            className="header-chip"
-            aria-haspopup="dialog"
+            className="header-chip metronome-trigger"
+            aria-haspopup={metronomePresentation === "modal" ? "dialog" : undefined}
             aria-expanded={showMetronome}
             aria-controls={showMetronome ? "song-metronome" : undefined}
-            onClick={() => setShowMetronome(true)}
+            onClick={() => setShowMetronome((value) => !value)}
           >
             {bpm} BPM
           </button>

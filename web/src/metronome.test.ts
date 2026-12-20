@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isMetronomeActive, Metronome } from './Metronome';
+import {
+  DESKTOP_METRONOME_QUERY,
+  isMetronomeActive,
+  Metronome,
+  metronomePresentationForMatches,
+  shouldCloseMetronomePanelOnEscape,
+} from './Metronome';
 import { DEFAULT_BPM, normalizeBpm, songBpm, tapTempo } from './tempo';
 
 describe('normalizeBpm', () => {
@@ -34,20 +40,29 @@ describe('tapTempo', () => {
   });
 });
 
-describe('Metronome modal', () => {
-  it('renders nothing while closed instead of an inline hidden block', () => {
-    const markup = renderToStaticMarkup(createElement(Metronome, {
-      songId: 'song-1',
-      songBpm: 92,
-      bpm: 120,
-      setBpm: () => undefined,
-      open: false,
-      onClose: () => undefined,
-    }));
-    expect(markup).toBe('');
+describe('Metronome presentation', () => {
+  it('maps the desktop sidebar breakpoint to a side panel and narrower viewports to a modal', () => {
+    expect(DESKTOP_METRONOME_QUERY).toBe('(min-width: 768px)');
+    expect(metronomePresentationForMatches(true)).toBe('panel');
+    expect(metronomePresentationForMatches(false)).toBe('modal');
   });
 
-  it('renders a modal dialog with backdrop, close button, and metronome controls when open', () => {
+  it('renders nothing while closed in either modal or side-panel mode', () => {
+    for (const presentation of ['modal', 'panel'] as const) {
+      const markup = renderToStaticMarkup(createElement(Metronome, {
+        songId: 'song-1',
+        songBpm: 92,
+        bpm: 120,
+        setBpm: () => undefined,
+        open: false,
+        onClose: () => undefined,
+        presentation,
+      }));
+      expect(markup).toBe('');
+    }
+  });
+
+  it('renders a modal dialog with backdrop, close button, and metronome controls on mobile', () => {
     const markup = renderToStaticMarkup(createElement(Metronome, {
       songId: 'song-1',
       songBpm: 92,
@@ -55,6 +70,7 @@ describe('Metronome modal', () => {
       setBpm: () => undefined,
       open: true,
       onClose: () => undefined,
+      presentation: 'modal',
     }));
     expect(markup).toContain('class="modal-backdrop"');
     expect(markup).toContain('id="song-metronome"');
@@ -70,7 +86,35 @@ describe('Metronome modal', () => {
     expect(markup).toContain('>Original 92 BPM</button>');
   });
 
-  it('stops playback whenever the modal closes', () => {
+  it('renders a non-modal complementary side panel without a backdrop on desktop', () => {
+    const markup = renderToStaticMarkup(createElement(Metronome, {
+      songId: 'song-1',
+      songBpm: 92,
+      bpm: 120,
+      setBpm: () => undefined,
+      open: true,
+      onClose: () => undefined,
+      presentation: 'panel',
+    }));
+    expect(markup).toContain('<aside id="song-metronome" class="metronome-panel" role="complementary" aria-label="Metronome">');
+    expect(markup).not.toContain('modal-backdrop');
+    expect(markup).not.toContain('aria-modal');
+    expect(markup).toContain('aria-label="Close metronome"');
+    expect(markup).toContain('<h2>120 BPM</h2>');
+    expect(markup).toContain('aria-pressed="false">Start</button>');
+    expect(markup).toContain('value="120"');
+    expect(markup).toContain('>Tap tempo</button>');
+    expect(markup).toContain('>Original 92 BPM</button>');
+  });
+
+  it('closes the desktop side panel on Escape only when no modal or menu overlay is open', () => {
+    expect(shouldCloseMetronomePanelOnEscape({ key: 'Escape' }, false)).toBe(true);
+    expect(shouldCloseMetronomePanelOnEscape({ key: 'Enter' }, false)).toBe(false);
+    expect(shouldCloseMetronomePanelOnEscape({ key: 'Escape', defaultPrevented: true }, false)).toBe(false);
+    expect(shouldCloseMetronomePanelOnEscape({ key: 'Escape' }, true)).toBe(false);
+  });
+
+  it('stops playback whenever the metronome closes', () => {
     expect(isMetronomeActive(true, true)).toBe(true);
     expect(isMetronomeActive(false, true)).toBe(false);
     expect(isMetronomeActive(true, false)).toBe(false);

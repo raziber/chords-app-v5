@@ -22,7 +22,7 @@ import { songSectionClass } from "./sectionStyle";
 import { uniqueSongChords } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
-import { Metronome } from "../Metronome";
+import { Metronome, useMetronomePresentation } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
 import { notesInKey, transposeChord, tuningNotes } from "../music";
 import { PlaylistPicker } from "../PlaylistPicker";
@@ -108,6 +108,8 @@ export function SongPage({
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const metronomePresentation = useMetronomePresentation();
+  const metronomePanelOpen = showMetronome && metronomePresentation === "panel";
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
   const sourceLink = safeSourceLink(activeSong.source_url);
@@ -201,7 +203,7 @@ export function SongPage({
   return (
     <>
       <div
-        className="song-page-layout stage-shell"
+        className={`song-page-layout stage-shell${metronomePanelOpen ? " has-metronome-panel" : ""}`}
         style={{ "--cover-color": coverColor } as CSSProperties}
       >
         <SongHeader
@@ -286,6 +288,7 @@ export function SongPage({
           bpm={bpm}
           showMetronome={showMetronome}
           setShowMetronome={setShowMetronome}
+          metronomePresentation={metronomePresentation}
           showKeyNotes={showKeyNotes}
           showTuningNotes={showTuningNotes}
           setShowKeyNotes={setShowKeyNotes}
@@ -422,6 +425,7 @@ export function SongPage({
         setBpm={setBpm}
         open={showMetronome}
         onClose={() => setShowMetronome(false)}
+        presentation={metronomePresentation}
       />
       {shape && (
         <ShapeModal
