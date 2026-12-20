@@ -653,13 +653,8 @@ main {
 }
 
 /* Song page: compact header, left-rail sections, on-demand diagrams. */
-main:has(.song-page-layout) .app-header,
-main:has(.song-page-layout) .nav {
+main:has(.song-page-layout) .app-header {
   display: none;
-}
-
-main:has(.song-page-layout) {
-  padding: 0;
 }
 
 .content:has(.song-page-layout) {
@@ -1210,10 +1205,6 @@ main:has(.song-page-layout) {
     border-radius: 0;
   }
 
-  main:has(.song-page-layout) {
-    padding: 0;
-  }
-
   .search-results-layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: start;
@@ -1312,8 +1303,13 @@ main .nav > button {
 }
 
 @media (max-width: 767px) {
-  main .nav .nav-brand {
+  main .nav .nav-brand,
+  main:has(.song-page-layout) .nav {
     display: none;
+  }
+
+  main:has(.song-page-layout) {
+    padding: 0;
   }
 
   main:has(.song-page-layout),

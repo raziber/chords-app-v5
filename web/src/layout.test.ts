@@ -53,4 +53,31 @@ describe('page layout', () => {
     expect(reader).toMatch(/\.sheet\.sheet \.song-lines>:last-child:not\(:has\(\.measured-row\)\),\.sheet\.sheet \.song-lines>:last-child \.measured-row:last-child\{margin-bottom:var\(--section-end-gap/);
     expect(reader).toMatch(/\.sheet\.sheet section\{margin:0\}/);
   });
+
+  it('keeps the full desktop sidebar and content offset on the song page without altering mobile rules', () => {
+    const desktopBlock = /@media\s*\(min-width:\s*768px\)\s*\{(?:[^{}]+|\{[^{}]*\})*\}/gs;
+    const mobileBlock = /@media\s*\(max-width:\s*767px\)\s*\{(?:[^{}]+|\{[^{}]*\})*\}/gs;
+    const desktopEmber = (ember.match(desktopBlock) ?? []).join('\n');
+    const mobileEmber = (ember.match(mobileBlock) ?? []).join('\n');
+    const nonMobileEmber = ember.replace(mobileBlock, '');
+
+    expect(desktopEmber).toMatch(/main\s*\{[^}]*padding:\s*0\s+24px\s+32px\s+calc\(var\(--sidebar-width\)\s*\+\s*24px\)/s);
+    expect(desktopEmber).toMatch(/\.nav\s*\{[^}]*width:\s*var\(--sidebar-width\)[^}]*display:\s*flex/s);
+    expect(desktopEmber).toMatch(/main:has\(\.song-page-layout\)\s+\.nav[^{]*\{[^}]*width:\s*var\(--sidebar-width\)/s);
+    expect(desktopEmber).toMatch(/main\s+\.content:has\(\.song-page-layout\)[^{]*\{[^}]*margin-left:\s*0/s);
+    expect(desktopEmber).toMatch(/main\s+\.content:has\(\.song-page-layout\)\s*\{[^}]*padding-top:\s*0/s);
+
+    expect(nonMobileEmber).not.toMatch(/main:has\(\.song-page-layout\)\s*\{[^}]*padding\s*:/s);
+    expect(nonMobileEmber).not.toMatch(/main:has\(\.song-page-layout\)\s+\.nav[^{]*\{[^}]*display:\s*none/s);
+    expect(nonMobileEmber).toMatch(/main:has\(\.song-page-layout\)\s+\.app-header\s*\{[^}]*display:\s*none/s);
+
+    expect(reader).not.toMatch(/main:has\(\.song-page-layout\)\s+\.nav/);
+    expect(reader).not.toMatch(/\.content:has\(\.song-page-layout\)\s*\{[^}]*margin-left:/s);
+    expect(reader).toMatch(/\.song-page-layout\{[^}]*width:100%/);
+
+    expect(mobileEmber).toMatch(/main:has\(\.song-page-layout\)\s+\.nav[^{]*\{[^}]*display:\s*none/s);
+    expect(mobileEmber).toMatch(/main:has\(\.song-page-layout\)\s*\{[^}]*padding:\s*0/s);
+    expect(mobileEmber).toMatch(/main:has\(\.song-page-layout\)\s+\.content[^{]*\{[^}]*width:\s*100%/s);
+    expect(mobileEmber).toMatch(/main\s+\.nav\s+\.nav-brand[^{]*\{[^}]*display:\s*none/s);
+  });
 });
