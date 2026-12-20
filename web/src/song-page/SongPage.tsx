@@ -21,6 +21,7 @@ import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
 import { songSectionClass } from "./sectionStyle";
 import { uniqueSongChords } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
+import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
 import { Metronome } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
 import { notesInKey, transposeChord, tuningNotes } from "../music";
@@ -57,7 +58,7 @@ type Props = {
   onQueueRemove: (index: number) => void;
   onQueueReorder: (from: number, to: number) => void;
   onQueueClear: () => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onError: (message: string) => void;
   sheetPending?: boolean;
   onSavePersonal: (song: Song) => Promise<void>;
@@ -111,7 +112,38 @@ export function SongPage({
   const activeSong = viewingOriginal ? originalSong : song;
   const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
-  const liked = likedSongIds(library.playlists, library.items).has(activeSong.id);
+  const serverLiked = likedSongIds(library.playlists, library.items).has(activeSong.id);
+  const [liked, setLiked] = useState(serverLiked);
+  const mountedRef = useRef(true);
+  const likedSongIdRef = useRef(activeSong.id);
+  const ensuredLikedPlaylist = useRef(false);
+  const latestLikeContext = useRef({ library, onRefresh, onError });
+  latestLikeContext.current = { library, onRefresh, onError };
+  const likeControllerRef = useRef<OptimisticLikeController | null>(null);
+  if (!likeControllerRef.current) {
+    likeControllerRef.current = createOptimisticLikeController(serverLiked, (next) => {
+      if (mountedRef.current) setLiked(next);
+    });
+  }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    ensuredLikedPlaylist.current = false;
+  }, [library.playlists]);
+  useEffect(() => {
+    const controller = likeControllerRef.current;
+    if (!controller) return;
+    if (likedSongIdRef.current !== activeSong.id) {
+      likedSongIdRef.current = activeSong.id;
+      controller.reset(serverLiked);
+    } else {
+      controller.syncServerLiked(serverLiked);
+    }
+  }, [activeSong.id, serverLiked]);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
   const direction = songDirection(activeSong);
   const sheetReady = !sheetPending || Boolean(activeSong.sections?.length || activeSong.raw_content);
@@ -122,18 +154,28 @@ export function SongPage({
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
   const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
-  const changeLike = async () => {
-    try {
-      if (!library.playlists.some((p) => p.id === "liked"))
-        await api.createPlaylist("Liked Songs", "liked");
-      if (liked) {
-        for (const sourceId of likedSourcesForSong(library.playlists, library.items, activeSong.id))
-          await api.removeSong(sourceId, activeSong.id);
-      } else await api.addSong("liked", activeSong.id, activeSong);
-      onRefresh();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : "Could not update liked songs.");
-    }
+  const changeLike = () => {
+    const controller = likeControllerRef.current;
+    if (!controller) return;
+    const targetSong = activeSong;
+    void controller.toggle({
+      like: async () => {
+        const { library: currentLibrary } = latestLikeContext.current;
+        if (!ensuredLikedPlaylist.current && !currentLibrary.playlists.some((p) => p.id === "liked")) {
+          await api.createPlaylist("Liked Songs", "liked");
+          ensuredLikedPlaylist.current = true;
+        }
+        await api.addSong("liked", targetSong.id, targetSong);
+      },
+      unlike: async () => {
+        const { library: currentLibrary } = latestLikeContext.current;
+        const sources = likedSourcesForSong(currentLibrary.playlists, currentLibrary.items, targetSong.id);
+        for (const sourceId of sources.length > 0 ? sources : ["liked"])
+          await api.removeSong(sourceId, targetSong.id);
+      },
+      refresh: () => latestLikeContext.current.onRefresh(),
+      onError: (message) => latestLikeContext.current.onError(message),
+    });
   };
   const chooseShape = async (name: string, embedded: ChordShape[]) => {
     const lookupId = ++shapeLookupId.current;
@@ -164,7 +206,7 @@ export function SongPage({
       >
         <SongHeader
           liked={liked}
-          onToggleLike={() => void changeLike()}
+          onToggleLike={changeLike}
           steps={steps}
           onTranspose={setSteps}
           lyricsSize={displayPreferences.lyrics}
@@ -206,7 +248,7 @@ export function SongPage({
                     onError={onError}
                     addToQueue={onAddToQueue}
                     liked={liked}
-                    onToggleLike={() => void changeLike()}
+                    onToggleLike={changeLike}
                     onViewArtist={() => onArtist(activeSong.artist)}
                     className="song-page-song-menu"
                   >{(close) => <>
@@ -239,6 +281,7 @@ export function SongPage({
           onBack={onBack}
           onArtist={onArtist}
           displayedKey={displayedKey}
+          keyNotes={keyNotes}
           tuning={tuning}
           bpm={bpm}
           showMetronome={showMetronome}
@@ -361,12 +404,6 @@ export function SongPage({
                 onError={onError}
               />
             </div>
-            {showKeyNotes && keyNotes.length > 0 && (
-              <div className="key-notes" aria-label={`Notes in ${displayedKey}`}>
-                <small>Notes in {displayedKey}</small>
-                <strong>{keyNotes.join("  ·  ")}</strong>
-              </div>
-            )}
             {showTuningNotes && tuning && (
               <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
                 <small>{tuning}</small>

@@ -2,6 +2,7 @@
 import { type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { SongCover } from "../SongCover";
 import { HeartIcon, DownIcon, UpIcon } from "../icons";
+import { notesInKey } from "../music";
 import type { Song } from "../types";
 import packageInfo from "../../package.json";
 
@@ -11,6 +12,7 @@ type Props = {
   onBack: () => void;
   onArtist: (artist: string) => void;
   displayedKey?: string;
+  keyNotes?: string[];
   tuning?: string;
   bpm: number;
   showMetronome: boolean;
@@ -36,6 +38,7 @@ export function SongHeader({
   onBack,
   onArtist,
   displayedKey,
+  keyNotes,
   tuning,
   bpm,
   showMetronome,
@@ -55,8 +58,34 @@ export function SongHeader({
   setMobileToolsOpen,
   queueControls,
 }: Props) {
-  const capoLabel = activeSong.capo ? `C${activeSong.capo}` : "Off";
-  const summary = `${displayedKey ?? "Key"} · ${capoLabel}`;
+  const resolvedKeyNotes = keyNotes ?? (displayedKey ? notesInKey(displayedKey) : []);
+  const hasKeyNotes = Boolean(displayedKey && resolvedKeyNotes.length > 0);
+  const hasCapo = typeof activeSong.capo === "number" && activeSong.capo > 0;
+  const summary = hasCapo ? `${displayedKey ?? "Key"} · C${activeSong.capo}` : (displayedKey ?? "Key");
+  const transposeLabel = `Transpose ${steps > 0 ? "+" : ""}${steps} semitones`;
+  const toggleKeyNotes = () => {
+    if (hasKeyNotes) setShowKeyNotes((value) => !value);
+  };
+  const transposePill = (
+    <div className="transpose-pill" role="group" aria-label="Transpose">
+      <button type="button" aria-label="Transpose down" title="Transpose down" onClick={() => onTranspose(Math.max(-11, steps - 1))}>
+        <DownIcon />
+      </button>
+      <button
+        type="button"
+        className="transpose-key"
+        onClick={toggleKeyNotes}
+        aria-expanded={hasKeyNotes ? showKeyNotes : undefined}
+        aria-label={hasKeyNotes ? `Notes in key ${displayedKey}` : transposeLabel}
+        title={hasKeyNotes ? `Notes in key ${displayedKey}` : undefined}
+      >
+        <output aria-label={transposeLabel}>{displayedKey ?? (steps > 0 ? `+${steps}` : steps)}</output>
+      </button>
+      <button type="button" aria-label="Transpose up" title="Transpose up" onClick={() => onTranspose(Math.min(11, steps + 1))}>
+        <UpIcon />
+      </button>
+    </div>
+  );
   return (
     <>
       <header className="song-page-header" aria-label="Song details">
@@ -77,19 +106,10 @@ export function SongHeader({
         </div>
         <div className="song-page-header-controls">
           {queueControls}
-          <div className="transpose-pill" role="group" aria-label="Transpose">
-            <button type="button" aria-label="Transpose down" title="Transpose down" onClick={() => onTranspose(Math.max(-11, steps - 1))}>
-              <DownIcon />
-            </button>
-            <button type="button" onClick={() => onTranspose(0)} aria-label={displayedKey ? `Reset transpose, key ${displayedKey}` : "Reset transpose"} title="Reset transpose">
-              <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{displayedKey ?? (steps > 0 ? `+${steps}` : steps)}</output>
-            </button>
-            <button type="button" aria-label="Transpose up" title="Transpose up" onClick={() => onTranspose(Math.min(11, steps + 1))}>
-              <UpIcon />
-            </button>
-          </div>
+          {transposePill}
           {displayedKey && (
             <button
+              type="button"
               className="header-chip key-notes-trigger key-meta-pill"
               aria-expanded={showKeyNotes}
               onClick={() => setShowKeyNotes((value) => !value)}
@@ -97,14 +117,17 @@ export function SongHeader({
               Key {displayedKey}
             </button>
           )}
-          <span className="header-chip" aria-label={activeSong.capo != null ? `Capo ${activeSong.capo}` : "Capo off"}>
-            Capo {activeSong.capo ? activeSong.capo : "Off"}
-          </span>
+          {hasCapo && (
+            <span className="header-chip" aria-label={`Capo ${activeSong.capo}`}>
+              Capo {activeSong.capo}
+            </span>
+          )}
           <div className="header-chip" role="group" aria-label="Lyric size">
             <button type="button" aria-label="Decrease lyric size" disabled={lyricsSize <= lyricsRange.min} onClick={() => onLyricsSize(lyricsSize - 1)}>A−</button>
             <button type="button" aria-label="Increase lyric size" disabled={lyricsSize >= lyricsRange.max} onClick={() => onLyricsSize(lyricsSize + 1)}>A+</button>
           </div>
           <button
+            type="button"
             className={`header-chip${liked ? " liked" : ""}`}
             onClick={onToggleLike}
             aria-label={liked ? "Unlike song" : "Like song"}
@@ -116,6 +139,7 @@ export function SongHeader({
           </button>
           {tuning && (
             <button
+              type="button"
               className="header-chip key-notes-trigger"
               aria-expanded={showTuningNotes}
               onClick={() => setShowTuningNotes((value) => !value)}
@@ -138,26 +162,26 @@ export function SongHeader({
       {mobileToolsOpen && (
         <div className="song-page-mobile-toolbar" aria-label="Song controls">
           {queueControls}
-          <div className="transpose-pill" role="group" aria-label="Transpose">
-            <button type="button" aria-label="Transpose down" title="Transpose down" onClick={() => onTranspose(Math.max(-11, steps - 1))}>
-              <DownIcon />
-            </button>
-            <button type="button" onClick={() => onTranspose(0)} aria-label={displayedKey ? `Reset transpose, key ${displayedKey}` : "Reset transpose"} title="Reset transpose">
-              <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{displayedKey ?? (steps > 0 ? `+${steps}` : steps)}</output>
-            </button>
-            <button type="button" aria-label="Transpose up" title="Transpose up" onClick={() => onTranspose(Math.min(11, steps + 1))}>
-              <UpIcon />
-            </button>
-          </div>
-          <span className="header-chip">Capo {activeSong.capo ? activeSong.capo : "Off"}</span>
+          {transposePill}
+          {hasCapo && (
+            <span className="header-chip" aria-label={`Capo ${activeSong.capo}`}>
+              Capo {activeSong.capo}
+            </span>
+          )}
           <button type="button" className="header-chip" aria-label="Decrease lyric size" disabled={lyricsSize <= lyricsRange.min} onClick={() => onLyricsSize(lyricsSize - 1)}>A−</button>
           <button type="button" className="header-chip" aria-label="Increase lyric size" disabled={lyricsSize >= lyricsRange.max} onClick={() => onLyricsSize(lyricsSize + 1)}>A+</button>
-          <button className={`header-chip${liked ? " liked" : ""}`} onClick={onToggleLike} aria-label={liked ? "Unlike song" : "Like song"}>
+          <button type="button" className={`header-chip${liked ? " liked" : ""}`} onClick={onToggleLike} aria-label={liked ? "Unlike song" : "Like song"}>
             <HeartIcon filled={liked} />
           </button>
           <button type="button" className="header-chip" aria-expanded={showMetronome} aria-controls="song-metronome" onClick={() => setShowMetronome((value) => !value)}>
             {bpm} BPM
           </button>
+        </div>
+      )}
+      {showKeyNotes && hasKeyNotes && (
+        <div className="key-notes song-header-key-notes" aria-label={`Notes in ${displayedKey}`}>
+          <small>Notes in {displayedKey}</small>
+          <strong>{resolvedKeyNotes.join("  ·  ")}</strong>
         </div>
       )}
     </>

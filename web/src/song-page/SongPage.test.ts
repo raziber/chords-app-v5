@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongPage } from './SongPage';
 import { SongHeader } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
+import { createOptimisticLikeController } from './optimisticLike';
 import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
+
+const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -177,7 +182,9 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose 0 semitones"');
     expect(markup).toContain('aria-label="Transpose up"');
     expect(markup).not.toContain('Use original shapes');
-    expect(markup).toMatch(/<button[^>]*aria-label="Reset transpose"[^>]*><output aria-label="Transpose 0 semitones">0<\/output><\/button>/);
+    expect(markup).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-label="Transpose 0 semitones"[^>]*><output aria-label="Transpose 0 semitones">0<\/output><\/button>/);
+    expect(markup).not.toContain('Reset transpose');
+    expect(markup).not.toContain('Capo Off');
     expect(markup).not.toContain('↺');
   });
 
@@ -288,40 +295,307 @@ describe('queue history controls', () => {
   });
 });
 
-describe('song header transpose controls', () => {
-  it('omits the dedicated reset button and keeps center-key reset on desktop and mobile', () => {
-    const markup = renderToStaticMarkup(createElement(SongHeader, {
-      actions: null,
-      activeSong: { id: '1', title: 'Song', artist: 'Artist' },
-      onBack: () => undefined,
-      onArtist: () => undefined,
-      displayedKey: 'D',
-      bpm: 100,
-      showMetronome: false,
-      setShowMetronome: () => undefined,
-      showKeyNotes: false,
-      showTuningNotes: false,
-      setShowKeyNotes: () => undefined,
-      setShowTuningNotes: () => undefined,
-      liked: false,
-      onToggleLike: () => undefined,
-      steps: 2,
-      onTranspose: () => undefined,
-      lyricsSize: 16,
-      onLyricsSize: () => undefined,
-      lyricsRange: { min: 12, max: 24 },
-      mobileToolsOpen: true,
-      setMobileToolsOpen: () => undefined,
-    }));
+type HeaderProps = Parameters<typeof SongHeader>[0];
+type ElementWithProps = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
+
+function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
+  return {
+    actions: null,
+    activeSong: { id: '1', title: 'Song', artist: 'Artist' },
+    onBack: () => undefined,
+    onArtist: () => undefined,
+    displayedKey: 'D',
+    bpm: 100,
+    showMetronome: false,
+    setShowMetronome: () => undefined,
+    showKeyNotes: false,
+    showTuningNotes: false,
+    setShowKeyNotes: () => undefined,
+    setShowTuningNotes: () => undefined,
+    liked: false,
+    onToggleLike: () => undefined,
+    steps: 2,
+    onTranspose: () => undefined,
+    lyricsSize: 16,
+    onLyricsSize: () => undefined,
+    lyricsRange: { min: 12, max: 24 },
+    mobileToolsOpen: true,
+    setMobileToolsOpen: () => undefined,
+    ...overrides,
+  };
+}
+
+function findElements(node: ReactNode, predicate: (element: ElementWithProps) => boolean): ElementWithProps[] {
+  const matches: ElementWithProps[] = [];
+  const visit = (current: ReactNode) => {
+    if (Array.isArray(current)) {
+      for (const item of current) visit(item);
+      return;
+    }
+    if (!isValidElement(current)) return;
+    const element = current as ElementWithProps;
+    if (predicate(element)) matches.push(element);
+    visit(element.props.children);
+  };
+  visit(node);
+  return matches;
+}
+
+describe('song header transpose and key-notes controls', () => {
+  it('toggles key notes from the center key button on desktop and mobile instead of resetting transpose', () => {
+    const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps()));
 
     expect(markup).not.toContain('↺');
+    expect(markup).not.toContain('Reset transpose');
     const pills = markup.match(/<div class="transpose-pill"[\s\S]*?<\/div>/g) ?? [];
     expect(pills).toHaveLength(2);
     for (const pill of pills) {
       expect(pill.match(/<button\b/g)).toHaveLength(3);
       expect(pill).toContain('aria-label="Transpose down"');
-      expect(pill).toMatch(/<button[^>]*aria-label="Reset transpose, key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
+      expect(pill).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="false"[^>]*aria-label="Notes in key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
       expect(pill).toContain('aria-label="Transpose up"');
     }
+
+    let open = false;
+    const onTranspose = vi.fn();
+    const setShowKeyNotes = vi.fn((update: boolean | ((prev: boolean) => boolean)) => {
+      open = typeof update === 'function' ? update(open) : update;
+    });
+    const tree = SongHeader(makeHeaderProps({ showKeyNotes: open, setShowKeyNotes, onTranspose }));
+    const centerButtons = findElements(tree, (el) => el.type === 'button' && el.props.className === 'transpose-key');
+    expect(centerButtons).toHaveLength(2);
+
+    centerButtons[0].props.onClick?.();
+    expect(open).toBe(true);
+    centerButtons[1].props.onClick?.();
+    expect(open).toBe(false);
+
+    const keyChip = findElements(tree, (el) => el.type === 'button' && Boolean(el.props.className?.includes('key-meta-pill')));
+    expect(keyChip).toHaveLength(1);
+    keyChip[0].props.onClick?.();
+    expect(open).toBe(true);
+    expect(onTranspose).not.toHaveBeenCalled();
+  });
+
+  it('renders the key-notes panel immediately after the header when expanded', () => {
+    const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ showKeyNotes: true, displayedKey: 'C' })));
+
+    expect(markup).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="true"[^>]*aria-label="Notes in key C"/);
+    expect(markup).toMatch(/<\/header>[\s\S]*class="key-notes song-header-key-notes" aria-label="Notes in C"[\s\S]*<small>Notes in C<\/small><strong>C {2}· {2}D {2}· {2}E {2}· {2}F {2}· {2}G {2}· {2}A {2}· {2}B<\/strong>/);
+  });
+
+  it('handles clicks safely when displayedKey is undefined', () => {
+    const setShowKeyNotes = vi.fn();
+    const onTranspose = vi.fn();
+    const props = makeHeaderProps({ displayedKey: undefined, steps: 3, setShowKeyNotes, onTranspose });
+    const markup = renderToStaticMarkup(createElement(SongHeader, props));
+
+    expect(markup).not.toContain('Reset transpose');
+    expect(markup).toContain('>Key ▾</button>');
+    expect(markup).not.toMatch(/class="transpose-key"[^>]*aria-expanded/);
+
+    const tree = SongHeader(props);
+    const centerButtons = findElements(tree, (el) => el.type === 'button' && el.props.className === 'transpose-key');
+    expect(centerButtons).toHaveLength(2);
+    for (const button of centerButtons) button.props.onClick?.();
+    expect(setShowKeyNotes).not.toHaveBeenCalled();
+    expect(onTranspose).not.toHaveBeenCalled();
+  });
+
+  it('centers transpose pill buttons, icons, and output on a shared line', () => {
+    expect(songPageCss).toContain('.transpose-pill{display:inline-flex;align-items:center;');
+    expect(songPageCss).toMatch(/\.transpose-pill button\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*line-height:1/);
+    expect(songPageCss).toMatch(/\.transpose-pill svg\{[^}]*display:block/);
+    expect(songPageCss).toMatch(/\.transpose-pill output\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*line-height:1/);
+    expect(songPageCss).toMatch(/\.key-notes\.song-header-key-notes\{[^}]*position:sticky;/);
+  });
+});
+
+describe('song header capo visibility', () => {
+  it('omits capo chips and mobile capo text when capo is undefined, 0, or null', () => {
+    for (const capo of [undefined, 0, null as unknown as undefined]) {
+      const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+        activeSong: { id: '1', title: 'Song', artist: 'Artist', capo },
+        displayedKey: 'G',
+      })));
+      expect(markup).not.toContain('Capo');
+      expect(markup).not.toContain('Off');
+      expect(markup).toContain('>G ▾</button>');
+    }
+  });
+
+  it('shows capo in desktop header, mobile summary, and mobile toolbar when capo is set', () => {
+    const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+      activeSong: { id: '1', title: 'Song', artist: 'Artist', capo: 3 },
+      displayedKey: 'G',
+    })));
+    expect(markup.match(/aria-label="Capo 3">Capo 3<\/span>/g)).toHaveLength(2);
+    expect(markup).toContain('>G · C3 ▾</button>');
+  });
+});
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('optimistic like controller', () => {
+  it('flips liked state immediately before the API resolves and refreshes afterwards', async () => {
+    const likeReq = deferred();
+    const changes: boolean[] = [];
+    const refresh = vi.fn();
+    const onError = vi.fn();
+    const controller = createOptimisticLikeController(false, (liked) => changes.push(liked));
+
+    const pending = controller.toggle({
+      like: () => likeReq.promise,
+      unlike: vi.fn(async () => undefined),
+      refresh,
+      onError,
+    });
+
+    expect(controller.getLiked()).toBe(true);
+    expect(changes).toEqual([true]);
+    expect(refresh).not.toHaveBeenCalled();
+
+    likeReq.resolve();
+    await pending;
+
+    expect(controller.getLiked()).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('reverts to the previous state and surfaces the error when the API rejects', async () => {
+    const likeReq = deferred();
+    const changes: boolean[] = [];
+    const refresh = vi.fn();
+    const onError = vi.fn();
+    const controller = createOptimisticLikeController(false, (liked) => changes.push(liked));
+
+    const pending = controller.toggle({
+      like: () => likeReq.promise,
+      unlike: vi.fn(async () => undefined),
+      refresh,
+      onError,
+    });
+
+    expect(controller.getLiked()).toBe(true);
+    likeReq.reject(new Error('Network down'));
+    await pending;
+
+    expect(controller.getLiked()).toBe(false);
+    expect(changes).toEqual([true, false]);
+    expect(onError).toHaveBeenCalledWith('Network down');
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('serializes double-click toggles in flight without issuing concurrent API calls', async () => {
+    const likeReq = deferred();
+    const unlikeReq = deferred();
+    const like = vi.fn(() => likeReq.promise);
+    const unlike = vi.fn(() => unlikeReq.promise);
+    const refresh = vi.fn();
+    const onError = vi.fn();
+    const controller = createOptimisticLikeController(false, () => undefined);
+    const persistence = { like, unlike, refresh, onError };
+
+    const first = controller.toggle(persistence);
+    expect(controller.getLiked()).toBe(true);
+    expect(like).toHaveBeenCalledTimes(1);
+
+    await controller.toggle(persistence);
+    expect(controller.getLiked()).toBe(false);
+    expect(like).toHaveBeenCalledTimes(1);
+    expect(unlike).not.toHaveBeenCalled();
+
+    likeReq.resolve();
+    await vi.waitFor(() => expect(unlike).toHaveBeenCalledTimes(1));
+
+    unlikeReq.resolve();
+    await first;
+
+    expect(controller.getLiked()).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('coalesces triple-clicks while in flight into a single API call', async () => {
+    const likeReq = deferred();
+    const like = vi.fn(() => likeReq.promise);
+    const unlike = vi.fn(async () => undefined);
+    const refresh = vi.fn();
+    const controller = createOptimisticLikeController(false, () => undefined);
+    const persistence = { like, unlike, refresh, onError: vi.fn() };
+
+    const first = controller.toggle(persistence);
+    await controller.toggle(persistence);
+    await controller.toggle(persistence);
+    expect(controller.getLiked()).toBe(true);
+
+    likeReq.resolve();
+    await first;
+
+    expect(like).toHaveBeenCalledTimes(1);
+    expect(unlike).not.toHaveBeenCalled();
+    expect(controller.getLiked()).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('reverts to the last confirmed state and refreshes when a queued follow-up fails', async () => {
+    const likeReq = deferred();
+    const unlikeReq = deferred();
+    const unlike = vi.fn(() => unlikeReq.promise);
+    const refresh = vi.fn();
+    const onError = vi.fn();
+    const controller = createOptimisticLikeController(false, () => undefined);
+    const persistence = {
+      like: () => likeReq.promise,
+      unlike,
+      refresh,
+      onError,
+    };
+
+    const first = controller.toggle(persistence);
+    await controller.toggle(persistence);
+    expect(controller.getLiked()).toBe(false);
+
+    likeReq.resolve();
+    await vi.waitFor(() => expect(unlike).toHaveBeenCalledTimes(1));
+    unlikeReq.reject(new Error('Could not remove'));
+    await first;
+
+    expect(controller.getLiked()).toBe(true);
+    expect(onError).toHaveBeenCalledWith('Could not remove');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores stale server sync while in flight and reflects external updates when idle', async () => {
+    const likeReq = deferred();
+    const changes: boolean[] = [];
+    const controller = createOptimisticLikeController(false, (liked) => changes.push(liked));
+
+    const first = controller.toggle({
+      like: () => likeReq.promise,
+      unlike: vi.fn(async () => undefined),
+      refresh: vi.fn(),
+      onError: vi.fn(),
+    });
+    controller.syncServerLiked(false);
+    expect(controller.getLiked()).toBe(true);
+
+    likeReq.resolve();
+    await first;
+    controller.syncServerLiked(true);
+    expect(controller.getLiked()).toBe(true);
+
+    controller.syncServerLiked(false);
+    expect(controller.getLiked()).toBe(false);
+    expect(changes.at(-1)).toBe(false);
   });
 });
