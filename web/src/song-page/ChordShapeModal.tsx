@@ -68,7 +68,7 @@ export function ShapeModal({
   );
 }
 
-function ChordDiagram({ title, display }: { title: string; display: ChordShapeDisplay }) {
+export function ChordDiagram({ title, display }: { title: string; display: ChordShapeDisplay }) {
   const width = 240,
     left = 45,
     right = 195,

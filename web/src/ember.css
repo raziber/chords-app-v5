@@ -921,6 +921,10 @@ main:has(.song-page-layout) .app-header {
   font-size: 11px;
 }
 
+.rail-chord-cards {
+  display: none;
+}
+
 .song-page-controls {
   margin: 0 0 8px;
 }
@@ -1671,6 +1675,12 @@ main .nav > button {
     overflow: visible;
   }
 
+  .song-page-rail .song-page-header,
+  .song-page-rail .song-chord-strip,
+  .song-page-rail .rail-chord-cards {
+    flex: none;
+  }
+
   .song-page-rail .song-chord-strip .chord-token {
     padding: 4px 9px;
     border-radius: var(--radius-token);
@@ -1684,6 +1694,157 @@ main .nav > button {
     color: #fff4e4;
     background: rgba(232, 168, 87, 0.22);
     border-color: rgba(232, 168, 87, 0.45);
+  }
+
+  .song-page-rail .song-chord-strip .chord-token[aria-expanded="true"],
+  .song-page-rail .song-chord-strip .chord-token.is-expanded {
+    background: var(--amber-accent);
+    border-color: var(--amber-accent);
+    color: var(--canvas);
+  }
+
+  .song-page-rail .song-chord-strip .chord-token[aria-expanded="true"]:hover,
+  .song-page-rail .song-chord-strip .chord-token.is-expanded:hover {
+    background: var(--amber-bright);
+    border-color: var(--amber-bright);
+    color: var(--canvas);
+  }
+
+  .song-page-rail .rail-chord-cards {
+    display: grid;
+    gap: 10px;
+    padding: 0 16px 16px;
+  }
+
+  .rail-chord-card {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 12px 12px;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--top-highlight);
+  }
+
+  .rail-chord-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .rail-chord-card-title {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .rail-chord-card-title h3 {
+    margin: 0;
+    color: var(--amber-bright);
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .rail-chord-card-title .chord-full-name {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .rail-chord-card-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: var(--radius-token);
+    color: var(--muted);
+  }
+
+  .rail-chord-card-close svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .rail-chord-card-close:hover {
+    background: var(--surface-hover);
+    color: var(--ink-bright);
+  }
+
+  .rail-chord-diagram {
+    display: grid;
+    place-items: center;
+    min-height: 148px;
+  }
+
+  .rail-chord-diagram .diagram {
+    width: min(204px, 100%);
+    max-height: 210px;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  .rail-chord-empty {
+    padding: 12px 8px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .rail-chord-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 2px;
+  }
+
+  .rail-chord-picker button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-control);
+    background: var(--surface-hover);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink);
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .rail-chord-picker button:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--ink-bright);
+  }
+
+  .rail-chord-picker button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .rail-chord-picker span {
+    min-width: 44px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .rail-chord-card .chord-shape-status {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 11px;
   }
 
   .song-page-rail .metronome-panel {

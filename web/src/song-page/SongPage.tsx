@@ -4,6 +4,14 @@ import { api } from "../api";
 import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
+import { RailChordDiagrams } from "./RailChordDiagrams";
+import {
+  createRailExpandedChordsController,
+  shouldExpandChordInRail,
+  type ExpandedRailChord,
+  type RailChordLookup,
+  type RailExpandedChordsController,
+} from "./railExpandedChords";
 import { RawFallback, SongLines } from "./SongLines";
 import {
   instrumentForSong,
@@ -19,7 +27,7 @@ import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
 import { songSectionClass } from "./sectionStyle";
-import { uniqueSongChords } from "./uniqueChords";
+import { uniqueSongChordEntries } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
 import { Metronome, useMetronomePresentation } from "../Metronome";
@@ -110,14 +118,17 @@ export function SongPage({
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const metronomePresentation = useMetronomePresentation();
   const metronomePanelOpen = showMetronome && metronomePresentation === "panel";
+  const railLayout = shouldExpandChordInRail(metronomePresentation);
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
   const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
   const serverLiked = likedSongIds(library.playlists, library.items).has(activeSong.id);
   const [liked, setLiked] = useState(serverLiked);
+  const [expandedRailChords, setExpandedRailChords] = useState<ExpandedRailChord[]>([]);
   const mountedRef = useRef(true);
   const likedSongIdRef = useRef(activeSong.id);
+  const railSongKeyRef = useRef(`${activeSong.id}\0${activeSong.source_url ?? ""}`);
   const ensuredLikedPlaylist = useRef(false);
   const latestLikeContext = useRef({ library, onRefresh, onError });
   latestLikeContext.current = { library, onRefresh, onError };
@@ -127,10 +138,17 @@ export function SongPage({
       if (mountedRef.current) setLiked(next);
     });
   }
+  const railChordsControllerRef = useRef<RailExpandedChordsController | null>(null);
+  if (!railChordsControllerRef.current) {
+    railChordsControllerRef.current = createRailExpandedChordsController((next) => {
+      if (mountedRef.current) setExpandedRailChords(next);
+    });
+  }
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      railChordsControllerRef.current?.dispose();
     };
   }, []);
   useEffect(() => {
@@ -146,16 +164,34 @@ export function SongPage({
       controller.syncServerLiked(serverLiked);
     }
   }, [activeSong.id, serverLiked]);
+  useEffect(() => {
+    const nextKey = `${activeSong.id}\0${activeSong.source_url ?? ""}`;
+    if (railSongKeyRef.current !== nextKey) {
+      railSongKeyRef.current = nextKey;
+      railChordsControllerRef.current?.reset();
+    }
+  }, [activeSong.id, activeSong.source_url]);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
   const direction = songDirection(activeSong);
   const sheetReady = !sheetPending || Boolean(activeSong.sections?.length || activeSong.raw_content);
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
-  const chordStrip = uniqueSongChords(activeSong, steps);
+  const chordStrip = uniqueSongChordEntries(activeSong, steps);
+  const expandedChordNames = new Set(expandedRailChords.map((entry) => entry.name));
   const soundingKey = steps === 0 ? "Concert pitch" : displayedKey ? `Sounds ${displayedKey}` : `Transpose ${steps > 0 ? "+" : ""}${steps}`;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
   const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
+  const railChordLookup = (): RailChordLookup => ({
+    embeddedFor: (name) => activeSong.chord_shapes?.[name] ?? [],
+    fetchShapes: async (name) =>
+      (await api.shapes(name, tuning, activeSong.source_url, instrument)) as ChordShape[],
+  });
+  const handleTranspose = (nextSteps: number) => {
+    if (nextSteps === steps) return;
+    setSteps(nextSteps);
+    railChordsControllerRef.current?.transpose(nextSteps, railChordLookup());
+  };
   const changeLike = () => {
     const controller = likeControllerRef.current;
     if (!controller) return;
@@ -211,7 +247,7 @@ export function SongPage({
           liked={liked}
           onToggleLike={changeLike}
           steps={steps}
-          onTranspose={setSteps}
+          onTranspose={handleTranspose}
           lyricsSize={displayPreferences.lyrics}
           onLyricsSize={(value) => onLyricsSize?.(Math.max(READER_SIZE_RANGE.min, Math.min(READER_SIZE_RANGE.max, value)))}
           lyricsRange={READER_SIZE_RANGE}
@@ -307,19 +343,42 @@ export function SongPage({
             <div className="song-chord-strip" aria-label="Song chords">
               <span>CHORDS</span>
               <div className="song-chord-strip-list">
-                {chordStrip.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="chord-token"
-                    onClick={() => void chooseShape(name, activeSong.chord_shapes?.[name] ?? [])}
-                  >
-                    {name}
-                  </button>
-                ))}
+                {chordStrip.map(({ name, sourceChord }) => {
+                  const expanded = railLayout && expandedChordNames.has(name);
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      className={expanded ? "chord-token is-expanded" : "chord-token"}
+                      aria-expanded={railLayout ? expanded : undefined}
+                      onClick={() => {
+                        if (railLayout) {
+                          railChordsControllerRef.current?.toggle(
+                            name,
+                            sourceChord,
+                            railChordLookup(),
+                          );
+                        } else {
+                          void chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
+                        }
+                      }}
+                    >
+                      {name}
+                    </button>
+                  );
+                })}
               </div>
               <small className="sounding-key">{soundingKey}</small>
             </div>
+          )}
+          {railLayout && (
+            <RailChordDiagrams
+              chords={expandedRailChords}
+              onSelectVariant={(name, index) =>
+                railChordsControllerRef.current?.selectVariant(name, index)
+              }
+              onCollapse={(name) => railChordsControllerRef.current?.collapse(name)}
+            />
           )}
           <Metronome
             songId={activeSong.id}
