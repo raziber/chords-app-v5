@@ -8,7 +8,7 @@ export function recentSearchMenuVisible(focused: boolean, value: string, count: 
   return focused && !value.trim() && count > 0;
 }
 
-export function SearchField({ id, label, placeholder, value, onChange, className, clearLabel, recent = false }: { id?: string; label: string; placeholder: string; value: string; onChange: (value: string) => void; className: string; clearLabel?: string; recent?: boolean }) {
+export function SearchField({ id, label, placeholder, value, onChange, className, clearLabel, recent = false, shortcut }: { id?: string; label: string; placeholder: string; value: string; onChange: (value: string) => void; className: string; clearLabel?: string; recent?: boolean; shortcut?: string }) {
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   useEffect(() => {
@@ -22,6 +22,7 @@ export function SearchField({ id, label, placeholder, value, onChange, className
   return <span className={`${className} search-field`}>
     <SearchIcon />
     <input id={id} type="search" aria-label={label} placeholder={placeholder} value={value} aria-expanded={recent ? menuOpen : undefined} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={event => { if (event.key === 'Escape') setFocused(false); }} onChange={event => onChange(event.currentTarget.value)} />
+    {shortcut && !value && <kbd className="search-shortcut" aria-hidden="true">{shortcut}</kbd>}
     {clearLabel && value && <button type="button" aria-label={clearLabel} onClick={() => onChange('')}><CloseIcon /></button>}
     {menuOpen && <div className="search-history-menu" role="group" aria-label="Recent searches" onMouseDown={event => event.preventDefault()}>
       <div><span>Recent</span><button type="button" onClick={() => saveSearchHistory([])}>Clear</button></div>

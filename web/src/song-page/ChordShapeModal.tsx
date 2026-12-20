@@ -68,14 +68,33 @@ export function ShapeModal({
   );
 }
 
-function ChordDiagram({ title, display }: { title: string; display: ChordShapeDisplay }) {
-  const width = 240,
-    left = 45,
-    right = 195,
-    top = 38,
-    gap = 36,
+/**
+ * Fretboard SVG diagram shared by the chord modal and compact right-rail cards.
+ * `compact` tightens the viewBox margins and enlarges dots/labels so finger numbers
+ * and fret markers stay legible when rendered inside narrow half-rail cards.
+ */
+export function ChordDiagram({
+  title,
+  display,
+  compact = false,
+}: {
+  title: string;
+  display: ChordShapeDisplay;
+  compact?: boolean;
+}) {
+  const width = compact ? 194 : 240,
+    left = compact ? 42 : 45,
+    right = compact ? 172 : 195,
+    top = compact ? 28 : 38,
+    gap = compact ? 28 : 36,
+    bottom = compact ? 10 : 18,
+    dotRadius = compact ? 11.5 : 10,
+    markerY = compact ? 18 : 22,
+    fingerOffsetY = compact ? 5.5 : 4,
+    baseFretOffsetX = compact ? 14 : 13,
+    baseFretOffsetY = compact ? 19 : gap * 0.65,
     stringGap = display.frets.length > 1 ? (right - left) / (display.frets.length - 1) : 0;
-  const height = top + display.fretCount * gap + 18;
+  const height = top + display.fretCount * gap + bottom;
   const x = (string: number) => left + string * stringGap;
   const hasBarre = (string: number, fret: number) =>
     display.barres.some(
@@ -83,7 +102,7 @@ function ChordDiagram({ title, display }: { title: string; display: ChordShapeDi
     );
   return (
     <svg
-      className="diagram"
+      className={compact ? "diagram diagram--compact" : "diagram"}
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={`Fret diagram for ${title}`}
@@ -109,7 +128,7 @@ function ChordDiagram({ title, display }: { title: string; display: ChordShapeDi
         />
       ))}
       {display.baseFret > 1 && (
-        <text className="base-fret" x={left - 13} y={top + gap * 0.65}>
+        <text className="base-fret" x={left - baseFretOffsetX} y={top + baseFretOffsetY}>
           {display.baseFret}fr
         </text>
       )}
@@ -125,15 +144,24 @@ function ChordDiagram({ title, display }: { title: string; display: ChordShapeDi
       ))}
       {display.frets.map((fret, string) =>
         fret <= 0 ? (
-          <text key={`m${string}`} className="marker" x={x(string)} y={22}>
+          <text key={`m${string}`} className="marker" x={x(string)} y={markerY}>
             {fret === 0 ? "○" : "×"}
           </text>
         ) : (
           !hasBarre(string, fret) && (
             <g key={`d${string}`}>
-              <circle className="finger-dot" cx={x(string)} cy={top + (fret - 0.5) * gap} r={10} />
+              <circle
+                className="finger-dot"
+                cx={x(string)}
+                cy={top + (fret - 0.5) * gap}
+                r={dotRadius}
+              />
               {display.fingers[string] > 0 && (
-                <text className="finger-number" x={x(string)} y={top + (fret - 0.5) * gap + 4}>
+                <text
+                  className="finger-number"
+                  x={x(string)}
+                  y={top + (fret - 0.5) * gap + fingerOffsetY}
+                >
                   {display.fingers[string]}
                 </text>
               )}

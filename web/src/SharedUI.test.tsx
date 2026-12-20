@@ -9,6 +9,13 @@ describe('shared interface controls', () => {
     expect(markup).toContain('aria-label="Search songs"');
     expect(markup).toContain('aria-label="Clear search"');
     expect(markup).toContain('value="Song"');
+    expect(markup).not.toContain('search-shortcut');
+  });
+  it('shows a shortcut hint in an empty search field', () => {
+    const markup = renderToStaticMarkup(<SearchField className="search" label="Search songs" placeholder="Search songs" value="" onChange={noop} shortcut="/" />);
+    expect(markup).toContain('placeholder="Search songs"');
+    expect(markup).toContain('class="search-shortcut"');
+    expect(markup).toContain('>/</kbd>');
   });
   it('shows recent searches only while an empty field is focused', () => {
     expect(recentSearchMenuVisible(true, '', 2)).toBe(true);
