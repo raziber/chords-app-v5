@@ -1,4 +1,4 @@
-/** Compact song identity bar. The lyrics stay the primary surface under this 48px header. */
+/** Song identity and reader controls. Renders as a 48px top bar below 1024px and inside the right rail on wide desktop. */
 import { type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { SongCover } from "../SongCover";
 import { HeartIcon, DownIcon, UpIcon } from "../icons";

@@ -206,7 +206,8 @@ export function SongPage({
         className={`song-page-layout stage-shell${metronomePanelOpen ? " has-metronome-panel" : ""}`}
         style={{ "--cover-color": coverColor } as CSSProperties}
       >
-        <SongHeader
+        <aside className="song-page-rail" role="complementary" aria-label="Song tools">
+          <SongHeader
           liked={liked}
           onToggleLike={changeLike}
           steps={steps}
@@ -293,8 +294,15 @@ export function SongPage({
           showTuningNotes={showTuningNotes}
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
-        />
-        <div className="song-page-body">
+          />
+          {showTuningNotes && tuning && (
+            <div className="key-notes song-header-key-notes" aria-label={`Notes in ${tuning} tuning`}>
+              <small>{tuning}</small>
+              <strong>
+                {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
+              </strong>
+            </div>
+          )}
           {chordStrip.length > 0 && (
             <div className="song-chord-strip" aria-label="Song chords">
               <span>CHORDS</span>
@@ -313,6 +321,17 @@ export function SongPage({
               <small className="sounding-key">{soundingKey}</small>
             </div>
           )}
+          <Metronome
+            songId={activeSong.id}
+            songBpm={activeSong.bpm}
+            bpm={bpm}
+            setBpm={setBpm}
+            open={showMetronome}
+            onClose={() => setShowMetronome(false)}
+            presentation={metronomePresentation}
+          />
+        </aside>
+        <div className="song-page-body">
           <div className="song-page-content-grid">
             <div
               className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
@@ -407,26 +426,9 @@ export function SongPage({
                 onError={onError}
               />
             </div>
-            {showTuningNotes && tuning && (
-              <div className="key-notes" aria-label={`Notes in ${tuning} tuning`}>
-                <small>{tuning}</small>
-                <strong>
-                  {songTuningNotes.length > 0 ? songTuningNotes.join("  ·  ") : "Notes unavailable"}
-                </strong>
-              </div>
-            )}
           </section>
         </div>
       </div>
-      <Metronome
-        songId={activeSong.id}
-        songBpm={activeSong.bpm}
-        bpm={bpm}
-        setBpm={setBpm}
-        open={showMetronome}
-        onClose={() => setShowMetronome(false)}
-        presentation={metronomePresentation}
-      />
       {shape && (
         <ShapeModal
           title={shape.name}

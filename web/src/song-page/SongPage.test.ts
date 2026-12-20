@@ -440,6 +440,15 @@ describe('song header transpose and key-notes controls', () => {
     expect(desktopOpen.match(/class="[^"]*metronome-trigger" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
     expect(desktopOpen).not.toContain('aria-haspopup="dialog"');
 
+    const railClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'rail' })));
+    expect(railClosed.match(/class="[^"]*metronome-trigger" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(railClosed).not.toContain('aria-haspopup="dialog"');
+    expect(railClosed).not.toContain('aria-controls="song-metronome"');
+
+    const railOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'rail' })));
+    expect(railOpen.match(/class="[^"]*metronome-trigger" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(railOpen).not.toContain('aria-haspopup="dialog"');
+
     let open = false;
     const setShowMetronome = vi.fn((update: boolean | ((prev: boolean) => boolean)) => {
       open = typeof update === 'function' ? update(open) : update;
@@ -643,5 +652,123 @@ describe('optimistic like controller', () => {
     controller.syncServerLiked(false);
     expect(controller.getLiked()).toBe(false);
     expect(changes.at(-1)).toBe(false);
+  });
+});
+
+describe('desktop song-page right rail layout', () => {
+  const baseSongPageProps = {
+    library: { playlists: [], items: [] },
+    songFont: 'roboto-mono' as const,
+    headingFont: 'inter' as const,
+    displayPreferences: { lyrics: 16, chords: 16, heading: 12, chordGap: 6, lineGap: 14, headingGap: 12, sectionEnd: 26 },
+    queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
+    onBack: () => undefined,
+    onSong: () => undefined,
+    onArtist: () => undefined,
+    onAddToQueue: () => undefined,
+    onQueueMove: () => undefined,
+    onQueueHistory: () => undefined,
+    onQueueRemove: () => undefined,
+    onQueueReorder: () => undefined,
+    onQueueClear: () => undefined,
+    onRefresh: () => undefined,
+    onError: () => undefined,
+    onSavePersonal: async () => undefined,
+    onRestoreOriginal: async () => undefined,
+    onSubmitCorrection: async () => undefined,
+  };
+
+  it('places the single song header and chord strip inside the complementary Song tools rail outside the song body', () => {
+    const song = {
+      id: 'rail-1',
+      title: 'Hotel California',
+      artist: 'Eagles',
+      tonality: 'Bm',
+      capo: 2,
+      bpm: 112,
+      tuning: 'Standard',
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Bm', position: 0 }, { chord: 'F#', position: 10 }, { chord: 'A', position: 18 }] },
+            { type: 'lyrics' as const, text: 'On a dark desert highway' },
+          ],
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song,
+      originalSong: song,
+    }));
+
+    expect(markup.match(/<aside class="song-page-rail" role="complementary" aria-label="Song tools">/g)).toHaveLength(1);
+    expect(markup.match(/<header class="song-page-header" aria-label="Song details">/g)).toHaveLength(1);
+    expect(markup.match(/class="song-chord-strip" aria-label="Song chords"/g)).toHaveLength(1);
+
+    const railMatch = markup.match(/<aside class="song-page-rail"[\s\S]*?<\/aside>/);
+    expect(railMatch).not.toBeNull();
+    const railMarkup = railMatch![0];
+    expect(railMarkup).toContain('<header class="song-page-header" aria-label="Song details">');
+    expect(railMarkup).toContain('class="song-chord-strip" aria-label="Song chords"');
+    expect(railMarkup).toContain('>CHORDS</span>');
+    expect(railMarkup).toContain('>Bm</button>');
+    expect(railMarkup).toContain('>F#</button>');
+    expect(railMarkup).toContain('>A</button>');
+    expect(railMarkup).toContain('class="sounding-key">Concert pitch</small>');
+    expect(railMarkup).toContain('aria-label="Capo 2"');
+    expect(railMarkup).toContain('>112 BPM</button>');
+    expect(railMarkup).toContain('>Standard</button>');
+
+    const bodyStart = markup.indexOf('<div class="song-page-body">');
+    expect(bodyStart).toBeGreaterThan(markup.indexOf('</aside>'));
+    const bodyMarkup = markup.slice(bodyStart);
+    expect(bodyMarkup).not.toContain('song-chord-strip');
+    expect(bodyMarkup).not.toContain('song-page-header');
+  });
+
+  it('keeps RTL direction scoped to the sheet so Hebrew songs leave the rail on the right', () => {
+    const hebrewSong = {
+      id: 'rtl-1',
+      title: 'אקדח',
+      artist: 'אביתר בנאי',
+      sections: [
+        {
+          name: 'בית',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }] },
+            { type: 'lyrics' as const, text: 'מילים לשיר בעברית' },
+          ],
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: hebrewSong,
+      originalSong: hebrewSong,
+    }));
+
+    expect(markup).toMatch(/<div class="sheet[^"]*" dir="rtl"/);
+    expect(markup).not.toMatch(/<div class="song-page-layout[^"]*"[^>]*dir="rtl"/);
+    expect(markup).not.toMatch(/<aside class="song-page-rail"[^>]*dir="rtl"/);
+  });
+
+  it('defines layout-transparent rail below 1024px and a sticky LTR right rail at >=1024px', () => {
+    expect(emberCss).toMatch(/\.song-page-rail\s*\{\s*display:\s*contents;\s*\}/);
+    expect(emberCss).toContain('--song-rail-width: 300px;');
+    expect(emberCss).toMatch(/@media \(min-width: 1280px\)\s*\{[\s\S]*--song-rail-width:\s*320px;/);
+    expect(emberCss).toMatch(/@media \(min-width: 768px\)\s*\{\s*\.metronome-panel\s*\{[^}]*position:\s*fixed;[^}]*top:\s*var\(--song-header-height\);/);
+    expect(emberCss).toMatch(
+      /@media \(min-width: 1024px\)\s*\{[\s\S]*\.song-page-layout\.stage-shell\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+var\(--song-rail-width\);[^}]*grid-template-areas:\s*"body rail";[^}]*direction:\s*ltr;/,
+    );
+    expect(emberCss).toMatch(
+      /\.song-page-rail\s*\{[^}]*grid-area:\s*rail;[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*height:\s*100dvh;[^}]*overflow-y:\s*auto;/,
+    );
+    expect(emberCss).toMatch(/\.song-page-rail \.song-page-header\s*\{[^}]*position:\s*static;/);
+    expect(emberCss).toMatch(/\.song-page-rail \.song-chord-strip-list\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(emberCss).toMatch(/\.song-page-rail \.key-notes\.song-header-key-notes\s*\{[^}]*position:\s*static;/);
+    expect(emberCss).toMatch(/\.song-page-rail \.metronome-panel\s*\{[^}]*position:\s*relative;[^}]*border-left:\s*0;/);
+    expect(emberCss).not.toContain('.has-metronome-panel');
   });
 });

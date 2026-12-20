@@ -6,29 +6,42 @@ import { MAX_BPM, MIN_BPM, normalizeBpm, songBpm as usableSongBpm, tapTempo } fr
 /** Viewport query matching the desktop sidebar breakpoint where the metronome docks as a side panel. */
 export const DESKTOP_METRONOME_QUERY = '(min-width: 768px)';
 
-export type MetronomePresentation = 'panel' | 'modal';
+/** Viewport query matching the wide-desktop song page breakpoint where the metronome integrates into the right rail. */
+export const WIDE_DESKTOP_RAIL_QUERY = '(min-width: 1024px)';
 
-/** Selects the desktop side panel or mobile modal presentation from a viewport match result. */
-export function metronomePresentationForMatches(matchesDesktop: boolean): MetronomePresentation {
+export type MetronomePresentation = 'panel' | 'rail' | 'modal';
+
+/** Selects the wide-desktop rail section, desktop side panel, or mobile modal presentation. */
+export function metronomePresentationForMatches(
+  matchesDesktop: boolean,
+  matchesWideRail = false,
+): MetronomePresentation {
+  if (matchesWideRail) return 'rail';
   return matchesDesktop ? 'panel' : 'modal';
 }
 
-/** Tracks whether the metronome should render as a desktop side panel or a mobile modal. */
+/** Tracks whether the metronome should render in the wide-desktop rail, as a desktop side panel, or as a mobile modal. */
 export function useMetronomePresentation(override?: MetronomePresentation): MetronomePresentation {
-  const [matchesDesktop, setMatchesDesktop] = useState(
-    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_METRONOME_QUERY).matches,
-  );
+  const [matches, setMatches] = useState(() => ({
+    desktop: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_METRONOME_QUERY).matches,
+    wideRail: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(WIDE_DESKTOP_RAIL_QUERY).matches,
+  }));
 
   useEffect(() => {
     if (override || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia(DESKTOP_METRONOME_QUERY);
-    const update = () => setMatchesDesktop(query.matches);
+    const desktopQuery = window.matchMedia(DESKTOP_METRONOME_QUERY);
+    const railQuery = window.matchMedia(WIDE_DESKTOP_RAIL_QUERY);
+    const update = () => setMatches({ desktop: desktopQuery.matches, wideRail: railQuery.matches });
     update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
+    desktopQuery.addEventListener('change', update);
+    railQuery.addEventListener('change', update);
+    return () => {
+      desktopQuery.removeEventListener('change', update);
+      railQuery.removeEventListener('change', update);
+    };
   }, [override]);
 
-  return override ?? metronomePresentationForMatches(matchesDesktop);
+  return override ?? metronomePresentationForMatches(matches.desktop, matches.wideRail);
 }
 
 /** Closes the non-modal desktop panel on Escape unless a modal or menu overlay takes precedence. */
@@ -46,7 +59,8 @@ export function isMetronomeActive(open: boolean, playing: boolean): boolean {
 
 /**
  * Song-page metronome whose tempo can come from song data, manual entry, or taps.
- * Renders as a non-modal right-hand side panel on desktop (>=768px) and a modal bottom sheet on mobile.
+ * Renders inside the permanent right rail on wide desktop (>=1024px), as a non-modal
+ * right-hand side panel on narrow desktop (768-1023px), and as a modal bottom sheet on mobile.
  */
 export function Metronome({
   songId,
@@ -93,7 +107,7 @@ export function Metronome({
   }, [open]);
 
   useEffect(() => {
-    if (!open || activePresentation !== 'panel') return;
+    if (!open || activePresentation === 'modal') return;
     const onKeyDown = (event: KeyboardEvent) => {
       const hasOpenOverlay = Boolean(document.querySelector('[aria-modal="true"], .song-actions-panel'));
       if (!shouldCloseMetronomePanelOnEscape(event, hasOpenOverlay)) return;
@@ -163,6 +177,18 @@ export function Metronome({
       </div>
     </>
   );
+
+  if (activePresentation === 'rail') {
+    return (
+      <section
+        id="song-metronome"
+        className="metronome-panel metronome-rail-section"
+        aria-label="Metronome"
+      >
+        {content}
+      </section>
+    );
+  }
 
   if (activePresentation === 'panel') {
     return (
