@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongPage } from './SongPage';
+import { SongHeader } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
 import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
@@ -176,7 +177,8 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose 0 semitones"');
     expect(markup).toContain('aria-label="Transpose up"');
     expect(markup).not.toContain('Use original shapes');
-    expect(markup).toMatch(/aria-label="Reset transpose"[^>]*disabled/);
+    expect(markup).toMatch(/<button[^>]*aria-label="Reset transpose"[^>]*><output aria-label="Transpose 0 semitones">0<\/output><\/button>/);
+    expect(markup).not.toContain('↺');
   });
 
   it('draws stored ASCII tablature as an SVG staff', () => {
@@ -283,5 +285,43 @@ describe('queue history controls', () => {
     expect(markup).toContain('aria-label="Open queue, 1 song"');
     expect(markup).toContain('aria-label="Next song"');
     expect(markup).not.toMatch(/aria-label="Previous song"[^>]*disabled/);
+  });
+});
+
+describe('song header transpose controls', () => {
+  it('omits the dedicated reset button and keeps center-key reset on desktop and mobile', () => {
+    const markup = renderToStaticMarkup(createElement(SongHeader, {
+      actions: null,
+      activeSong: { id: '1', title: 'Song', artist: 'Artist' },
+      onBack: () => undefined,
+      onArtist: () => undefined,
+      displayedKey: 'D',
+      bpm: 100,
+      showMetronome: false,
+      setShowMetronome: () => undefined,
+      showKeyNotes: false,
+      showTuningNotes: false,
+      setShowKeyNotes: () => undefined,
+      setShowTuningNotes: () => undefined,
+      liked: false,
+      onToggleLike: () => undefined,
+      steps: 2,
+      onTranspose: () => undefined,
+      lyricsSize: 16,
+      onLyricsSize: () => undefined,
+      lyricsRange: { min: 12, max: 24 },
+      mobileToolsOpen: true,
+      setMobileToolsOpen: () => undefined,
+    }));
+
+    expect(markup).not.toContain('↺');
+    const pills = markup.match(/<div class="transpose-pill"[\s\S]*?<\/div>/g) ?? [];
+    expect(pills).toHaveLength(2);
+    for (const pill of pills) {
+      expect(pill.match(/<button\b/g)).toHaveLength(3);
+      expect(pill).toContain('aria-label="Transpose down"');
+      expect(pill).toMatch(/<button[^>]*aria-label="Reset transpose, key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
+      expect(pill).toContain('aria-label="Transpose up"');
+    }
   });
 });

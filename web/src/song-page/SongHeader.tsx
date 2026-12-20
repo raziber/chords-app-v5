@@ -87,9 +87,6 @@ export function SongHeader({
             <button type="button" aria-label="Transpose up" title="Transpose up" onClick={() => onTranspose(Math.min(11, steps + 1))}>
               <UpIcon />
             </button>
-            <button type="button" aria-label="Reset transpose" title="Reset transpose" disabled={steps === 0} onClick={() => onTranspose(0)}>
-              ↺
-            </button>
           </div>
           {displayedKey && (
             <button
@@ -145,7 +142,7 @@ export function SongHeader({
             <button type="button" aria-label="Transpose down" title="Transpose down" onClick={() => onTranspose(Math.max(-11, steps - 1))}>
               <DownIcon />
             </button>
-            <button type="button" onClick={() => onTranspose(0)} aria-label="Reset transpose" title="Reset transpose">
+            <button type="button" onClick={() => onTranspose(0)} aria-label={displayedKey ? `Reset transpose, key ${displayedKey}` : "Reset transpose"} title="Reset transpose">
               <output aria-label={`Transpose ${steps > 0 ? "+" : ""}${steps} semitones`}>{displayedKey ?? (steps > 0 ? `+${steps}` : steps)}</output>
             </button>
             <button type="button" aria-label="Transpose up" title="Transpose up" onClick={() => onTranspose(Math.min(11, steps + 1))}>
