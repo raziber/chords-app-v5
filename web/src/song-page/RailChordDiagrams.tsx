@@ -1,4 +1,9 @@
-/** Inline expandable chord diagram cards displayed in the wide-desktop right rail. */
+/**
+ * Compact 2-column grid of inline expanded chord diagram cards in the wide-desktop right rail.
+ *
+ * Cards always occupy one half-rail grid track (including when only a single chord is expanded)
+ * so expanding or collapsing neighbors never resizes or shifts already-visible diagrams.
+ */
 import { CloseIcon } from "../icons";
 import { ChordDiagram } from "./ChordShapeModal";
 import { chordShapeDisplay } from "./songPageUtils";
@@ -28,10 +33,7 @@ export function RailChordDiagrams({
             aria-label={`${entry.name} chord diagram`}
           >
             <div className="rail-chord-card-head">
-              <div className="rail-chord-card-title">
-                <h3>{entry.name}</h3>
-                {fullName && <small className="chord-full-name">{fullName}</small>}
-              </div>
+              <h3 title={fullName ? `${entry.name} — ${fullName}` : entry.name}>{entry.name}</h3>
               <button
                 type="button"
                 className="rail-chord-card-close"
@@ -44,12 +46,10 @@ export function RailChordDiagrams({
             </div>
             <div className="rail-chord-diagram">
               {display ? (
-                <ChordDiagram title={entry.name} display={display} />
+                <ChordDiagram title={entry.name} display={display} compact />
               ) : (
                 <small className="rail-chord-empty">
-                  {entry.loading
-                    ? "Loading chord positions…"
-                    : "No fingering was supplied for this chord."}
+                  {entry.loading ? "Loading positions…" : "No fingering available."}
                 </small>
               )}
             </div>
@@ -63,7 +63,7 @@ export function RailChordDiagrams({
                 ‹
               </button>
               <span>
-                {entry.data.length ? activeIndex + 1 : 0} / {entry.data.length}
+                {entry.data.length ? activeIndex + 1 : 0}/{entry.data.length}
               </span>
               <button
                 type="button"
@@ -78,7 +78,7 @@ export function RailChordDiagrams({
             </div>
             {entry.loading && entry.data.length > 0 && (
               <small className="chord-shape-status" role="status">
-                Loading more positions…
+                Loading more…
               </small>
             )}
           </article>

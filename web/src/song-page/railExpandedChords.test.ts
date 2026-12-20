@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ChordDiagram } from "./ChordShapeModal";
 import { RailChordDiagrams } from "./RailChordDiagrams";
+import { chordShapeDisplay } from "./songPageUtils";
 import {
   clampShapeIndex,
   createRailExpandedChordsController,
@@ -378,7 +380,7 @@ describe("RailChordDiagrams", () => {
     expect(markup).toBe("");
   });
 
-  it("reuses ChordDiagram and renders variant selection, loading states, and collapse controls", () => {
+  it("renders compact cards with compact ChordDiagram, variant selection, loading/empty states, and collapse controls", () => {
     const markup = renderToStaticMarkup(
       createElement(RailChordDiagrams, {
         chords: [
@@ -411,19 +413,44 @@ describe("RailChordDiagrams", () => {
 
     expect(markup).toContain('<section class="rail-chord-cards" aria-label="Expanded chord diagrams">');
     expect(markup).toContain('aria-label="Am chord diagram"');
-    expect(markup).toContain("<h3>Am</h3>");
-    expect(markup).toContain('<small class="chord-full-name">A minor</small>');
+    expect(markup).toContain('<h3 title="Am — A minor">Am</h3>');
+    expect(markup).not.toContain('class="chord-full-name"');
     expect(markup).toContain('aria-label="Collapse Am chord"');
-    expect(markup).toContain('class="diagram"');
+    expect(markup).toContain('class="diagram diagram--compact"');
+    expect(markup).toContain('viewBox="0 0 194 178"');
+    expect(markup).toContain('r="11.5"');
     expect(markup).toContain('aria-label="Fret diagram for Am"');
     expect(markup).toContain('aria-label="Previous Am shape"');
     expect(markup).toContain('aria-label="Next Am shape"');
-    expect(markup).toContain("<span>1 / 2</span>");
-    expect(markup).toContain('role="status">Loading more positions…</small>');
-    expect(markup).toContain("Loading chord positions…");
-    expect(markup).toContain("No fingering was supplied for this chord.");
-    expect(markup.indexOf("<h3>Am</h3>")).toBeLessThan(markup.indexOf("<h3>F</h3>"));
-    expect(markup.indexOf("<h3>F</h3>")).toBeLessThan(markup.indexOf("<h3>G</h3>"));
+    expect(markup).toContain("<span>1/2</span>");
+    expect(markup).toContain('role="status">Loading more…</small>');
+    expect(markup).toContain("Loading positions…");
+    expect(markup).toContain("No fingering available.");
+    expect(markup.indexOf(">Am</h3>")).toBeLessThan(markup.indexOf(">F</h3>"));
+    expect(markup.indexOf(">F</h3>")).toBeLessThan(markup.indexOf(">G</h3>"));
+  });
+
+  it("renders a single expanded card consistently in the same grid markup", () => {
+    const markup = renderToStaticMarkup(
+      createElement(RailChordDiagrams, {
+        chords: [
+          {
+            name: "F/A",
+            sourceChord: "F/A",
+            data: [fShape],
+            index: 0,
+            loading: false,
+          },
+        ],
+        onSelectVariant: () => undefined,
+        onCollapse: () => undefined,
+      }),
+    );
+
+    expect(markup).toContain('<section class="rail-chord-cards" aria-label="Expanded chord diagrams">');
+    expect(markup).toContain('<article class="rail-chord-card" aria-label="F/A chord diagram">');
+    expect(markup).toContain('<h3 title="F/A — F major">F/A</h3>');
+    expect(markup).toContain("<span>1/1</span>");
   });
 
   it("clamps the displayed variant when index exceeds currently available shapes while loading", () => {
@@ -444,6 +471,30 @@ describe("RailChordDiagrams", () => {
     );
 
     expect(markup).toContain('aria-label="Fret diagram for Bm"');
-    expect(markup).toContain("<span>1 / 1</span>");
+    expect(markup).toContain("<span>1/1</span>");
+  });
+});
+
+describe("ChordDiagram", () => {
+  it("keeps the default modal geometry unchanged while supporting compact rail scaling", () => {
+    const display = chordShapeDisplay(amBarre);
+    const modalMarkup = renderToStaticMarkup(
+      createElement(ChordDiagram, { title: "Am", display }),
+    );
+    const compactMarkup = renderToStaticMarkup(
+      createElement(ChordDiagram, { title: "Am", display, compact: true }),
+    );
+
+    expect(modalMarkup).toContain('class="diagram"');
+    expect(modalMarkup).toContain('viewBox="0 0 240 236"');
+    expect(modalMarkup).toContain('r="10"');
+    expect(modalMarkup).toContain(">5fr</text>");
+    expect(modalMarkup).toContain('class="barre"');
+
+    expect(compactMarkup).toContain('class="diagram diagram--compact"');
+    expect(compactMarkup).toContain('viewBox="0 0 194 178"');
+    expect(compactMarkup).toContain('r="11.5"');
+    expect(compactMarkup).toContain('x="28" y="47">5fr</text>');
+    expect(compactMarkup).toContain('class="barre"');
   });
 });
