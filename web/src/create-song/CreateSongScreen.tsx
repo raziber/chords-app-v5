@@ -39,6 +39,7 @@ import {
   applyTabKeyToEditor,
   buildCreateSongInput,
   buildDraftReaderSong,
+  buildPersonalVersionSong,
   buildPreviewSong,
   clearCreateSongDraft,
   COMMON_CHORDS,
@@ -73,6 +74,8 @@ type CreateSongScreenProps = {
   signedIn: boolean;
   displayPreferences?: ReaderDisplayPreferences;
   initialSong?: Song;
+  /** When set, editing the user's personal version of this catalog song. */
+  personalVersionOf?: Song;
   initialDraft?: SongDraft;
   initialSavedDraft?: SongDraft | null;
   savedArtists?: readonly SavedArtist[];
@@ -90,6 +93,7 @@ export function CreateSongScreen({
   signedIn,
   displayPreferences = DEFAULT_READER_DISPLAY_PREFERENCES,
   initialSong,
+  personalVersionOf,
   initialDraft: restoredEditorDraft,
   initialSavedDraft,
   savedArtists = [],
@@ -100,14 +104,18 @@ export function CreateSongScreen({
   onSignIn,
   onDirtyChange,
 }: CreateSongScreenProps) {
-  const initialDraft = useMemo(
-    () => restoredEditorDraft ?? (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft()),
-    [initialSong, restoredEditorDraft],
-  );
+  const personalMode = Boolean(personalVersionOf);
+  const initialDraft = useMemo(() => {
+    if (personalVersionOf) {
+      const { id: _id, ...rest } = draftFromSong(personalVersionOf);
+      return rest as SongDraft;
+    }
+    return restoredEditorDraft ?? (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft());
+  }, [initialSong, personalVersionOf, restoredEditorDraft]);
   const startingDraft = initialDraft ?? EMPTY_SONG_DRAFT;
   const startingSavedDraft = useMemo(
-    () => (initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
-    [initialSavedDraft, initialSong],
+    () => (personalMode ? initialDraft : initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
+    [initialDraft, initialSavedDraft, initialSong, personalMode],
   );
   const startingBody = startingDraft.body;
   const [draft, setDraft] = useState<SongDraft>(() => startingDraft);
@@ -118,7 +126,7 @@ export function CreateSongScreen({
   );
   const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !restoredEditorDraft && initialDraft));
   const [draftStatus, setDraftStatus] = useState<string>(() =>
-    initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
+    personalVersionOf ? 'Editing your version' : initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
   );
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -134,6 +142,7 @@ export function CreateSongScreen({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
+  const handlePublishRef = useRef<() => Promise<void>>(async () => undefined);
   const lastSavedDraftRef = useRef<SongDraft | null>(startingSavedDraft);
   const historyRef = useRef<EditorHistoryState>(createEditorHistory(startingBody));
   const lastSelectionRef = useRef<EditorSelection>({
@@ -170,6 +179,7 @@ export function CreateSongScreen({
   // Autosave draft locally on changes and clear storage when emptied.
   const mountedRef = useRef(false);
   useEffect(() => {
+    if (personalMode) return;
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
@@ -181,7 +191,7 @@ export function CreateSongScreen({
       setDraftStatus(isDraftEmpty(draft) ? '' : 'Draft saved locally');
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, personalMode]);
 
   useIsomorphicLayoutEffect(() => {
     const pending = pendingSelectionRef.current;
@@ -334,6 +344,10 @@ export function CreateSongScreen({
   }, [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags]);
 
   const handleSaveDraft = useCallback(async () => {
+    if (personalMode) {
+      await handlePublishRef.current();
+      return;
+    }
     if (savingRef.current) return;
     const nextErrors = validateSongDraft(draft, 'draft');
     setErrors(nextErrors);
@@ -375,12 +389,14 @@ export function CreateSongScreen({
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onDraftSaved]);
+  }, [canSave, draft, onDirtyChange, onDraftSaved, personalMode]);
 
   const handlePublish = useCallback(async () => {
     if (savingRef.current) return;
     if (!canSave) {
-      setSaveError('Sign in to publish songs to your library. Your draft stays saved locally on this device.');
+      setSaveError(personalMode
+        ? 'Sign in to save your version of this song.'
+        : 'Sign in to publish songs to your library. Your draft stays saved locally on this device.');
       return;
     }
     const nextErrors = validateSongDraft(draft, 'published');
@@ -393,6 +409,17 @@ export function CreateSongScreen({
     setSavingAction('publish');
     setSaveError(undefined);
     try {
+      if (personalVersionOf) {
+        const saved = await api.savePersonalSong(
+          personalVersionOf.id,
+          buildPersonalVersionSong(personalVersionOf, draft),
+        );
+        lastSavedDraftRef.current = draft;
+        setLastSavedDraft(draft);
+        onDirtyChange?.(false);
+        await onSongCreated(saved);
+        return;
+      }
       const payload = buildCreateSongInput(draft, 'published');
       const created = draft.id
         ? await api.updateSong(draft.id, payload)
@@ -409,12 +436,14 @@ export function CreateSongScreen({
       onDirtyChange?.(false);
       await onSongCreated(created);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : 'Could not publish your song. Your draft is still here.');
+      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : 'Could not publish your song. Your draft is still here.');
     } finally {
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onSongCreated, resetBodyHistory]);
+  }, [canSave, draft, onDirtyChange, onSongCreated, personalMode, personalVersionOf, resetBodyHistory]);
+
+  handlePublishRef.current = handlePublish;
 
   // Intercept browser Edit-menu and OS undo/redo events on the controlled textarea.
   useEffect(() => {
@@ -580,7 +609,7 @@ export function CreateSongScreen({
     <div className="create-song-page">
       <div className="create-song-header">
         <div className="create-song-heading">
-          <h1>{draft.id ? 'Edit draft' : 'Create song'}</h1>
+          <h1>{personalMode ? 'Edit my version' : draft.id ? 'Edit draft' : 'Create song'}</h1>
           {draftStatus && (
             <span className={`create-draft-status${restoredDraft ? ' is-restored' : ''}`} role="status">
               {draftStatus}
@@ -588,12 +617,12 @@ export function CreateSongScreen({
           )}
         </div>
         <div className="create-song-header-actions">
-          {hasContent && (
+          {hasContent && !personalMode && (
             <button type="button" className="create-action-secondary" onClick={handleClearDraft} disabled={saving}>
               Clear
             </button>
           )}
-          {onOpenInReader && (
+          {onOpenInReader && !personalMode && (
             <button
               type="button"
               className="create-action-secondary create-reader-button"
@@ -604,7 +633,7 @@ export function CreateSongScreen({
               Open in reader
             </button>
           )}
-          <button
+          {!personalMode && (<button
             type="button"
             className="create-action-secondary create-draft-button"
             onClick={() => void handleSaveDraft()}
@@ -612,14 +641,14 @@ export function CreateSongScreen({
             title="Save draft (Ctrl+S)"
           >
             {savingAction === 'draft' ? 'Saving draft...' : 'Save draft'}
-          </button>
+          </button>)}
           <button
             type="button"
             className="primary create-save-button"
             onClick={() => void handlePublish()}
             disabled={saving || !canSave}
           >
-            {savingAction === 'publish' ? 'Publishing...' : canSave ? 'Publish' : 'Sign in to publish'}
+            {savingAction === 'publish' ? (personalMode ? 'Saving...' : 'Publishing...') : canSave ? (personalMode ? 'Save my version' : 'Publish') : personalMode ? 'Sign in to save' : 'Sign in to publish'}
           </button>
         </div>
       </div>

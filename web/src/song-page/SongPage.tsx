@@ -80,6 +80,7 @@ type Props = {
   draftMode?: "preview" | "draft";
   /** Returns to the editor (preview) or opens the saved draft for editing. */
   onEditDraft?: () => void;
+  onEditPersonalVersion?: (song: Song) => void;
 };
 
 export function SongPage({
@@ -110,6 +111,7 @@ export function SongPage({
   onLyricsSize,
   draftMode,
   onEditDraft,
+  onEditPersonalVersion,
 }: Props) {
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
@@ -368,6 +370,7 @@ export function SongPage({
                 onSavePersonal={onSavePersonal}
                 onRestoreOriginal={onRestoreOriginal}
                 onSubmitCorrection={onSubmitCorrection}
+                onEditPersonalVersion={onEditPersonalVersion}
                 renderMenu={(actions) => (
                   <SongActionsMenu
                     song={activeSong}
@@ -496,6 +499,13 @@ export function SongPage({
           />
         </aside>
         <div className="song-page-body">
+          <div className="song-page-hero song-page-hero--body">
+            {activeSong.album_cover_url ? <img src={activeSong.album_cover_url} alt="" /> : null}
+            <div>
+              <h1>{activeSong.title}</h1>
+              <p>{activeSong.artist}</p>
+            </div>
+          </div>
           {isDraft && (
             <div className="song-page-draft-banner" role="status">
               <div className="song-page-draft-banner-text">

@@ -13,6 +13,7 @@ import {
   applyTabKeyToEditor,
   buildCreateSongInput,
   buildDraftReaderSong,
+  buildPersonalVersionSong,
   buildPreviewSong,
   buildTabBlockTemplate,
   clearCreateSongDraft,
@@ -20,6 +21,7 @@ import {
   CUSTOM_TUNING_OPTION,
   DRAFT_PREVIEW_SONG_ID,
   draftFromSong,
+  editorBodyFromSong,
   draftsEqual,
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
@@ -278,6 +280,94 @@ describe('song editor validation and local draft persistence', () => {
     // Corrupt JSON does not throw.
     storage.setItem(CREATE_SONG_DRAFT_KEY, '{not-json');
     expect(loadCreateSongDraft(storage)).toBeNull();
+  });
+});
+
+describe('personal version editor conversion', () => {
+  const catalogSong: Song = {
+    id: 'song-1',
+    title: 'Perfect',
+    artist: 'Ed Sheeran',
+    tonality: 'Ab',
+    capo: 1,
+    bpm: 64,
+    tuning: 'Standard',
+    album_cover_url: 'https://example.test/cover.jpg',
+    raw_content: '[Intro]\n[ch]G[/ch] [ch]Em[/ch]\n[tab]e|---0---|[/tab]',
+    strummings: [{ part: 'Main', denominator: 8, bpm: 64, is_triplet: false, measures: [1, 202] }],
+    sections: [
+      {
+        name: 'Intro',
+        lines: [
+          { type: 'tab', lines: ['e|---0---3---|', 'B|---1---0---|', 'G|---0---0---|', 'D|---2---0---|', 'A|---3---2---|', 'E|-------3---|'] },
+        ],
+      },
+      {
+        name: 'Verse 1',
+        lines: [
+          { type: 'chords', chords: [{ chord: 'G', position: 0 }, { chord: 'Em', position: 16 }] },
+          { type: 'lyrics', text: 'I found a love for me' },
+          { type: 'empty' },
+          { type: 'chords', chords: [{ chord: 'C', position: 0 }] },
+          { type: 'lyrics', text: 'Darling just dive' },
+        ],
+      },
+    ],
+  };
+
+  it('rebuilds editor body from sections when raw_content is provider markup', () => {
+    const body = editorBodyFromSong(catalogSong);
+    expect(body).not.toContain('[ch]');
+    expect(body).toContain('[Intro]\ne|---0---3---|');
+    expect(body).toContain('[Verse 1]\nG               Em\nI found a love for me');
+
+    const draft = draftFromSong(catalogSong);
+    expect(draft).toMatchObject({ title: 'Perfect', artist: 'Ed Sheeran', tonality: 'Ab', capo: '1', bpm: '64', tuning: 'Standard' });
+
+    const roundTrip = parseSongEditorBody(body);
+    expect(roundTrip.map((section) => section.name)).toEqual(['Intro', 'Verse 1']);
+    const verse = roundTrip[1];
+    expect(verse.lines[0]).toEqual({ type: 'chords', chords: [{ chord: 'G', position: 0 }, { chord: 'Em', position: 16 }] });
+    expect(verse.lines[1]).toEqual({ type: 'lyrics', text: 'I found a love for me' });
+    expect(roundTrip[0].lines.some((line) => line.type === 'tab')).toBe(true);
+  });
+
+  it('keeps editor-authored raw_content verbatim and builds a personal version preserving identity', () => {
+    const personal: Song = { ...catalogSong, raw_content: '[Verse]\nAm\nMy words' };
+    expect(editorBodyFromSong(personal)).toBe('[Verse]\nAm\nMy words');
+
+    const draft = { ...draftFromSong(catalogSong), capo: '', body: '[Verse]\nAm   G\nEdited line' };
+    const saved = buildPersonalVersionSong(catalogSong, draft);
+    expect(saved.id).toBe('song-1');
+    expect(saved.album_cover_url).toBe(catalogSong.album_cover_url);
+    expect(saved.strummings).toEqual(catalogSong.strummings);
+    expect(saved.capo).toBeUndefined();
+    expect(saved.status).toBeUndefined();
+    expect(saved.raw_content).toBe(draft.body);
+    expect(saved.sections?.[0].lines[1]).toEqual({ type: 'lyrics', text: 'Edited line' });
+    // Reopening the saved personal version restores the exact editor body.
+    expect(editorBodyFromSong(saved)).toBe(draft.body);
+  });
+
+  it('renders Edit my version mode with Save my version and no draft/publish actions', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: catalogSong,
+        personalVersionOf: catalogSong,
+        onSongCreated: () => undefined,
+        onOpenInReader: () => undefined,
+      }),
+    );
+    expect(markup).toContain('>Edit my version<');
+    expect(markup).toContain('>Save my version<');
+    expect(markup).not.toContain('>Save draft<');
+    expect(markup).not.toContain('>Publish<');
+    expect(markup).not.toContain('>Open in reader</button>');
+    expect(markup).toContain('I found a love for me');
+    // Personal editing must not autosave over the local Create draft.
+    expect(createScreenSource).toContain('if (personalMode) return;');
+    expect(createScreenSource).toContain('api.savePersonalSong');
   });
 });
 

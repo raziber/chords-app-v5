@@ -14,6 +14,8 @@ type Props = {
   onSavePersonal: (song: Song) => Promise<void>;
   onRestoreOriginal: () => Promise<void>;
   onSubmitCorrection: (song: Song) => Promise<void>;
+  /** Opens the full song editor with this song; inline editor is the fallback. */
+  onEditPersonalVersion?: (song: Song) => void;
 };
 export function PersonalVersionTools({
   renderMenu,
@@ -24,6 +26,7 @@ export function PersonalVersionTools({
   onSavePersonal,
   onRestoreOriginal,
   onSubmitCorrection,
+  onEditPersonalVersion,
 }: Props) {
   const [editing, setEditing] = useState(false),
     [draft, setDraft] = useState(""),
@@ -49,6 +52,10 @@ export function PersonalVersionTools({
             className="song-action-version"
             onClick={() => {
               close();
+              if (onEditPersonalVersion) {
+                onEditPersonalVersion(song);
+                return;
+              }
               setDraft(editableSongText(song));
               setEditTitle(song.title);
               setEditArtist(song.artist);

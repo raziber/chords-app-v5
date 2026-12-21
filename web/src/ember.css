@@ -2652,9 +2652,17 @@ header.app-header::before {
   }
 }
 
-/* Non-sticky title block at top of song on small screens; rail header covers wide. */
+/* Non-sticky title block: in-flow after the header on small screens, and at
+   the top of the song body column on wide screens (rail copy hidden there). */
 .song-page-hero{display:flex;align-items:center;gap:14px;margin:14px 16px 4px}
 .song-page-hero img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
 .song-page-hero h1{margin:0;font-size:22px;line-height:1.15}
 .song-page-hero p{margin:2px 0 0;color:var(--subtle,#a5a79e);font-size:14px}
-@media(min-width:1024px){.song-page-hero{display:none}}
+.song-page-hero--body{display:none}
+@media(min-width:1024px){
+  .song-page-rail .song-page-hero{display:none}
+  .song-page-hero--body{display:flex;margin:2px 0 18px}
+  .song-page-hero--body img{width:64px;height:64px}
+  .song-page-hero--body h1{font-size:28px}
+  .song-page-hero--body p{font-size:15px}
+}

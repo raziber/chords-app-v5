@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
 const emberCss = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
+const personalToolsSource = readFileSync(new URL('./PersonalVersionTools.tsx', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -256,6 +257,12 @@ describe('personal version menu actions', () => {
     const edited = render({ ...original }, true);
     expect(edited).toContain('Show my version');
     expect(edited).toContain('Restore original');
+    // Edit my version delegates to the full editor when the parent provides it.
+    expect(personalToolsSource).toContain('onEditPersonalVersion(song)');
+    // Non-sticky title hero: rail copy for small screens, body-column copy for wide.
+    expect(emberCss).toContain('.song-page-hero--body{display:none}');
+    expect(emberCss).toContain('.song-page-rail .song-page-hero{display:none}');
+    expect(emberCss).toContain('.song-page-hero--body{display:flex;');
   });
 });
 

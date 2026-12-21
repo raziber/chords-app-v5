@@ -593,9 +593,57 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
   };
 }
 
+const PROVIDER_MARKUP_PATTERN = /\[\/?(?:ch|tab)\]/;
+
+function chordRowText(chords: NonNullable<Line['chords']>): string {
+  const width = Math.max(0, ...chords.map((chord) => chord.position + chord.chord.length));
+  const chars = [...' '.repeat(width)];
+  for (const chord of chords) {
+    for (let index = 0; index < chord.chord.length; index += 1) {
+      chars[chord.position + index] = chord.chord[index];
+    }
+  }
+  return chars.join('').trimEnd();
+}
+
+function editorLineText(line: Line): string[] {
+  if (line.type === 'empty') return [''];
+  if (line.type === 'tab') {
+    const rows: string[] = [];
+    if (line.chords?.length) rows.push(chordRowText(line.chords));
+    if (line.lyrics?.placement === 'above' && line.lyrics.text.trim()) rows.push(line.lyrics.text);
+    rows.push(...(line.lines ?? (line.text ? [line.text] : [])));
+    if (line.repeat) rows.push(line.repeat);
+    if (line.lyrics?.placement === 'below' && line.lyrics.text.trim()) rows.push(line.lyrics.text);
+    return rows;
+  }
+  const rows: string[] = [];
+  if (line.chords?.length) rows.push(chordRowText(line.chords));
+  if (line.text !== undefined) rows.push(line.text);
+  else if (line.lines?.length) rows.push(...line.lines);
+  return rows;
+}
+
+/**
+ * Reconstructs editor body text for a song. Editor-authored raw_content is
+ * kept verbatim; provider markup in raw_content (e.g. UG [ch]/[tab] tags) is
+ * not editor format, so those songs are rebuilt from parsed sections as
+ * [Section] headers, chord-over-lyrics rows, and ASCII tab blocks.
+ */
+export function editorBodyFromSong(song: Song): string {
+  const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
+  if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) return raw;
+  if (song.sections?.length) {
+    return song.sections
+      .map((section) => [`[${section.name}]`, ...section.lines.flatMap(editorLineText)].join('\n'))
+      .join('\n\n');
+  }
+  return raw ?? editableSongText(song);
+}
+
 /** Converts a stored user song or draft back into editable form fields. */
 export function draftFromSong(song: Song): SongDraft {
-  const body = typeof song.raw_content === 'string' ? song.raw_content : editableSongText(song);
+  const body = editorBodyFromSong(song);
   return {
     ...(song.id ? { id: song.id } : {}),
     title: song.title ?? '',
@@ -605,6 +653,31 @@ export function draftFromSong(song: Song): SongDraft {
     bpm: song.bpm != null ? String(song.bpm) : '',
     tuning: song.tuning ?? '',
     body,
+  };
+}
+
+/**
+ * Builds the personal-version Song saved for a catalog song from editor
+ * fields, preserving source identity and attachments (cover, strumming
+ * patterns, chord shapes, other versions). raw_content stores the exact
+ * editor body so reopening the editor restores it verbatim.
+ */
+export function buildPersonalVersionSong(source: Song, draft: SongDraft): Song {
+  const input = buildCreateSongInput(draft, 'published');
+  const { status: _status, ...fields } = input;
+  return {
+    ...source,
+    ...fields,
+    id: source.id,
+    artist: draft.artist.trim() || source.artist,
+    tonality: fields.tonality,
+    capo: fields.capo,
+    bpm: fields.bpm,
+    tuning: fields.tuning,
+    user_owned: source.user_owned,
+    status: source.status,
+    raw_content: draft.body,
+    sections: input.sections,
   };
 }
 
