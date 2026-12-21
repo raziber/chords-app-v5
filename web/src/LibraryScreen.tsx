@@ -200,6 +200,9 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   };
   const saveReordering = async () => { if (await reorder(serializePlaylistGroupOrder(songs, draftGroupKeys))) cancelReordering(); };
   const countLabel = narrowed ? `${groups.length} of ${queue.length} songs` : `${queue.length} ${queue.length === 1 ? 'song' : 'songs'}`;
+  const showSaveShared = shared && !isOwner;
+  const showSelectSongs = queue.length > 0 && canEdit;
+  const showHeaderActions = !reordering && (showSaveShared || showSelectSongs);
   const toggleSong = (songId: string) => setSelectedIds(current => { const next = new Set(current); if (next.has(songId)) next.delete(songId); else next.add(songId); return next; });
   const stopSelecting = () => { setSelecting(false); setSelectedIds(new Set()); };
   const applyBulk = async (mode: 'remove' | 'copy' | 'move') => {
@@ -211,8 +214,22 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const allShownSelected = shownIds.length > 0 && shownIds.every(id => selectedIds.has(id));
 
   return <div className="playlist-detail">
-    <div className="playlist-detail-top">
+    <div className="playlist-detail-nav">
       <BackButton onClick={close}>Library</BackButton>
+    </div>
+    <div className="playlist-detail-header">
+      <PlaylistCover playlist={playlist} songs={songs} size="large" />
+      <div className="playlist-detail-info">
+        <h1>{playlist.name}</h1>
+        {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
+        <div className="playlist-detail-meta">
+          <span className="playlist-detail-count">{countLabel}</span>
+          {showHeaderActions && <div className="playlist-detail-actions">
+            {showSaveShared && <button type="button" className="playlist-action-button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
+            {showSelectSongs && <button type="button" className={`playlist-action-button${selecting ? ' is-active' : ''}`} disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
+          </div>}
+        </div>
+      </div>
       {!reordering && !selecting && <ActionMenu label="Playlist actions" className="playlist-detail-menu" heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
         {closeMenu => <>
           {groups.length > 1 && reorderEnabled && <button type="button" className="song-action-version" onClick={() => { closeMenu(); startReordering(); }}>Reorder songs</button>}
@@ -221,19 +238,11 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
           {playlist.kind === 'user' && isOwner && <><button type="button" className="song-action-version" disabled={pending} onClick={() => { closeMenu(); share(); }}>Sharing</button><button type="button" className="song-action-remove" disabled={pending} onClick={() => { closeMenu(); deletePlaylist(playlist); }}>Delete</button></>}
         </>}
       </ActionMenu>}
-
     </div>
-    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
-    {!reordering && <div className="playlist-detail-actions">
-      {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
-      {queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
-
-    </div>}
     {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><div><strong>Reorder songs</strong><small>Drag songs or use the arrows, then save.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving...' : 'Save order'}</button></div></div>}
-    {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
     {!reordering && songList.controls}
     {selecting && canEdit && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}
-    <div className="section-head"><h2>{countLabel}</h2></div>{error && <ErrorMessage message={error} />}
+    {error && <ErrorMessage message={error} />}
     <div className="song-list">{displayedGroups.map(({ primary, variants }, index) => {
       const groupKey = songGroupKey(primary);
       return <PlaylistSong key={primary.id} playlist={playlist} song={primary} groupKey={groupKey} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} selecting={selecting} selected={selectedIds.has(primary.id)} toggleSelected={() => toggleSong(primary.id)} reorderEnabled={reordering} dragSource={draggedGroupKey === groupKey} dragTarget={dragTargetKey === groupKey && draggedGroupKey !== groupKey} dragTargetAfter={dragTargetAfter} onDragStart={() => { setDraggedGroupKey(groupKey); setDragTargetKey(undefined); setDragTargetAfter(false); }} onDragEnd={() => { setDraggedGroupKey(undefined); setDragTargetKey(undefined); }} onDragOver={(after) => { setDragTargetKey(groupKey); setDragTargetAfter(after); moveDraggedGroup(groupKey, after); }} index={index} count={displayedGroups.length} moveGroup={moveGroup} />;
