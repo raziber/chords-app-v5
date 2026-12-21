@@ -47,8 +47,8 @@ export function ShapeModal({
         <div className="shape-picker">
           <button
             type="button"
-            onClick={() => select(Math.max(0, safeIndex - 1))}
-            disabled={safeIndex === 0}
+            onClick={() => select((safeIndex - 1 + shapes.length) % shapes.length)}
+            disabled={shapes.length <= 1}
             aria-label="Previous shape"
           >
             ‹
@@ -58,8 +58,8 @@ export function ShapeModal({
           </span>
           <button
             type="button"
-            onClick={() => select(Math.min(shapes.length - 1, safeIndex + 1))}
-            disabled={safeIndex >= shapes.length - 1}
+            onClick={() => select((safeIndex + 1) % shapes.length)}
+            disabled={shapes.length <= 1}
             aria-label="Next shape"
           >
             ›

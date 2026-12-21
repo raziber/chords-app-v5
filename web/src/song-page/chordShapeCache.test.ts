@@ -414,7 +414,7 @@ describe("ShapeModal", () => {
     expect(markup).not.toContain('role="status"');
   });
 
-  it("pages variants prev/next synchronously from the cached list and clamps bounds", () => {
+  it("pages variants prev/next synchronously from the cached list and wraps around", () => {
     let index = 0;
     const select = vi.fn((next: number) => {
       index = next;
@@ -442,8 +442,14 @@ describe("ShapeModal", () => {
     };
 
     let buttons = renderButtons();
-    expect(buttons.prev.props.disabled).toBe(true);
+    expect(buttons.prev.props.disabled).toBe(false);
     expect(buttons.next.props.disabled).toBe(false);
+    buttons.prev.props.onClick?.();
+    expect(index).toBe(2);
+    buttons = renderButtons();
+    buttons.next.props.onClick?.();
+    expect(index).toBe(0);
+    buttons = renderButtons();
 
     buttons.next.props.onClick?.();
     expect(index).toBe(1);
@@ -457,10 +463,13 @@ describe("ShapeModal", () => {
 
     buttons = renderButtons();
     expect(buttons.prev.props.disabled).toBe(false);
-    expect(buttons.next.props.disabled).toBe(true);
+    expect(buttons.next.props.disabled).toBe(false);
+    buttons.next.props.onClick?.();
+    expect(index).toBe(0);
 
+    buttons = renderButtons();
     buttons.prev.props.onClick?.();
-    expect(index).toBe(1);
-    expect(select).toHaveBeenCalledTimes(3);
+    expect(index).toBe(2);
+    expect(select).toHaveBeenCalledTimes(6);
   });
 });
