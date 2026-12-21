@@ -5,7 +5,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { api } from '../api';
 import { LibraryScreen } from '../LibraryScreen';
+import { DEFAULT_READER_DISPLAY_PREFERENCES } from '../readerDisplayPreferences';
+import { SongPage } from '../song-page/SongPage';
+import { editableSongText, sectionsFromPersonalText } from '../song-page/songPageUtils';
 import { resolveTabStaffLabels } from '../song-page/TabStaff';
+import { emptyQueue } from '../songQueue';
 import type { Song } from '../types';
 import { CreateSongScreen } from './CreateSongScreen';
 import { createEditorHistory, recordHistoryEdit, undoEditorHistory } from './editorHistory';
@@ -16,6 +20,8 @@ import {
   buildPersonalVersionSong,
   buildPreviewSong,
   buildTabBlockTemplate,
+  CAPO_MAX,
+  CAPO_MIN,
   clearCreateSongDraft,
   CREATE_SONG_DRAFT_KEY,
   CUSTOM_TUNING_OPTION,
@@ -29,13 +35,19 @@ import {
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
+  isAllowedCapoKey,
   isChordToken,
   isDraftEmpty,
+  KEY_OPTIONS,
   loadCreateSongDraft,
+  MAJOR_KEY_OPTIONS,
+  MINOR_KEY_OPTIONS,
+  normalizeCapoInput,
   parseInlineChordLine,
   parseSongEditorBody,
   prepareSavedDraftForReader,
   relabelTabBlocksForTuning,
+  resolveCustomKeyOption,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
   TUNING_PRESETS,
@@ -46,7 +58,42 @@ import {
 const createScreenSource: string = readFileSync(new URL('./CreateSongScreen.tsx', import.meta.url), 'utf8');
 const createCssSource: string = readFileSync(new URL('./create-song.css', import.meta.url), 'utf8');
 const libraryScreenSource: string = readFileSync(new URL('../LibraryScreen.tsx', import.meta.url), 'utf8');
+const songPageSource: string = readFileSync(new URL('../song-page/SongPage.tsx', import.meta.url), 'utf8');
+const emberCssSource: string = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
 const mainSource: string = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+
+function renderSongPageMarkup(
+  song: Song,
+  options?: { draftMode?: 'preview' | 'draft'; onEditDraft?: () => void },
+): string {
+  return renderToStaticMarkup(
+    createElement(SongPage, {
+      song,
+      originalSong: song,
+      library: { playlists: [], items: [], songs: [] },
+      songFont: 'roboto-mono',
+      headingFont: 'roboto-mono',
+      displayPreferences: DEFAULT_READER_DISPLAY_PREFERENCES,
+      queue: emptyQueue(),
+      onBack: () => undefined,
+      onSong: () => undefined,
+      onArtist: () => undefined,
+      onAddToQueue: () => undefined,
+      onQueueMove: () => undefined,
+      onQueueHistory: () => undefined,
+      onQueueRemove: () => undefined,
+      onQueueReorder: () => undefined,
+      onQueueClear: () => undefined,
+      onRefresh: () => undefined,
+      onError: () => undefined,
+      onSavePersonal: async () => undefined,
+      onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined,
+      draftMode: options?.draftMode,
+      onEditDraft: options?.onEditDraft,
+    }),
+  );
+}
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -235,10 +282,10 @@ describe('song editor validation and local draft persistence', () => {
       title: 'Song',
       body: '[Verse]\nC\nHello',
       bpm: '400',
-      capo: '15',
+      capo: '25',
     })).toEqual({
       bpm: 'BPM must be a whole number between 30 and 300.',
-      capo: 'Capo must be between 0 and 12.',
+      capo: 'Capo must be between 0 and 24.',
     });
 
     expect(validateSongDraft({
@@ -246,7 +293,7 @@ describe('song editor validation and local draft persistence', () => {
       title: 'Song',
       body: 'C\nHello',
       bpm: '110',
-      capo: '3',
+      capo: '14',
     })).toEqual({});
   });
 
@@ -349,7 +396,7 @@ describe('personal version editor conversion', () => {
     expect(editorBodyFromSong(saved)).toBe(draft.body);
   });
 
-  it('renders Edit my version mode with Save my version and no draft/publish actions', () => {
+  it('renders Edit my version mode with Save my version and no draft/save-to-library actions', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -362,6 +409,7 @@ describe('personal version editor conversion', () => {
     expect(markup).toContain('>Edit my version<');
     expect(markup).toContain('>Save my version<');
     expect(markup).not.toContain('>Save draft<');
+    expect(markup).not.toContain('>Save to library<');
     expect(markup).not.toContain('>Publish<');
     expect(markup).not.toContain('>Open in reader</button>');
     expect(markup).toContain('I found a love for me');
@@ -405,7 +453,7 @@ describe('CreateSongScreen editor UI', () => {
     expect(createScreenSource).toContain("'historyRedo'");
   });
 
-  it('renders Save draft and Publish actions, tuning presets dropdown, and custom tuning input when needed', () => {
+  it('renders Save draft and Save to library actions, private copy, tuning presets dropdown, and custom tuning input when needed', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -414,7 +462,10 @@ describe('CreateSongScreen editor UI', () => {
     );
 
     expect(markup).toContain('>Save draft<');
-    expect(markup).toContain('>Publish<');
+    expect(markup).toContain('>Save to library<');
+    expect(markup).not.toContain('>Publish<');
+    expect(markup).not.toMatch(/publish/i);
+    expect(markup).toContain('Demo mode · Drafts and songs are saved only in this browser.');
     expect(markup).toContain('<select id="create-song-tuning"');
     for (const preset of TUNING_PRESETS) {
       expect(markup).toContain(preset.label);
@@ -453,7 +504,7 @@ describe('CreateSongScreen editor UI', () => {
     expect(reopenedMarkup).toContain('value="C G C G C e"');
     expect(reopenedMarkup).toContain('aria-label="Tablature, e C G C G C"');
 
-    // Signed-out state keeps Save draft available for local drafts and shows sign-in notice for publishing.
+    // Signed-out state keeps Save draft available for local drafts and uses private library copy.
     const signedOutMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: false,
@@ -461,6 +512,15 @@ describe('CreateSongScreen editor UI', () => {
       }),
     );
     expect(signedOutMarkup).toContain('>Save draft<');
+    expect(createScreenSource).toContain('Sign in to sync drafts and save songs to your library. Drafts stay saved on this device.');
+    expect(createScreenSource).toContain('Sign in to save songs to your library. Your draft stays saved locally on this device.');
+    expect(createScreenSource).toContain('Could not save your song. Your draft is still here.');
+    expect(createScreenSource).toContain("title=\"View song in full reader\"");
+    expect(createScreenSource).not.toContain('Publishing...');
+    expect(createScreenSource).not.toContain('Sign in to publish');
+    expect(createScreenSource).not.toContain('as if published');
+    expect(createScreenSource).not.toContain('Drafts and published songs');
+    expect(createScreenSource).not.toContain('publish songs');
   });
 
   it('renders artist combobox and Open in reader action in the editor', () => {
@@ -489,6 +549,152 @@ describe('CreateSongScreen editor UI', () => {
     );
     expect(populatedMarkup).toContain('>Open in reader</button>');
     expect(populatedMarkup).not.toMatch(/create-reader-button"[^>]*disabled=""/);
+  });
+
+  it('renders Key as a select dropdown with major/minor keys, None option, and custom key preservation', () => {
+    expect(KEY_OPTIONS).toEqual([...MAJOR_KEY_OPTIONS, ...MINOR_KEY_OPTIONS]);
+    for (const expectedKey of ['C', 'G', 'D', 'F#', 'Gb', 'Bb', 'Am', 'Em', 'C#m', 'F#m', 'Bbm']) {
+      expect(KEY_OPTIONS).toContain(expectedKey);
+    }
+
+    expect(resolveCustomKeyOption('')).toBeNull();
+    expect(resolveCustomKeyOption('   ')).toBeNull();
+    expect(resolveCustomKeyOption('Am')).toBeNull();
+    expect(resolveCustomKeyOption('F#')).toBeNull();
+    expect(resolveCustomKeyOption('D dorian')).toBe('D dorian');
+    expect(resolveCustomKeyOption('C major')).toBe('C major');
+
+    const emptyMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(emptyMarkup).toContain('<select id="create-song-key"');
+    expect(emptyMarkup).not.toContain('id="create-song-key-list"');
+    expect(emptyMarkup).not.toContain('<datalist');
+    expect(emptyMarkup).toMatch(/<option(?=[^>]*value="")(?=[^>]*selected="")[^>]*>None<\/option>/);
+    expect(emptyMarkup).toContain('<optgroup label="Major">');
+    expect(emptyMarkup).toContain('<optgroup label="Minor">');
+    for (const keyName of KEY_OPTIONS) {
+      expect(emptyMarkup).toContain(`value="${keyName}"`);
+    }
+
+    const standardKeyMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: {
+          id: 'song-std-key',
+          title: 'Standard Key Song',
+          artist: 'Me',
+          tonality: 'F#m',
+          status: 'draft',
+          user_owned: true,
+          raw_content: 'F#m\nHello',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(standardKeyMarkup).toMatch(/<option(?=[^>]*value="F#m")(?=[^>]*selected="")[^>]*>F#m<\/option>/);
+    expect(standardKeyMarkup.match(/value="F#m"/g)).toHaveLength(1);
+
+    const customKeyMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: {
+          id: 'song-custom-key',
+          title: 'Modal Sketch',
+          artist: 'Me',
+          tonality: 'D dorian',
+          status: 'draft',
+          user_owned: true,
+          raw_content: 'Dm\nHello',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(customKeyMarkup).toMatch(/<option(?=[^>]*value="D dorian")(?=[^>]*selected="")[^>]*>D dorian<\/option>/);
+  });
+
+  it('renders Capo as a number-only 0-24 input, sanitizes/clamps values, and preserves validation and monospace styling', () => {
+    expect(CAPO_MIN).toBe(0);
+    expect(CAPO_MAX).toBe(24);
+
+    // Keydown guard allows digits, navigation/control keys, and modifier shortcuts, and blocks non-digits.
+    for (const digit of ['0', '1', '5', '9']) {
+      expect(isAllowedCapoKey(digit)).toBe(true);
+    }
+    for (const navKey of ['Backspace', 'Delete', 'Tab', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape']) {
+      expect(isAllowedCapoKey(navKey)).toBe(true);
+    }
+    expect(isAllowedCapoKey('v', { ctrlKey: true })).toBe(true);
+    expect(isAllowedCapoKey('c', { metaKey: true })).toBe(true);
+    for (const blocked of ['a', 'e', 'E', '+', '-', '.', ',', ' ']) {
+      expect(isAllowedCapoKey(blocked)).toBe(false);
+    }
+
+    // Input normalization allows empty, clamps 0..24, and rejects non-numeric strings.
+    expect(normalizeCapoInput('', '3')).toBe('');
+    expect(normalizeCapoInput('   ', '3')).toBe('');
+    expect(normalizeCapoInput('0')).toBe('0');
+    expect(normalizeCapoInput('05')).toBe('5');
+    expect(normalizeCapoInput('12')).toBe('12');
+    expect(normalizeCapoInput('13')).toBe('13');
+    expect(normalizeCapoInput('14')).toBe('14');
+    expect(normalizeCapoInput('24')).toBe('24');
+    expect(normalizeCapoInput('25')).toBe('24');
+    expect(normalizeCapoInput('99')).toBe('24');
+    expect(normalizeCapoInput('-1')).toBe('0');
+    expect(normalizeCapoInput('-8')).toBe('0');
+    expect(normalizeCapoInput('abc', '4')).toBe('4');
+    expect(normalizeCapoInput('2a', '4')).toBe('4');
+    expect(normalizeCapoInput('2.5', '4')).toBe('4');
+    expect(normalizeCapoInput('1e2', '4')).toBe('4');
+    expect(normalizeCapoInput('-', '4')).toBe('4');
+    expect(normalizeCapoInput('+3', '4')).toBe('4');
+    expect(normalizeCapoInput('abc')).toBe('');
+
+    // Validation keeps empty and 0..24 valid and rejects non-integer or out-of-range values.
+    const validBase: SongDraft = { ...EMPTY_SONG_DRAFT, title: 'Song', body: 'C\nHello' };
+    expect(validateSongDraft({ ...validBase, capo: '' })).toEqual({});
+    expect(validateSongDraft({ ...validBase, capo: '0' })).toEqual({});
+    expect(validateSongDraft({ ...validBase, capo: '12' })).toEqual({});
+    expect(validateSongDraft({ ...validBase, capo: '13' })).toEqual({});
+    expect(validateSongDraft({ ...validBase, capo: '24' })).toEqual({});
+    for (const badCapo of ['-1', '25', '2.5', 'abc']) {
+      expect(validateSongDraft({ ...validBase, capo: badCapo })).toEqual({
+        capo: 'Capo must be between 0 and 24.',
+      });
+    }
+
+    // Capo 0 and empty both mean no capo; 1..24 are preserved in preview, reader, and save payloads.
+    expect(buildCreateSongInput({ ...validBase, capo: '' }).capo).toBeUndefined();
+    expect(buildCreateSongInput({ ...validBase, capo: '0' }).capo).toBeUndefined();
+    expect(buildCreateSongInput({ ...validBase, capo: '4' }).capo).toBe(4);
+    expect(buildCreateSongInput({ ...validBase, capo: '14' }).capo).toBe(14);
+    expect(buildCreateSongInput({ ...validBase, capo: '24' }).capo).toBe(24);
+    expect(buildPreviewSong({ ...validBase, capo: '0' }).capo).toBeUndefined();
+    expect(buildPreviewSong({ ...validBase, capo: '4' }).capo).toBe(4);
+    expect(buildPreviewSong({ ...validBase, capo: '15' }).capo).toBe(15);
+    expect(buildDraftReaderSong({ ...validBase, capo: '16' }).capo).toBe(16);
+
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: { ...validBase, capo: '14' },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(markup).not.toContain('<select id="create-song-capo"');
+    expect(markup).toMatch(
+      /<input(?=[^>]*id="create-song-capo")(?=[^>]*type="number")(?=[^>]*inputmode="numeric")(?=[^>]*min="0")(?=[^>]*max="24")(?=[^>]*step="1")(?=[^>]*value="14")[^>]*>/i,
+    );
+    expect(createScreenSource).toContain('isAllowedCapoKey');
+    expect(createScreenSource).toContain('normalizeCapoInput');
+    expect(createScreenSource).toContain('validity?.badInput');
+    expect(createCssSource).toContain('.create-song-page input');
+    expect(createCssSource).toContain('.create-song-page select');
+    expect(createCssSource).toContain('font-family: var(--font-mono)');
   });
 });
 
@@ -950,10 +1156,190 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
 
     expect(markup).toContain('>My songs<');
     expect(markup).toContain('>Drafts<');
-    expect(markup).toContain('>Published<');
+    expect(markup).toContain('>Saved<');
+    expect(markup).not.toContain('>Published<');
     expect(markup).toContain('meta-badge is-draft">Draft<');
     expect(markup).toContain('Rough Idea');
     expect(markup).toContain('Finished Song');
+  });
+
+  it('uses private non-public draft banner copy in the song reader across all draft states', () => {
+    const unsavedDraft = buildDraftReaderSong({
+      ...EMPTY_SONG_DRAFT,
+      title: 'Unsaved Sketch',
+      body: '[Verse]\nAm\nHello',
+    });
+    const unsavedMarkup = renderSongPageMarkup(unsavedDraft, {
+      draftMode: 'preview',
+      onEditDraft: () => undefined,
+    });
+    expect(unsavedMarkup).toContain('Unsaved draft · Save in the editor to like or add to playlists.');
+    expect(unsavedMarkup).not.toMatch(/publish/i);
+
+    const savedDraftPreview: Song = {
+      ...unsavedDraft,
+      id: 'user-draft-9',
+    };
+    const previewMarkup = renderSongPageMarkup(savedDraftPreview, {
+      draftMode: 'preview',
+      onEditDraft: () => undefined,
+    });
+    expect(previewMarkup).toContain('Previewing draft · Save in the editor to keep changes.');
+    expect(previewMarkup).not.toMatch(/publish/i);
+
+    const savedDraftMarkup = renderSongPageMarkup(savedDraftPreview, {
+      draftMode: 'draft',
+      onEditDraft: () => undefined,
+    });
+    expect(savedDraftMarkup).toContain('Saved draft · Save to library in the editor when ready.');
+    expect(savedDraftMarkup).not.toMatch(/publish/i);
+    expect(songPageSource).not.toMatch(/publish/i);
+  });
+
+  it('parses and renders pre-section content as an info block in both editor preview and reader', () => {
+    const bodyWithPreSection = [
+      'Capo 2, strum softly',
+      'Am      G',
+      'Opening chord feel',
+      '',
+      '[Intro]',
+      'Am   G',
+      '',
+      '[Verse 1]',
+      'C          G',
+      'Quiet night above the street',
+    ].join('\n');
+
+    const sections = parseSongEditorBody(bodyWithPreSection);
+    expect(sections).toHaveLength(3);
+    expect(sections[0]).toMatchObject({
+      name: '',
+      kind: 'info',
+      lines: [
+        { type: 'lyrics', text: 'Capo 2, strum softly' },
+        { type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 8 }] },
+        { type: 'lyrics', text: 'Opening chord feel' },
+      ],
+    });
+    expect(sections[1].name).toBe('Intro');
+    expect(sections[1].kind).toBeUndefined();
+    expect(sections[2].name).toBe('Verse 1');
+
+    // Leading blank lines before the first section do not create an empty info block.
+    const leadingBlanks = parseSongEditorBody('\n\n[Intro]\nAm   G');
+    expect(leadingBlanks).toHaveLength(1);
+    expect(leadingBlanks[0].name).toBe('Intro');
+    expect(leadingBlanks[0].kind).toBeUndefined();
+
+    // Pre-section text before a freshly added empty [Intro] header stays an info block.
+    const beforeEmptyHeader = parseSongEditorBody('Play gently\n\n[Intro]');
+    expect(beforeEmptyHeader).toHaveLength(1);
+    expect(beforeEmptyHeader[0]).toMatchObject({ name: '', kind: 'info' });
+
+    // Songs with no [Section] headers remain unchanged as a Verse section.
+    const noSections = parseSongEditorBody('Am   G\nJust lyrics without headers');
+    expect(noSections).toHaveLength(1);
+    expect(noSections[0].name).toBe('Verse');
+    expect(noSections[0].kind).toBeUndefined();
+
+    // Editor preview renders pre-section content with info styling, no Verse heading, and clickable chords.
+    const previewMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: { ...EMPTY_SONG_DRAFT, title: 'Campfire', body: bodyWithPreSection },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(previewMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(previewMarkup).toContain('Capo 2, strum softly');
+    expect(previewMarkup).toContain('>Am</button>');
+    expect(previewMarkup).toContain('>G</button>');
+    expect(previewMarkup).not.toContain('<span>Verse</span>');
+    expect(previewMarkup).toContain('<span>Intro</span>');
+    expect(previewMarkup).toContain('<span>Verse 1</span>');
+
+    // SongPage reader matches editor preview identically for the same parsed song.
+    const readerSong = buildPreviewSong({ ...EMPTY_SONG_DRAFT, title: 'Campfire', body: bodyWithPreSection });
+    const readerMarkup = renderSongPageMarkup(readerSong);
+    expect(readerMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(readerMarkup).toContain('Capo 2, strum softly');
+    expect(readerMarkup).toContain('>Am</button>');
+    expect(readerMarkup).toContain('>G</button>');
+    expect(readerMarkup).not.toContain('<span>Verse</span>');
+    expect(readerMarkup).toContain('<span>Intro</span>');
+    expect(readerMarkup).toContain('<span>Verse 1</span>');
+
+    // Sectionless songs continue to render as Verse in both preview and reader.
+    const plainSong = buildPreviewSong({ ...EMPTY_SONG_DRAFT, title: 'Plain', body: 'Am   G\nHello' });
+    const plainReaderMarkup = renderSongPageMarkup(plainSong);
+    expect(plainReaderMarkup).toContain('class="song-section song-section--verse"');
+    expect(plainReaderMarkup).toContain('<span>Verse</span>');
+    expect(plainReaderMarkup).not.toContain('song-section--info');
+
+    // Catalog songs with unlabeled pre-section lines (name: '') before named sections benefit from the same info styling.
+    const catalogPreSectionSong: Song = {
+      id: 'catalog-pre-1',
+      title: 'Catalog Tune',
+      artist: 'The Band',
+      raw_content: 'Standard tuning, Capo 2\n[Verse 1]\n[ch]Em[/ch]\nFirst line',
+      sections: [
+        {
+          name: '',
+          lines: [
+            { type: 'lyrics', text: 'Standard tuning, Capo 2' },
+            { type: 'chords', chords: [{ chord: 'Em', position: 0 }] },
+          ],
+        },
+        {
+          name: 'Verse 1',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Em', position: 0 }] },
+            { type: 'lyrics', text: 'First line' },
+          ],
+        },
+      ],
+    };
+    const catalogReaderMarkup = renderSongPageMarkup(catalogPreSectionSong);
+    expect(catalogReaderMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(catalogReaderMarkup).toContain('Standard tuning, Capo 2');
+    expect(catalogReaderMarkup).toContain('<span>Verse 1</span>');
+
+    // Catalog songs with a single unlabeled section (no section headers) do not get info styling.
+    const catalogSectionless: Song = {
+      id: 'catalog-plain-1',
+      title: 'Plain Catalog',
+      artist: 'The Band',
+      sections: [{ name: '', lines: [{ type: 'lyrics', text: 'Just lyrics' }] }],
+    };
+    const catalogSectionlessMarkup = renderSongPageMarkup(catalogSectionless);
+    expect(catalogSectionlessMarkup).not.toContain('song-section--info');
+    expect(catalogSectionlessMarkup).toContain('Just lyrics');
+
+    // Round-trip Edit my version preserves pre-section info without inserting a bogus [] or [Verse] header.
+    const reconstructed = editorBodyFromSong(catalogPreSectionSong);
+    expect(reconstructed).toBe('Standard tuning, Capo 2\nEm\n\n[Verse 1]\nEm\nFirst line');
+    expect(reconstructed).not.toContain('[]');
+    expect(reconstructed).not.toContain('[Verse]');
+
+    const personalDraft = draftFromSong(catalogPreSectionSong);
+    const savedPersonal = buildPersonalVersionSong(catalogPreSectionSong, personalDraft);
+    expect(savedPersonal.raw_content).toBe(reconstructed);
+    expect(savedPersonal.sections?.[0]).toMatchObject({ name: '', kind: 'info' });
+    expect(savedPersonal.sections?.[1]?.name).toBe('Verse 1');
+    // Reopening from either raw_content or sections-only preserves the pre-section text identically.
+    expect(editorBodyFromSong(savedPersonal)).toBe(reconstructed);
+    expect(editorBodyFromSong({ ...savedPersonal, raw_content: undefined })).toBe(reconstructed);
+
+    // Fallback inline personal editor utilities also round-trip pre-section info cleanly.
+    const fallbackText = editableSongText({ ...savedPersonal, raw_content: undefined });
+    expect(fallbackText).not.toContain('[]');
+    const fallbackSections = sectionsFromPersonalText(reconstructed);
+    expect(fallbackSections[0]).toMatchObject({ name: '', kind: 'info' });
+    expect(fallbackSections[1]?.name).toBe('Verse 1');
+
+    // Shared Ember CSS styles .song-section--info distinctly with muted text.
+    expect(emberCssSource).toContain('.song-section--info');
+    expect(emberCssSource).toContain('color: var(--muted)');
   });
 
   it('persists, updates, and promotes drafts locally in demo mode', async () => {

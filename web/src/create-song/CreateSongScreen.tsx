@@ -17,7 +17,7 @@ import {
 import { api, isDemo } from '../api';
 import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
-import { songSectionClass } from '../song-page/sectionStyle';
+import { isInfoSection, songSectionClass } from '../song-page/sectionStyle';
 import { songDirection } from '../song-page/songPageUtils';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
@@ -41,6 +41,8 @@ import {
   buildDraftReaderSong,
   buildPersonalVersionSong,
   buildPreviewSong,
+  CAPO_MAX,
+  CAPO_MIN,
   clearCreateSongDraft,
   COMMON_CHORDS,
   CUSTOM_TUNING_OPTION,
@@ -52,10 +54,14 @@ import {
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
+  isAllowedCapoKey,
   isDraftEmpty,
-  KEY_OPTIONS,
   loadCreateSongDraft,
+  MAJOR_KEY_OPTIONS,
+  MINOR_KEY_OPTIONS,
+  normalizeCapoInput,
   relabelTabBlocksForTuning,
+  resolveCustomKeyOption,
   saveCreateSongDraft,
   SECTION_PRESETS,
   TUNING_PRESETS,
@@ -396,7 +402,7 @@ export function CreateSongScreen({
     if (!canSave) {
       setSaveError(personalMode
         ? 'Sign in to save your version of this song.'
-        : 'Sign in to publish songs to your library. Your draft stays saved locally on this device.');
+        : 'Sign in to save songs to your library. Your draft stays saved locally on this device.');
       return;
     }
     const nextErrors = validateSongDraft(draft, 'published');
@@ -436,7 +442,7 @@ export function CreateSongScreen({
       onDirtyChange?.(false);
       await onSongCreated(created);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : 'Could not publish your song. Your draft is still here.');
+      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : 'Could not save your song. Your draft is still here.');
     } finally {
       savingRef.current = false;
       setSavingAction(null);
@@ -594,6 +600,8 @@ export function CreateSongScreen({
     onOpenInReader(readerSong, draft, lastSavedDraftRef.current);
   }, [draft, initialSong, onOpenInReader]);
 
+  const keySelectValue = draft.tonality.trim() ? draft.tonality : '';
+  const customKeyOption = resolveCustomKeyOption(draft.tonality);
   const tuningSelectValue = customTuning
     ? CUSTOM_TUNING_OPTION
     : (findTuningPreset(draft.tuning) ?? 'Standard');
@@ -628,7 +636,7 @@ export function CreateSongScreen({
               className="create-action-secondary create-reader-button"
               onClick={handleOpenInReader}
               disabled={saving || isDraftEmpty(draft)}
-              title="View song in full reader as if published"
+              title="View song in full reader"
             >
               Open in reader
             </button>
@@ -648,19 +656,23 @@ export function CreateSongScreen({
             onClick={() => void handlePublish()}
             disabled={saving || !canSave}
           >
-            {savingAction === 'publish' ? (personalMode ? 'Saving...' : 'Publishing...') : canSave ? (personalMode ? 'Save my version' : 'Publish') : personalMode ? 'Sign in to save' : 'Sign in to publish'}
+            {savingAction === 'publish'
+              ? 'Saving...'
+              : canSave
+                ? (personalMode ? 'Save my version' : 'Save to library')
+                : 'Sign in to save'}
           </button>
         </div>
       </div>
 
       {isDemo && (
         <p className="create-mode-banner" role="status">
-          Demo mode · Drafts and published songs are saved only in this browser.
+          Demo mode · Drafts and songs are saved only in this browser.
         </p>
       )}
       {!isDemo && !signedIn && (
         <div className="create-mode-banner is-auth-notice" role="status">
-          <span>Sign in to sync drafts and publish songs to your library. Drafts stay saved on this device.</span>
+          <span>Sign in to sync drafts and save songs to your library. Drafts stay saved on this device.</span>
           {onSignIn && (
             <button type="button" className="create-inline-link" onClick={onSignIn}>
               Sign in
@@ -702,34 +714,52 @@ export function CreateSongScreen({
         <div className="create-meta-optional">
           <div className="create-field create-field-compact">
             <label htmlFor="create-song-key">Key</label>
-            <input
+            <select
               id="create-song-key"
-              type="text"
-              list="create-song-key-list"
-              value={draft.tonality}
-              maxLength={20}
-              placeholder="Am"
+              value={keySelectValue}
               onChange={(event) => updateField('tonality', event.target.value)}
-            />
-            <datalist id="create-song-key-list">
-              {KEY_OPTIONS.map((keyName) => <option key={keyName} value={keyName} />)}
-            </datalist>
+            >
+              <option value="">None</option>
+              {customKeyOption && (
+                <option value={customKeyOption}>{customKeyOption.trim()}</option>
+              )}
+              <optgroup label="Major">
+                {MAJOR_KEY_OPTIONS.map((keyName) => (
+                  <option key={keyName} value={keyName}>{keyName}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Minor">
+                {MINOR_KEY_OPTIONS.map((keyName) => (
+                  <option key={keyName} value={keyName}>{keyName}</option>
+                ))}
+              </optgroup>
+            </select>
           </div>
 
           <div className="create-field create-field-compact">
             <label htmlFor="create-song-capo">Capo</label>
-            <select
+            <input
               id="create-song-capo"
+              type="number"
+              inputMode="numeric"
+              min={CAPO_MIN}
+              max={CAPO_MAX}
+              step={1}
               value={draft.capo}
+              placeholder="0"
               aria-invalid={Boolean(errors.capo)}
-              onChange={(event) => updateField('capo', event.target.value)}
-            >
-              <option value="">None</option>
-              {Array.from({ length: 12 }, (_, index) => index + 1).map((fret) => (
-                <option key={fret} value={String(fret)}>{fret}</option>
-              ))}
-            </select>
-            {errors.capo && <small className="create-field-error" role="alert">{errors.capo}</small>}
+              aria-describedby={errors.capo ? 'create-capo-error' : undefined}
+              onKeyDown={(event) => {
+                if (!isAllowedCapoKey(event.key, event)) {
+                  event.preventDefault();
+                }
+              }}
+              onChange={(event) => {
+                if (event.currentTarget.validity?.badInput) return;
+                updateField('capo', normalizeCapoInput(event.target.value, draft.capo));
+              }}
+            />
+            {errors.capo && <small id="create-capo-error" className="create-field-error" role="alert">{errors.capo}</small>}
           </div>
 
           <div className="create-field create-field-compact">
@@ -1030,24 +1060,34 @@ export function CreateSongScreen({
                   } as CSSProperties
                 }
               >
-                {previewSong.sections.map((section, index) => (
-                  <section key={`${section.name}-${index}`} className={songSectionClass(section.name)}>
-                    <h3 className="song-section-label">
-                      <span>{section.name}</span>
-                    </h3>
-                    <SongLines
-                      lines={section.lines}
-                      steps={0}
-                      choose={() => undefined}
-                      rtl={previewDirection === 'rtl'}
-                      songFont={previewFont}
-                      sourceFont={previewFont}
-                      lyricSize={displayPreferences.lyrics}
-                      chordSize={displayPreferences.chords}
-                      tuning={previewSong.tuning}
-                    />
-                  </section>
-                ))}
+                {previewSong.sections.map((section, index) => {
+                  const info = isInfoSection(section, index, previewSong.sections!);
+                  const label = section.name.trim();
+                  return (
+                    <section
+                      key={`${section.name}-${index}`}
+                      className={songSectionClass(section.name, info ? 'info' : undefined)}
+                      aria-label={info ? 'Song info' : undefined}
+                    >
+                      {!info && label && (
+                        <h3 className="song-section-label">
+                          <span>{section.name}</span>
+                        </h3>
+                      )}
+                      <SongLines
+                        lines={section.lines}
+                        steps={0}
+                        choose={() => undefined}
+                        rtl={previewDirection === 'rtl'}
+                        songFont={previewFont}
+                        sourceFont={previewFont}
+                        lyricSize={displayPreferences.lyrics}
+                        chordSize={displayPreferences.chords}
+                        tuning={previewSong.tuning}
+                      />
+                    </section>
+                  );
+                })}
               </div>
             ) : (
               <div className="create-preview-empty">

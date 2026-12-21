@@ -1017,6 +1017,25 @@ main:has(.song-page-layout) .app-header {
   color: var(--muted);
 }
 
+.sheet.sheet section.song-section.song-section--info,
+.sheet section.song-section.song-section--info {
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 2px solid var(--subtle);
+  border-radius: var(--radius-control);
+  background: rgba(255, 255, 255, 0.024);
+  padding: 10px 14px;
+  margin: 0 0 18px;
+}
+
+.sheet.sheet section.song-section--info .song-lines > :last-child:not(:has(.measured-row)),
+.sheet.sheet section.song-section--info .song-lines > :last-child .measured-row:last-child {
+  margin-bottom: 0;
+}
+
+.sheet .song-section--info pre {
+  color: var(--muted);
+}
+
 .song-section--measure {
   border-left-color: rgba(255, 255, 255, 0.24);
   background: rgba(255, 255, 255, 0.025);

@@ -6,6 +6,7 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_ARTIST_LENGTH = 200;
 const MAX_TONALITY_LENGTH = 20;
 const MAX_TUNING_LENGTH = 60;
+const MAX_CAPO = 24;
 const MAX_SECTION_NAME_LENGTH = 100;
 const MAX_SECTIONS = 200;
 const VALID_LINE_TYPES = new Set(["chords", "lyrics", "tab", "empty"]);
@@ -52,7 +53,9 @@ function validateSections(rawSections, { allowEmpty = false } = {}) {
     if (!section || typeof section !== "object" || Array.isArray(section)) {
       throw badRequest("each section must be an object");
     }
-    const name = String(section.name ?? "").trim() || "Verse";
+    const isInfo = section.kind === "info";
+    const rawName = String(section.name ?? "").trim();
+    const name = isInfo ? rawName : (rawName || "Verse");
     if (name.length > MAX_SECTION_NAME_LENGTH) {
       throw badRequest(`section name must be at most ${MAX_SECTION_NAME_LENGTH} characters`);
     }
@@ -70,7 +73,12 @@ function validateSections(rawSections, { allowEmpty = false } = {}) {
       }
       return line;
     });
-    return { name, lines, ...(section.ltr === true ? { ltr: true } : {}) };
+    return {
+      name,
+      lines,
+      ...(isInfo ? { kind: "info" } : {}),
+      ...(section.ltr === true ? { ltr: true } : {}),
+    };
   });
   if (!allowEmpty && !hasContent) {
     throw badRequest("song content is required");
@@ -102,7 +110,7 @@ function buildUserSong(input, existing = null) {
   if (tuning.length > MAX_TUNING_LENGTH) {
     throw badRequest(`tuning must be at most ${MAX_TUNING_LENGTH} characters`);
   }
-  const capo = validateOptionalInteger(input.capo, "capo", 0, 12);
+  const capo = validateOptionalInteger(input.capo, "capo", 0, MAX_CAPO);
   const bpm = validateOptionalInteger(input.bpm, "bpm", 30, 300);
   if (input.raw_content != null && typeof input.raw_content !== "string") {
     throw badRequest("raw_content must be text");

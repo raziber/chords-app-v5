@@ -6,6 +6,7 @@
  * deterministic and testable.
  */
 import { tabLabelsForTuning } from '../music';
+import { isInfoSection } from '../song-page/sectionStyle';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
 import { editableSongText, songDirection } from '../song-page/songPageUtils';
 import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
@@ -53,9 +54,53 @@ export const COMMON_CHORDS = [
   'C', 'G', 'D', 'Em', 'Am', 'F', 'A', 'E', 'Dm', 'Bm', 'B7', 'G7', 'Cadd9', 'Dsus4', 'F#m',
 ] as const;
 
-export const KEY_OPTIONS = [
-  'C', 'Cm', 'C#', 'Db', 'D', 'Dm', 'Eb', 'E', 'Em', 'F', 'Fm', 'F#', 'F#m', 'G', 'Gm', 'Ab', 'A', 'Am', 'Bb', 'B', 'Bm',
+export const MAJOR_KEY_OPTIONS = [
+  'C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B',
 ] as const;
+
+export const MINOR_KEY_OPTIONS = [
+  'Cm', 'C#m', 'Dm', 'D#m', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Abm', 'Am', 'Bbm', 'Bm',
+] as const;
+
+export const KEY_OPTIONS = [...MAJOR_KEY_OPTIONS, ...MINOR_KEY_OPTIONS] as const;
+
+export const CAPO_MIN = 0;
+export const CAPO_MAX = 24;
+
+/**
+ * Returns the draft's key value when a loaded song has a non-empty custom key
+ * outside `KEY_OPTIONS`, so the key dropdown preserves it as the selected option.
+ */
+export function resolveCustomKeyOption(tonality: string): string | null {
+  if (!tonality.trim()) return null;
+  return (KEY_OPTIONS as readonly string[]).includes(tonality) ? null : tonality;
+}
+
+/**
+ * Returns true when a keydown event should be permitted in the numeric capo input.
+ * Allows modifier shortcuts, control/navigation keys, and ASCII digits 0–9 only.
+ */
+export function isAllowedCapoKey(
+  key: string,
+  modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {},
+): boolean {
+  if (modifiers.ctrlKey || modifiers.metaKey || modifiers.altKey) return true;
+  if (key.length !== 1) return true;
+  return /^[0-9]$/.test(key);
+}
+
+/**
+ * Normalizes capo input text to empty or a clamped whole fret number in 0..24.
+ * Rejects non-numeric input by returning `previousValue`.
+ */
+export function normalizeCapoInput(raw: string, previousValue = ''): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (!/^-?\d+$/.test(trimmed)) return previousValue;
+  const parsed = Number.parseInt(trimmed, 10);
+  const clamped = Math.max(CAPO_MIN, Math.min(CAPO_MAX, parsed));
+  return String(clamped);
+}
 
 export type TuningPreset = {
   value: string;
@@ -220,6 +265,7 @@ function trimSectionEdges(lines: Line[]): Line[] {
 
 /**
  * Parses song editor text into reader sections supporting:
+ * - Pre-section information blocks (content before the first `[Section]` header)
  * - `[Section]` headers
  * - Chord-only lines above lyric lines
  * - Inline `[Chord]` markers converted to aligned chord-above-lyric rows
@@ -230,10 +276,14 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
   let section: { name: string; lines: Line[] } = { name: 'Verse', lines: [] };
   let explicitSection = false;
 
-  const flush = () => {
+  const flush = (asInfo = false) => {
     const trimmed = trimSectionEdges(section.lines);
     if (trimmed.length > 0) {
-      sections.push({ name: section.name, lines: prepareReaderLines(trimmed) });
+      sections.push({
+        name: asInfo ? '' : section.name,
+        ...(asInfo ? { kind: 'info' as const } : {}),
+        lines: prepareReaderLines(trimmed),
+      });
     }
   };
 
@@ -241,7 +291,7 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
     const trimmed = rawLine.trim();
     const heading = trimmed.match(/^\[([^\[\]]{1,80})\]$/);
     if (heading && !isChordToken(heading[1].trim())) {
-      flush();
+      flush(!explicitSection);
       section = { name: heading[1].trim(), lines: [] };
       explicitSection = true;
       continue;
@@ -272,7 +322,7 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
     }
     section.lines.push({ type: 'lyrics', text: rawLine });
   }
-  flush();
+  flush(false);
 
   if (!sections.length && explicitSection) return [];
   return sections;
@@ -524,7 +574,7 @@ export function applyTabKeyToEditor(
   return { value: nextValue, selectionStart: nextStart, selectionEnd: nextEnd };
 }
 
-/** Validates song draft metadata and parsed body before saving a draft or publishing. */
+/** Validates song draft metadata and parsed body before saving a draft or saving to library. */
 export function validateSongDraft(draft: SongDraft, mode: SongStatus = 'published'): DraftValidationErrors {
   const errors: DraftValidationErrors = {};
   const title = draft.title.trim();
@@ -552,8 +602,8 @@ export function validateSongDraft(draft: SongDraft, mode: SongStatus = 'publishe
 
   if (draft.capo.trim()) {
     const parsedCapo = Number(draft.capo.trim());
-    if (!Number.isInteger(parsedCapo) || parsedCapo < 0 || parsedCapo > 12) {
-      errors.capo = 'Capo must be between 0 and 12.';
+    if (!Number.isInteger(parsedCapo) || parsedCapo < CAPO_MIN || parsedCapo > CAPO_MAX) {
+      errors.capo = `Capo must be between ${CAPO_MIN} and ${CAPO_MAX}.`;
     }
   }
 
@@ -569,7 +619,7 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
   const tonality = draft.tonality.trim() || undefined;
   const tuning = draft.tuning.trim() || undefined;
   const parsedCapo = draft.capo.trim() ? Number(draft.capo.trim()) : 0;
-  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= 12 ? parsedCapo : undefined;
+  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= CAPO_MAX ? parsedCapo : undefined;
   const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
   const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
   const hasTab = sections.some((section) => section.lines.some((line) => line.type === 'tab'));
@@ -634,8 +684,15 @@ export function editorBodyFromSong(song: Song): string {
   const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
   if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) return raw;
   if (song.sections?.length) {
-    return song.sections
-      .map((section) => [`[${section.name}]`, ...section.lines.flatMap(editorLineText)].join('\n'))
+    const sections = song.sections;
+    return sections
+      .map((section, index) => {
+        const bodyLines = section.lines.flatMap(editorLineText);
+        if (isInfoSection(section, index, sections) || !section.name.trim()) {
+          return bodyLines.join('\n');
+        }
+        return [`[${section.name}]`, ...bodyLines].join('\n');
+      })
       .join('\n\n');
   }
   return raw ?? editableSongText(song);
@@ -703,7 +760,7 @@ export function buildPreviewSong(draft: SongDraft): Song {
   const tonality = draft.tonality.trim() || undefined;
   const tuning = draft.tuning.trim() || undefined;
   const parsedCapo = draft.capo.trim() ? Number(draft.capo.trim()) : 0;
-  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= 12 ? parsedCapo : undefined;
+  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= CAPO_MAX ? parsedCapo : undefined;
   const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
   const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
   const direction = songDirection({ id: 'draft-preview', title, artist, sections });
@@ -732,7 +789,7 @@ export function buildDraftReaderSong(draft: SongDraft, sourceSong?: Song): Song 
   const tonality = draft.tonality.trim() || undefined;
   const tuning = draft.tuning.trim() || undefined;
   const parsedCapo = draft.capo.trim() ? Number(draft.capo.trim()) : 0;
-  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= 12 ? parsedCapo : undefined;
+  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= CAPO_MAX ? parsedCapo : undefined;
   const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
   const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
   const hasTab = sections.some((section) => section.lines.some((line) => line.type === 'tab'));

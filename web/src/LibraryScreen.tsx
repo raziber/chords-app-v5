@@ -166,7 +166,7 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
         })}</div>
       </div>}
       {publishedUserSongs.length > 0 && <div className="library-song-group">
-        {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Published</h3><i>{publishedUserSongs.length}</i></div>}
+        {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Saved</h3><i>{publishedUserSongs.length}</i></div>}
         <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu" /></div>)}</div>
       </div>}
     </section>}

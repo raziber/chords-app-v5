@@ -30,7 +30,7 @@ import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
-import { songSectionClass } from "./sectionStyle";
+import { isInfoSection, songSectionClass } from "./sectionStyle";
 import { uniqueSongChordEntries } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
@@ -515,10 +515,10 @@ export function SongPage({
                 <span className="meta-badge is-draft">{draftLabel}</span>
                 <span>
                   {isUnsavedDraft
-                    ? "Viewing unsaved draft as published · Save in the editor to like or add to playlists."
+                    ? "Unsaved draft · Save in the editor to like or add to playlists."
                     : isDraftPreview
-                      ? "Previewing draft as published · Save in the editor to keep changes."
-                      : "Saved draft · Only visible to you until published."}
+                      ? "Previewing draft · Save in the editor to keep changes."
+                      : "Saved draft · Save to library in the editor when ready."}
                 </span>
               </div>
               {onEditDraft && (
@@ -546,27 +546,37 @@ export function SongPage({
               }
             >
               {sheetReady && activeSong.sections?.length ? (
-                activeSong.sections.map((section, index) => (
-                  <section key={`${section.name}-${index}`} className={songSectionClass(section.name)}>
-                    <h3 className="song-section-label">
-                      <span>{section.name}</span>
-                      {section.ltr && <LeftToRightArrow />}
-                    </h3>
-                    <SongLines
-                      lines={section.lines}
-                      steps={steps}
-                      shapes={activeSong.chord_shapes}
-                      choose={chooseShape}
-                      rtl={direction === "rtl"}
-                      songFont={songFont}
-                      sourceFont={sourceFontForSong(activeSong)}
-                      lyricSize={displayPreferences.lyrics}
-                      chordSize={displayPreferences.chords}
-                      tuning={activeSong.tuning}
-                      instrument={instrument}
-                    />
-                  </section>
-                ))
+                activeSong.sections.map((section, index) => {
+                  const info = isInfoSection(section, index, activeSong.sections!);
+                  const label = section.name.trim();
+                  return (
+                    <section
+                      key={`${section.name}-${index}`}
+                      className={songSectionClass(section.name, info ? "info" : undefined)}
+                      aria-label={info ? "Song info" : undefined}
+                    >
+                      {!info && label && (
+                        <h3 className="song-section-label">
+                          <span>{section.name}</span>
+                          {section.ltr && <LeftToRightArrow />}
+                        </h3>
+                      )}
+                      <SongLines
+                        lines={section.lines}
+                        steps={steps}
+                        shapes={activeSong.chord_shapes}
+                        choose={chooseShape}
+                        rtl={direction === "rtl"}
+                        songFont={songFont}
+                        sourceFont={sourceFontForSong(activeSong)}
+                        lyricSize={displayPreferences.lyrics}
+                        chordSize={displayPreferences.chords}
+                        tuning={activeSong.tuning}
+                        instrument={instrument}
+                      />
+                    </section>
+                  );
+                })
               ) : sheetReady ? (
                 <RawFallback raw={activeSong.raw_content} />
               ) : (

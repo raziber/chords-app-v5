@@ -77,11 +77,45 @@ test("POST /songs validates required fields, ranges, and authentication", async 
   const badBpm = await handler(request("POST", "/songs", { song: { ...validPayload, bpm: 999 } }));
   assert.equal(badBpm.statusCode, 400);
 
-  const badCapo = await handler(request("POST", "/songs", { song: { ...validPayload, capo: 15 } }));
+  const badCapo = await handler(request("POST", "/songs", { song: { ...validPayload, capo: 25 } }));
   assert.equal(badCapo.statusCode, 400);
 
   const unauthenticated = await handler(request("POST", "/songs", { song: validPayload }, {}));
   assert.equal(unauthenticated.statusCode, 401);
+});
+
+test("POST /songs accepts capo values up to 24 and preserves pre-section info blocks", async () => {
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send() { return {}; } },
+  };
+  const handler = createHandler(repository);
+
+  const highCapo = await handler(request("POST", "/songs", {
+    song: {
+      ...validPayload,
+      capo: 14,
+      sections: [
+        { name: "", kind: "info", lines: [{ type: "lyrics", text: "Capo 14, acoustic" }] },
+        ...validPayload.sections,
+      ],
+    },
+  }));
+  assert.equal(highCapo.statusCode, 201);
+  const { song } = JSON.parse(highCapo.body);
+  assert.equal(song.capo, 14);
+  assert.deepEqual(song.sections[0], {
+    name: "",
+    kind: "info",
+    lines: [{ type: "lyrics", text: "Capo 14, acoustic" }],
+  });
+  assert.equal(song.sections[1].name, "Verse");
+
+  const maxCapo = await handler(request("POST", "/songs", {
+    song: { ...validPayload, capo: 24 },
+  }));
+  assert.equal(maxCapo.statusCode, 201);
+  assert.equal(JSON.parse(maxCapo.body).song.capo, 24);
 });
 
 test("POST /songs defaults blank artist to Original and infers Tab type", async () => {
