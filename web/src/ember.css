@@ -2651,3 +2651,10 @@ header.app-header::before {
     font-size: 24px;
   }
 }
+
+/* Non-sticky title block at top of song on small screens; rail header covers wide. */
+.song-page-hero{display:flex;align-items:center;gap:14px;margin:14px 16px 4px}
+.song-page-hero img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
+.song-page-hero h1{margin:0;font-size:22px;line-height:1.15}
+.song-page-hero p{margin:2px 0 0;color:var(--subtle,#a5a79e);font-size:14px}
+@media(min-width:1024px){.song-page-hero{display:none}}

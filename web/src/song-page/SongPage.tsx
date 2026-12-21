@@ -421,6 +421,13 @@ export function SongPage({
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
           />
+          <div className="song-page-hero">
+            {activeSong.album_cover_url ? <img src={activeSong.album_cover_url} alt="" /> : null}
+            <div>
+              <h1>{activeSong.title}</h1>
+              <p>{activeSong.artist}</p>
+            </div>
+          </div>
           {showTuningNotes && tuning && (
             <div className="key-notes song-header-key-notes" aria-label={`Notes in ${tuning} tuning`}>
               <small>{tuning}</small>
