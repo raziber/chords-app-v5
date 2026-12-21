@@ -374,6 +374,7 @@ export function StrummingPatterns({
   const patterns = normalizeStrummingPatterns(strummings);
   const [internalPlayback, setInternalPlayback] =
     useState<StrummingPlaybackState>(IDLE_PLAYBACK_STATE);
+  const [patternsOpen, setPatternsOpen] = useState(false);
   const mountedRef = useRef(true);
   const onPlayStartRef = useRef(onPlayStart);
   onPlayStartRef.current = onPlayStart;
@@ -416,12 +417,21 @@ export function StrummingPatterns({
 
   return (
     <section
-      className="song-strumming-section"
+      className={`song-strumming-section${patternsOpen ? " is-open" : ""}`}
       dir="ltr"
       aria-label={patterns.length === 1 ? "Strumming pattern" : "Strumming patterns"}
     >
       <div className="song-strumming-heading">
-        <span>STRUMMING PATTERN</span>
+        <span>STRUMMING PATTERN{patterns.length > 1 ? `S · ${patterns.length}` : ""}</span>
+        <button
+          type="button"
+          className="song-strumming-toggle"
+          aria-expanded={patternsOpen}
+          aria-label={patternsOpen ? "Hide strumming patterns" : "Show strumming patterns"}
+          onClick={() => setPatternsOpen((open) => !open)}
+        >
+          {patternsOpen ? "Hide" : "Show"}
+        </button>
       </div>
       <ul className="strumming-list">
         {patterns.map((pattern, index) => {
