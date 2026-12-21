@@ -1,7 +1,7 @@
 {
   "name": "chords-web",
   "private": true,
-  "version": "0.50.25",
+"version": "0.50.26",
   "type": "module",
   "scripts": {
     "dev": "vite",
