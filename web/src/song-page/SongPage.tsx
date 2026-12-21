@@ -1,6 +1,7 @@
 import { PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, isDemo } from "../api";
+import { api, getToken, isDemo } from "../api";
+import { DRAFT_PREVIEW_SONG_ID } from "../create-song/songEditorModel";
 import { chordShapeCache, prefetchSongChordShapes } from "./chordShapeCache";
 import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
@@ -75,6 +76,10 @@ type Props = {
   onRestoreOriginal: () => Promise<void>;
   onSubmitCorrection: (song: Song) => Promise<void>;
   onLyricsSize?: (value: number) => void;
+  /** Marks the reader as showing a saved draft or an unsaved editor preview. */
+  draftMode?: "preview" | "draft";
+  /** Returns to the editor (preview) or opens the saved draft for editing. */
+  onEditDraft?: () => void;
 };
 
 export function SongPage({
@@ -103,6 +108,8 @@ export function SongPage({
   onRestoreOriginal,
   onSubmitCorrection,
   onLyricsSize,
+  draftMode,
+  onEditDraft,
 }: Props) {
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
@@ -125,6 +132,11 @@ export function SongPage({
   const railLayout = shouldExpandChordInRail(metronomePresentation);
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
+  const isDraft = activeSong.status === "draft" || Boolean(draftMode);
+  const isDraftPreview = draftMode === "preview";
+  const isUnsavedDraft = isDraft && activeSong.id === DRAFT_PREVIEW_SONG_ID;
+  const draftLabel = isDraft ? (isDraftPreview ? "Draft preview" : "Draft") : undefined;
+  const canQueryRemote = isDemo || Boolean(getToken());
   const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
   const serverLiked = likedSongIds(library.playlists, library.items).has(activeSong.id);
@@ -186,14 +198,16 @@ export function SongPage({
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
   const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
-  const fetchChordShapes = (name: string): Promise<ChordShape[]> =>
-    chordShapeCache.load(
+  const fetchChordShapes = (name: string): Promise<ChordShape[]> => {
+    if (!isDemo && !getToken()) return Promise.resolve([]);
+    return chordShapeCache.load(
       { chord: name, tuning, instrument },
       () => api.shapes(name, tuning, activeSong.source_url, instrument) as Promise<ChordShape[]>,
     );
+  };
   const chordNamesKey = chordStrip.map((entry) => entry.name).join("\0");
   useEffect(() => {
-    if (!sheetReady || isDemo || !chordNamesKey) return;
+    if (!sheetReady || isDemo || !getToken() || !chordNamesKey) return;
     const chordNames = chordNamesKey.split("\0");
     return prefetchSongChordShapes({
       chords: chordNames,
@@ -221,6 +235,7 @@ export function SongPage({
     railChordsControllerRef.current?.transpose(nextSteps, railChordLookup());
   };
   const changeLike = () => {
+    if (isUnsavedDraft) return;
     const controller = likeControllerRef.current;
     if (!controller) return;
     const targetSong = activeSong;
@@ -281,8 +296,11 @@ export function SongPage({
       >
         <aside className="song-page-rail" role="complementary" aria-label="Song tools">
           <SongHeader
-          liked={liked}
+          liked={isUnsavedDraft ? false : liked}
           onToggleLike={changeLike}
+          likeDisabled={isUnsavedDraft}
+          likeDisabledLabel="Save draft to like"
+          draftLabel={draftLabel}
           steps={steps}
           onTranspose={handleTranspose}
           lyricsSize={displayPreferences.lyrics}
@@ -308,6 +326,40 @@ export function SongPage({
             </div>
           ) : undefined}
           actions={
+            isDraft ? (
+              <SongActionsMenu
+                song={activeSong}
+                playlists={library.playlists}
+                refreshLibrary={onRefresh}
+                onError={onError}
+                addToQueue={onAddToQueue}
+                liked={isUnsavedDraft ? false : liked}
+                onToggleLike={isUnsavedDraft ? undefined : changeLike}
+                disableLibraryActions={isUnsavedDraft}
+                disableQueueAction={isUnsavedDraft}
+                onViewArtist={
+                  activeSong.artist.trim().toLowerCase() === "original"
+                    ? undefined
+                    : () => onArtist(activeSong.artist)
+                }
+                className="song-page-song-menu"
+              >
+                {(close) =>
+                  onEditDraft ? (
+                    <button
+                      type="button"
+                      className="song-action-version"
+                      onClick={() => {
+                        close();
+                        onEditDraft();
+                      }}
+                    >
+                      {isDraftPreview ? "Back to editor" : "Edit draft"}
+                    </button>
+                  ) : null
+                }
+              </SongActionsMenu>
+            ) : (
               <PersonalVersionTools
                 song={song}
                 originalSong={originalSong}
@@ -352,6 +404,7 @@ export function SongPage({
                   </>}</SongActionsMenu>
                 )}
               />
+            )
           }
           activeSong={activeSong}
           onBack={onBack}
@@ -436,6 +489,25 @@ export function SongPage({
           />
         </aside>
         <div className="song-page-body">
+          {isDraft && (
+            <div className="song-page-draft-banner" role="status">
+              <div className="song-page-draft-banner-text">
+                <span className="meta-badge is-draft">{draftLabel}</span>
+                <span>
+                  {isUnsavedDraft
+                    ? "Viewing unsaved draft as published · Save in the editor to like or add to playlists."
+                    : isDraftPreview
+                      ? "Previewing draft as published · Save in the editor to keep changes."
+                      : "Saved draft · Only visible to you until published."}
+                </span>
+              </div>
+              {onEditDraft && (
+                <button type="button" className="song-page-draft-action" onClick={onEditDraft}>
+                  {isDraftPreview ? "Back to editor" : "Edit draft"}
+                </button>
+              )}
+            </div>
+          )}
           <div className="song-page-content-grid">
             <div
               className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
@@ -495,19 +567,21 @@ export function SongPage({
               </span>
             </button>
           </div>
-          {sheetReady && <div className="song-page-recommendations">
-            <ArtistScreen
-              artist={activeSong.artist}
-              currentSong={activeSong}
-              compact
-              openSong={onSong}
-              openArtist={onArtist}
-              addToQueue={onAddToQueue}
-              playlists={library.playlists}
-              savedArtists={library.artists ?? []}
-              refreshLibrary={onRefresh}
-              onError={onError}
-            />
+          {sheetReady && (!isDraft || canQueryRemote) && <div className="song-page-recommendations">
+            {!(isDraft && activeSong.artist.trim().toLowerCase() === "original") && (
+              <ArtistScreen
+                artist={activeSong.artist}
+                currentSong={activeSong}
+                compact
+                openSong={onSong}
+                openArtist={onArtist}
+                addToQueue={onAddToQueue}
+                playlists={library.playlists}
+                savedArtists={library.artists ?? []}
+                refreshLibrary={onRefresh}
+                onError={onError}
+              />
+            )}
             <SongRecommendations
               song={activeSong}
               librarySongs={library.songs ?? []}
@@ -522,17 +596,19 @@ export function SongPage({
               onError={onError}
             />
           </div>}
-          <section className="song-page-controls" aria-label="Song controls">
-            <div className="song-page-actions">
-              <PlaylistPicker
-                trigger={<PlusIcon />}
-                song={activeSong}
-                playlists={library.playlists}
-                onRefresh={onRefresh}
-                onError={onError}
-              />
-            </div>
-          </section>
+          {!isUnsavedDraft && (
+            <section className="song-page-controls" aria-label="Song controls">
+              <div className="song-page-actions">
+                <PlaylistPicker
+                  trigger={<PlusIcon />}
+                  song={activeSong}
+                  playlists={library.playlists}
+                  onRefresh={onRefresh}
+                  onError={onError}
+                />
+              </div>
+            </section>
+          )}
         </div>
       </div>
       {shape && (

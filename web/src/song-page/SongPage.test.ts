@@ -772,3 +772,130 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).not.toContain('.has-metronome-panel');
   });
 });
+
+describe('draft and unsaved preview reader mode', () => {
+  const baseSongPageProps = {
+    library: { playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' as const }], items: [] },
+    songFont: 'roboto-mono' as const,
+    headingFont: 'inter' as const,
+    displayPreferences: { lyrics: 16, chords: 16, heading: 12, chordGap: 6, lineGap: 14, headingGap: 12, sectionEnd: 26 },
+    queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
+    onBack: () => undefined,
+    onSong: () => undefined,
+    onArtist: () => undefined,
+    onAddToQueue: () => undefined,
+    onQueueMove: () => undefined,
+    onQueueHistory: () => undefined,
+    onQueueRemove: () => undefined,
+    onQueueReorder: () => undefined,
+    onQueueClear: () => undefined,
+    onRefresh: () => undefined,
+    onError: () => undefined,
+    onSavePersonal: async () => undefined,
+    onRestoreOriginal: async () => undefined,
+    onSubmitCorrection: async () => undefined,
+  };
+
+  it('renders unsaved editor draft preview with full rail tools, Draft preview badge, Back to editor, and disabled like/playlist actions', () => {
+    const previewSong = {
+      id: 'draft-preview',
+      title: 'Unsaved Sketch',
+      artist: 'Daft Punk',
+      tonality: 'Am',
+      capo: 2,
+      bpm: 112,
+      tuning: 'Drop D',
+      user_owned: true,
+      status: 'draft' as const,
+      strummings: [{ part: 'Verse', denominator: 8, bpm: 112, is_triplet: false, measures: [1, 202, 1, 101, 202, 101, 1, 101] }],
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 8 }] },
+            { type: 'lyrics' as const, text: 'Testing full reader preview' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: previewSong,
+      originalSong: previewSong,
+      draftMode: 'preview',
+      onEditDraft: () => undefined,
+    }));
+
+    expect(markup).toContain('<aside class="song-page-rail" role="complementary" aria-label="Song tools">');
+    expect(markup).toContain('aria-label="Transpose"');
+    expect(markup).toContain('>112 BPM</button>');
+    expect(markup).toContain('>Drop D</button>');
+    expect(markup).toContain('class="song-chord-strip" aria-label="Song chords"');
+    expect(markup).toContain('STRUMMING PATTERN');
+    expect(markup).toContain('meta-badge is-draft song-page-draft-badge">Draft preview<');
+    expect(markup).toContain('class="song-page-draft-banner"');
+    expect(markup).toContain('>Back to editor</button>');
+    expect(markup).toContain('disabled=""');
+    expect(markup).toContain('aria-label="Save draft to like"');
+    expect(markup).not.toContain('class="song-page-controls"');
+    expect(markup).not.toContain('Edit my version');
+    expect(markup).not.toContain('Submit as correction');
+  });
+
+  it('renders a saved draft in the full reader with Draft badge, Edit draft action, and working like/playlist controls', () => {
+    const savedDraft = {
+      id: 'user-draft-9',
+      title: 'Saved Work',
+      artist: 'The Paper Moons',
+      tonality: 'G',
+      bpm: 96,
+      user_owned: true,
+      status: 'draft' as const,
+      sections: [
+        {
+          name: 'Chorus',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'G', position: 0 }, { chord: 'D', position: 6 }] },
+            { type: 'lyrics' as const, text: 'Play saved draft directly' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: savedDraft,
+      originalSong: savedDraft,
+      draftMode: 'draft',
+      onEditDraft: () => undefined,
+    }));
+
+    expect(markup).toContain('meta-badge is-draft song-page-draft-badge">Draft<');
+    expect(markup).toContain('>Edit draft</button>');
+    expect(markup).toContain('aria-label="Like song"');
+    expect(markup).not.toContain('aria-label="Save draft to like"');
+    expect(markup).toContain('class="song-page-controls"');
+  });
+
+  it('keeps published songs free of draft badges and draft banners', () => {
+    const published = {
+      id: 'pub-1',
+      title: 'Published Song',
+      artist: 'Artist',
+      status: 'published' as const,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'Hello' }] }],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: published,
+      originalSong: published,
+    }));
+
+    expect(markup).not.toContain('song-page-draft-badge');
+    expect(markup).not.toContain('song-page-draft-banner');
+    expect(markup).toContain('aria-label="Like song"');
+    expect(markup).toContain('class="song-page-controls"');
+  });
+});

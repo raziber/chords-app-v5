@@ -25,6 +25,9 @@ type Props = {
   setShowTuningNotes: Dispatch<SetStateAction<boolean>>;
   liked: boolean;
   onToggleLike: () => void;
+  likeDisabled?: boolean;
+  likeDisabledLabel?: string;
+  draftLabel?: string;
   steps: number;
   onTranspose: (next: number) => void;
   lyricsSize: number;
@@ -52,6 +55,9 @@ export function SongHeader({
   setShowTuningNotes,
   liked,
   onToggleLike,
+  likeDisabled = false,
+  likeDisabledLabel = "Save draft to like",
+  draftLabel,
   steps,
   onTranspose,
   lyricsSize,
@@ -98,6 +104,7 @@ export function SongHeader({
         <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
         <div className="song-page-header-id">
           <h1>{activeSong.title}</h1>
+          {draftLabel && <span className="meta-badge is-draft song-page-draft-badge">{draftLabel}</span>}
           <span className="header-sep" aria-hidden="true">·</span>
           <button
             type="button"
@@ -121,11 +128,13 @@ export function SongHeader({
           </div>
           <button
             type="button"
-            className={`header-chip${liked ? " liked" : ""}`}
-            onClick={onToggleLike}
-            aria-label={liked ? "Unlike song" : "Like song"}
+            className={`header-chip${liked && !likeDisabled ? " liked" : ""}`}
+            disabled={likeDisabled}
+            title={likeDisabled ? likeDisabledLabel : undefined}
+            onClick={likeDisabled ? undefined : onToggleLike}
+            aria-label={likeDisabled ? likeDisabledLabel : liked ? "Unlike song" : "Like song"}
           >
-            <HeartIcon filled={liked} />
+            <HeartIcon filled={liked && !likeDisabled} />
           </button>
           <button
             type="button"
@@ -170,8 +179,15 @@ export function SongHeader({
           )}
           <button type="button" className="header-chip" aria-label="Decrease lyric size" disabled={lyricsSize <= lyricsRange.min} onClick={() => onLyricsSize(lyricsSize - 1)}>A−</button>
           <button type="button" className="header-chip" aria-label="Increase lyric size" disabled={lyricsSize >= lyricsRange.max} onClick={() => onLyricsSize(lyricsSize + 1)}>A+</button>
-          <button type="button" className={`header-chip${liked ? " liked" : ""}`} onClick={onToggleLike} aria-label={liked ? "Unlike song" : "Like song"}>
-            <HeartIcon filled={liked} />
+          <button
+            type="button"
+            className={`header-chip${liked && !likeDisabled ? " liked" : ""}`}
+            disabled={likeDisabled}
+            title={likeDisabled ? likeDisabledLabel : undefined}
+            onClick={likeDisabled ? undefined : onToggleLike}
+            aria-label={likeDisabled ? likeDisabledLabel : liked ? "Unlike song" : "Like song"}
+          >
+            <HeartIcon filled={liked && !likeDisabled} />
           </button>
           <button
             type="button"

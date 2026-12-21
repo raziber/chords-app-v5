@@ -21,7 +21,8 @@ import { songSectionClass } from '../song-page/sectionStyle';
 import { songDirection } from '../song-page/songPageUtils';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
-import type { Song } from '../types';
+import type { SavedArtist, Song } from '../types';
+import { ArtistCombobox } from './ArtistCombobox';
 import {
   canRedoHistory,
   canUndoHistory,
@@ -37,6 +38,7 @@ import {
 import {
   applyTabKeyToEditor,
   buildCreateSongInput,
+  buildDraftReaderSong,
   buildPreviewSong,
   clearCreateSongDraft,
   COMMON_CHORDS,
@@ -52,6 +54,7 @@ import {
   isDraftEmpty,
   KEY_OPTIONS,
   loadCreateSongDraft,
+  relabelTabBlocksForTuning,
   saveCreateSongDraft,
   SECTION_PRESETS,
   TUNING_PRESETS,
@@ -70,8 +73,13 @@ type CreateSongScreenProps = {
   signedIn: boolean;
   displayPreferences?: ReaderDisplayPreferences;
   initialSong?: Song;
+  initialDraft?: SongDraft;
+  initialSavedDraft?: SongDraft | null;
+  savedArtists?: readonly SavedArtist[];
+  librarySongs?: readonly Song[];
   onSongCreated: (song: Song) => void | Promise<void>;
   onDraftSaved?: (song: Song) => void | Promise<void>;
+  onOpenInReader?: (song: Song, draft: SongDraft, savedDraft: SongDraft | null) => void;
   onSignIn?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 };
@@ -82,26 +90,35 @@ export function CreateSongScreen({
   signedIn,
   displayPreferences = DEFAULT_READER_DISPLAY_PREFERENCES,
   initialSong,
+  initialDraft: restoredEditorDraft,
+  initialSavedDraft,
+  savedArtists = [],
+  librarySongs = [],
   onSongCreated,
   onDraftSaved,
+  onOpenInReader,
   onSignIn,
   onDirtyChange,
 }: CreateSongScreenProps) {
   const initialDraft = useMemo(
-    () => (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft()),
-    [initialSong],
+    () => restoredEditorDraft ?? (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft()),
+    [initialSong, restoredEditorDraft],
   );
   const startingDraft = initialDraft ?? EMPTY_SONG_DRAFT;
+  const startingSavedDraft = useMemo(
+    () => (initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
+    [initialSavedDraft, initialSong],
+  );
   const startingBody = startingDraft.body;
   const [draft, setDraft] = useState<SongDraft>(() => startingDraft);
   const [debouncedDraft, setDebouncedDraft] = useState<SongDraft>(() => startingDraft);
-  const [lastSavedDraft, setLastSavedDraft] = useState<SongDraft | null>(() => (initialSong ? startingDraft : null));
+  const [lastSavedDraft, setLastSavedDraft] = useState<SongDraft | null>(() => startingSavedDraft);
   const [customTuning, setCustomTuning] = useState<boolean>(
     () => Boolean(startingDraft.tuning.trim()) && findTuningPreset(startingDraft.tuning) === null,
   );
-  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && initialDraft));
+  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !restoredEditorDraft && initialDraft));
   const [draftStatus, setDraftStatus] = useState<string>(() =>
-    initialSong ? 'Editing draft' : initialDraft ? 'Draft restored' : '',
+    initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
   );
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -117,7 +134,7 @@ export function CreateSongScreen({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
-  const lastSavedDraftRef = useRef<SongDraft | null>(initialSong ? startingDraft : null);
+  const lastSavedDraftRef = useRef<SongDraft | null>(startingSavedDraft);
   const historyRef = useRef<EditorHistoryState>(createEditorHistory(startingBody));
   const lastSelectionRef = useRef<EditorSelection>({
     selectionStart: startingBody.length,
@@ -171,10 +188,16 @@ export function CreateSongScreen({
     const textarea = textareaRef.current;
     if (!pending || !textarea) return;
     pendingSelectionRef.current = null;
+    const previousFocus = !pending.focus && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     if (pending.focus && document.activeElement !== textarea) {
       textarea.focus();
     }
     textarea.setSelectionRange(pending.start, pending.end);
+    if (previousFocus && document.activeElement !== previousFocus) {
+      previousFocus.focus();
+    }
     lastSelectionRef.current = {
       selectionStart: pending.start,
       selectionEnd: pending.end,
@@ -253,14 +276,20 @@ export function CreateSongScreen({
   };
 
   const applyBodyEdit = useCallback(
-    (transform: (value: string, start: number, end: number) => TextEditResult) => {
+    (
+      transform: (value: string, start: number, end: number) => TextEditResult,
+      options?: { focus?: boolean },
+    ) => {
+      const focus = options?.focus ?? true;
       const textarea = textareaRef.current;
       const currentValue = historyRef.current.entries[historyRef.current.index].value;
       const start = textarea?.selectionStart ?? lastSelectionRef.current.selectionStart;
       const end = textarea?.selectionEnd ?? lastSelectionRef.current.selectionEnd;
       const next = transform(currentValue, start, end);
       if (next.value === currentValue) {
-        scheduleSelectionRestore(next.selectionStart, next.selectionEnd, true);
+        if (focus) {
+          scheduleSelectionRestore(next.selectionStart, next.selectionEnd, true);
+        }
         return;
       }
       const nextHistory = recordHistoryEdit(
@@ -279,7 +308,7 @@ export function CreateSongScreen({
       syncHistoryFlags(nextHistory);
       setDraft((current) => ({ ...current, body: next.value }));
       clearBodyErrors();
-      scheduleSelectionRestore(next.selectionStart, next.selectionEnd, true);
+      scheduleSelectionRestore(next.selectionStart, next.selectionEnd, focus);
     },
     [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags],
   );
@@ -489,6 +518,14 @@ export function CreateSongScreen({
     setActivePanel(null);
   };
 
+  const handleTuningChange = (nextTuning: string) => {
+    updateField('tuning', nextTuning);
+    applyBodyEdit(
+      (value, start, end) => relabelTabBlocksForTuning(value, start, end, nextTuning),
+      { focus: false },
+    );
+  };
+
   const handleLoadExample = () => {
     if (draft.body.trim() && !window.confirm('Replace the current song body with the format example?')) return;
     const textarea = textareaRef.current;
@@ -521,6 +558,13 @@ export function CreateSongScreen({
     scheduleSelectionRestore(EXAMPLE_SONG_BODY.length, EXAMPLE_SONG_BODY.length, false);
   };
 
+  const handleOpenInReader = useCallback(() => {
+    if (!onOpenInReader || savingRef.current) return;
+    saveCreateSongDraft(draft);
+    const readerSong = buildDraftReaderSong(draft, initialSong);
+    onOpenInReader(readerSong, draft, lastSavedDraftRef.current);
+  }, [draft, initialSong, onOpenInReader]);
+
   const tuningSelectValue = customTuning
     ? CUSTOM_TUNING_OPTION
     : (findTuningPreset(draft.tuning) ?? 'Standard');
@@ -547,6 +591,17 @@ export function CreateSongScreen({
           {hasContent && (
             <button type="button" className="create-action-secondary" onClick={handleClearDraft} disabled={saving}>
               Clear
+            </button>
+          )}
+          {onOpenInReader && (
+            <button
+              type="button"
+              className="create-action-secondary create-reader-button"
+              onClick={handleOpenInReader}
+              disabled={saving || isDraftEmpty(draft)}
+              title="View song in full reader as if published"
+            >
+              Open in reader
             </button>
           )}
           <button
@@ -605,13 +660,13 @@ export function CreateSongScreen({
 
         <div className="create-field create-field-artist">
           <label htmlFor="create-song-artist">Artist</label>
-          <input
+          <ArtistCombobox
             id="create-song-artist"
-            type="text"
             value={draft.artist}
-            maxLength={200}
-            placeholder="Artist (optional)"
-            onChange={(event) => updateField('artist', event.target.value)}
+            onChange={(value) => updateField('artist', value)}
+            savedArtists={savedArtists}
+            librarySongs={librarySongs}
+            canSearchCatalog={canSave}
           />
         </div>
 
@@ -679,7 +734,7 @@ export function CreateSongScreen({
                   }
                 } else {
                   setCustomTuning(false);
-                  updateField('tuning', next);
+                  handleTuningChange(next);
                 }
               }}
             >
@@ -697,7 +752,7 @@ export function CreateSongScreen({
                 value={draft.tuning}
                 maxLength={60}
                 placeholder="e.g. C G C G C e"
-                onChange={(event) => updateField('tuning', event.target.value)}
+                onChange={(event) => handleTuningChange(event.target.value)}
               />
             )}
           </div>

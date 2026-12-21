@@ -824,6 +824,60 @@ main:has(.song-page-layout) .app-header {
   border: 1px solid var(--border-subtle);
 }
 
+.header-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.song-page-draft-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.song-page-draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  max-width: 56rem;
+  margin: 12px auto 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(139, 156, 214, 0.28);
+  background: rgba(139, 156, 214, 0.08);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.song-page-draft-banner-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.song-page-draft-action {
+  flex: none;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.song-page-draft-action:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent-border);
+}
+
 .song-page-mobile-summary {
   display: inline-flex;
   align-items: center;

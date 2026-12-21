@@ -39,6 +39,8 @@ type Props = {
   liked?: boolean;
   onToggleLike?: () => void;
   onViewArtist?: () => void;
+  disableLibraryActions?: boolean;
+  disableQueueAction?: boolean;
   children?: (close: () => void) => ReactNode;
 };
 
@@ -153,12 +155,12 @@ export function ActionMenu({ label, heading, className = '', children }: { label
 }
 
 /** Provides song actions using the shared responsive menu. */
-export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, children }: Props) {
+export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, disableLibraryActions = false, disableQueueAction = false, children }: Props) {
   return <ActionMenu label={`Actions for ${song.title}`} className={className} heading={<><SongCover title={song.title} artist={song.artist} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></>}>
     {close => <>
-      {onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}><HeartIcon filled={liked} />{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}
-      <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />
-      <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add song to queue</button>
+      {!disableLibraryActions && onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}><HeartIcon filled={liked} />{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}
+      {!disableLibraryActions && <PlaylistPicker song={song} playlists={playlists} onRefresh={refreshLibrary} onError={onError} onSelection={close} inline trigger="Add to playlist" />}
+      {!disableQueueAction && <button type="button" className="song-action-queue" onClick={() => { close(); addToQueue(song); }}>Add song to queue</button>}
       {onViewArtist && <button type="button" className="song-action-artist" onClick={() => { close(); onViewArtist(); }}>View artist</button>}
       {otherVersions.length > 0 && <><strong>Other versions</strong>{otherVersions.map(version => <button type="button" className="song-action-version" key={`${version.search_source}-${version.id}`} onClick={() => { close(); openVersion?.(version); }}><span>{version.type || 'Chords'}{version.tonality ? ` · ${version.tonality}` : ''}</span><small>{version.votes ?? 0} votes</small></button>)}</>}
       {children?.(close)}

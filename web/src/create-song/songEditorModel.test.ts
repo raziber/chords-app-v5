@@ -5,16 +5,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { api } from '../api';
 import { LibraryScreen } from '../LibraryScreen';
+import { resolveTabStaffLabels } from '../song-page/TabStaff';
 import type { Song } from '../types';
 import { CreateSongScreen } from './CreateSongScreen';
+import { createEditorHistory, recordHistoryEdit, undoEditorHistory } from './editorHistory';
 import {
   applyTabKeyToEditor,
   buildCreateSongInput,
+  buildDraftReaderSong,
   buildPreviewSong,
   buildTabBlockTemplate,
   clearCreateSongDraft,
   CREATE_SONG_DRAFT_KEY,
   CUSTOM_TUNING_OPTION,
+  DRAFT_PREVIEW_SONG_ID,
   draftFromSong,
   draftsEqual,
   EMPTY_SONG_DRAFT,
@@ -28,6 +32,8 @@ import {
   loadCreateSongDraft,
   parseInlineChordLine,
   parseSongEditorBody,
+  prepareSavedDraftForReader,
+  relabelTabBlocksForTuning,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
   TUNING_PRESETS,
@@ -37,6 +43,8 @@ import {
 
 const createScreenSource: string = readFileSync(new URL('./CreateSongScreen.tsx', import.meta.url), 'utf8');
 const createCssSource: string = readFileSync(new URL('./create-song.css', import.meta.url), 'utf8');
+const libraryScreenSource: string = readFileSync(new URL('../LibraryScreen.tsx', import.meta.url), 'utf8');
+const mainSource: string = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -364,6 +372,118 @@ describe('CreateSongScreen editor UI', () => {
     );
     expect(signedOutMarkup).toContain('>Save draft<');
   });
+
+  it('renders artist combobox and Open in reader action in the editor', () => {
+    const emptyMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        onSongCreated: () => undefined,
+        onOpenInReader: () => undefined,
+      }),
+    );
+    expect(emptyMarkup).toContain('role="combobox"');
+    expect(emptyMarkup).toMatch(/class="create-action-secondary create-reader-button"[^>]*disabled=""[^>]*>Open in reader<\/button>/);
+
+    const populatedMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: {
+          ...EMPTY_SONG_DRAFT,
+          title: 'Unsaved Sketch',
+          artist: 'Daft Punk',
+          body: '[Verse]\nAm   G\nHello world',
+        },
+        onSongCreated: () => undefined,
+        onOpenInReader: () => undefined,
+      }),
+    );
+    expect(populatedMarkup).toContain('>Open in reader</button>');
+    expect(populatedMarkup).not.toMatch(/create-reader-button"[^>]*disabled=""/);
+  });
+});
+
+describe('draft reader conversion and Library draft actions', () => {
+  it('builds a full local Song for unsaved drafts and preserves saved draft id and strummings', () => {
+    const unsaved = buildDraftReaderSong({
+      ...EMPTY_SONG_DRAFT,
+      title: 'Campfire Draft',
+      artist: '',
+      tonality: 'Am',
+      capo: '2',
+      bpm: '108',
+      tuning: 'Drop D',
+      body: '[Verse]\nAm   G\nPlay it live',
+    });
+    expect(unsaved).toMatchObject({
+      id: DRAFT_PREVIEW_SONG_ID,
+      title: 'Campfire Draft',
+      artist: 'Original',
+      tonality: 'Am',
+      capo: 2,
+      bpm: 108,
+      tuning: 'Drop D',
+      type: 'Chords',
+      user_owned: true,
+      status: 'draft',
+    });
+    expect(unsaved.sections).toHaveLength(1);
+
+    const strummings = [{ part: 'Chorus', denominator: 8, bpm: 108, is_triplet: false, measures: [1, 202, 1, 101, 202, 101, 1, 101] }];
+    const saved = buildDraftReaderSong(
+      { ...EMPTY_SONG_DRAFT, id: 'user-draft-7', title: '', body: 'C\nTest' },
+      { id: 'user-draft-7', title: 'Old', artist: 'Daft Punk', strummings },
+    );
+    expect(saved.id).toBe('user-draft-7');
+    expect(saved.title).toBe('Untitled draft');
+    expect(saved.strummings).toEqual(strummings);
+
+    const normalizedSaved = prepareSavedDraftForReader({
+      id: 'user-draft-8',
+      title: '',
+      artist: '',
+      raw_content: '[Chorus]\nG   D\nSing loud',
+      strummings,
+      status: 'draft',
+    });
+    expect(normalizedSaved.title).toBe('Untitled draft');
+    expect(normalizedSaved.artist).toBe('Original');
+    expect(normalizedSaved.status).toBe('draft');
+    expect(normalizedSaved.user_owned).toBe(true);
+    expect(normalizedSaved.sections).toHaveLength(1);
+    expect(normalizedSaved.strummings).toEqual(strummings);
+  });
+
+  it('opens saved Library drafts in the reader from the card and in the editor from the Edit button', () => {
+    const draftSong: Song = { id: 'user-draft', title: 'Rough Idea', artist: 'Me', user_owned: true, status: 'draft' };
+    const markup = renderToStaticMarkup(
+      createElement(LibraryScreen, {
+        data: {
+          playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' }],
+          items: [],
+          songs: [draftSong],
+        },
+        refresh: () => undefined,
+        openSong: () => undefined,
+        openDraft: () => undefined,
+        openDraftInReader: () => undefined,
+        openArtist: () => undefined,
+        addToQueue: () => undefined,
+        openPlaylist: () => undefined,
+        closePlaylist: () => undefined,
+      }),
+    );
+
+    expect(markup).toContain('aria-label="Open Rough Idea"');
+    expect(markup).toContain('aria-label="Edit Rough Idea"');
+    expect(markup).toContain('class="library-draft-edit"');
+    expect(libraryScreenSource).toContain('openSong={() => openDraftInReader(song)}');
+    expect(libraryScreenSource).toContain('onClick={() => openDraft(song)}');
+    expect(mainSource).toContain('openDraftInReader={openDraftInReader}');
+    expect(mainSource).toContain('onOpenInReader={openDraftPreview}');
+    expect(mainSource).toContain('draftMode={readerDraftMode}');
+    expect(mainSource).toContain('savedArtists={library.artists ?? []}');
+    expect(mainSource).toContain('librarySongs={library.songs}');
+  });
 });
 
 describe('draft/publish model, tuning presets, and tuning-aware tab insertion', () => {
@@ -475,6 +595,246 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     const insertedFlat = insertTabBlockAtCursor('[Intro]', 7, 7, 'Half-step down');
     expect(insertedFlat.value).toContain('eb|--------------------------------|');
     expect(insertedFlat.value.slice(insertedFlat.selectionStart - 3, insertedFlat.selectionStart)).toBe('eb|');
+  });
+
+  it('relabels existing tab blocks from Standard to Drop D and custom tunings without touching fret numbers', () => {
+    const body = [
+      'e|---0h2p0---12/14---(10)---| (x2)',
+      'B|---1-------12-------------|',
+      'G|---2-------14b16---full---|',
+      'D|---2----------------------|',
+      'A|---0----------------------|',
+      'E|-----------0--------------|',
+    ].join('\n');
+
+    const caretOnFret = body.indexOf('12/14');
+    const dropD = relabelTabBlocksForTuning(body, caretOnFret, caretOnFret, 'Drop D');
+    expect(dropD.value).toBe([
+      'e|---0h2p0---12/14---(10)---| (x2)',
+      'B|---1-------12-------------|',
+      'G|---2-------14b16---full---|',
+      'D|---2----------------------|',
+      'A|---0----------------------|',
+      'D|-----------0--------------|',
+    ].join('\n'));
+    expect(dropD.selectionStart).toBe(dropD.value.indexOf('12/14'));
+    expect(dropD.selectionEnd).toBe(dropD.selectionStart);
+
+    // Every staff line's content from `|` onward is untouched.
+    const originalBodies = body.split('\n').map((line) => line.slice(line.indexOf('|')));
+    const dropDBodies = dropD.value.split('\n').map((line) => line.slice(line.indexOf('|')));
+    expect(dropDBodies).toEqual(originalBodies);
+
+    // Custom 6-string tuning relabels high-to-low and matches preview staff labels.
+    const custom = relabelTabBlocksForTuning(dropD.value, caretOnFret, caretOnFret, 'C G C G C e');
+    expect(custom.value.split('\n').map((line) => line.slice(0, line.indexOf('|')))).toEqual([
+      'e', 'C', 'G', 'C', 'G', 'C',
+    ]);
+    expect(custom.value.split('\n').map((line) => line.slice(line.indexOf('|')))).toEqual(originalBodies);
+
+    const preview = buildPreviewSong({ ...EMPTY_SONG_DRAFT, tuning: 'Drop D', body: dropD.value });
+    const staff = preview.sections?.[0]?.lines[0]?.staff;
+    expect(staff).toBeDefined();
+    expect(staff?.labels).toEqual(['e', 'B', 'G', 'D', 'A', 'D']);
+    expect(resolveTabStaffLabels(staff!, preview.tuning)).toEqual(['e', 'B', 'G', 'D', 'A', 'D']);
+
+    expect(createScreenSource).toContain('relabelTabBlocksForTuning');
+    expect(createScreenSource).toContain('handleTuningChange');
+  });
+
+  it('pads labels for accidentals to match template alignment and preserves cursor across width changes', () => {
+    const inserted = insertTabBlockAtCursor('', 0, 0, 'Standard');
+    expect(inserted.value.slice(inserted.selectionStart - 2, inserted.selectionStart)).toBe('e|');
+
+    const openD = relabelTabBlocksForTuning(
+      inserted.value,
+      inserted.selectionStart,
+      inserted.selectionEnd,
+      'Open D',
+    );
+    expect(openD.value).toBe(`${buildTabBlockTemplate('Open D')}\n`);
+    expect(openD.value.slice(openD.selectionStart - 3, openD.selectionStart)).toBe('d |');
+    expect(openD.selectionEnd).toBe(openD.selectionStart);
+
+    // Half-step down uses 2-char flat labels on every string.
+    const halfStep = relabelTabBlocksForTuning(
+      openD.value,
+      openD.selectionStart,
+      openD.selectionEnd,
+      'Half-step down',
+    );
+    expect(halfStep.value).toBe(`${buildTabBlockTemplate('Half-step down')}\n`);
+    expect(halfStep.value.slice(halfStep.selectionStart - 3, halfStep.selectionStart)).toBe('eb|');
+
+    // Switching back to Standard strips padding spaces cleanly and shifts cursor back.
+    const backToStandard = relabelTabBlocksForTuning(
+      halfStep.value,
+      halfStep.selectionStart,
+      halfStep.selectionEnd,
+      'Standard',
+    );
+    expect(backToStandard.value).toBe(inserted.value);
+    expect(backToStandard.selectionStart).toBe(inserted.selectionStart);
+    expect(backToStandard.selectionEnd).toBe(inserted.selectionEnd);
+  });
+
+  it('never modifies non-tab lines or partial tab fragments and preserves cursor after tab blocks', () => {
+    const body = [
+      '[Intro]',
+      'Am              G',
+      'e|---0---3---|',
+      'B|---1---0---|',
+      'G|---2---0---|',
+      'D|---2---0---|',
+      'A|---0---2---|',
+      'E|-------3---|',
+      '(x2)',
+      '',
+      '[Verse]',
+      'E | A | B',
+      'Quiet strings before the rain',
+      'e|---0---|',
+      'B|---1---|',
+      'G|---0---|',
+    ].join('\n');
+
+    const wordStart = body.indexOf('Quiet');
+    const wordEnd = wordStart + 'Quiet'.length;
+    const relabeled = relabelTabBlocksForTuning(body, wordStart, wordEnd, 'Open D');
+
+    expect(relabeled.value).toBe([
+      '[Intro]',
+      'Am              G',
+      'd |---0---3---|',
+      'A |---1---0---|',
+      'F#|---2---0---|',
+      'D |---2---0---|',
+      'A |---0---2---|',
+      'D |-------3---|',
+      '(x2)',
+      '',
+      '[Verse]',
+      'E | A | B',
+      'Quiet strings before the rain',
+      'e|---0---|',
+      'B|---1---|',
+      'G|---0---|',
+    ].join('\n'));
+    expect(relabeled.value.slice(relabeled.selectionStart, relabeled.selectionEnd)).toBe('Quiet');
+    expect(relabeled.selectionStart).toBe(wordStart + 6);
+    expect(relabeled.selectionEnd).toBe(wordEnd + 6);
+  });
+
+  it('leaves tab blocks untouched when tuning string count differs and relabels matching blocks', () => {
+    const body = [
+      '[Guitar]',
+      'e|---0---3---|',
+      'B|---1---0---|',
+      'G|---0---0---|',
+      'D|---2---0---|',
+      'A|---3---2---|',
+      'E|-------3---|',
+      '',
+      '[Bass]',
+      'G|---0---2---|',
+      'D|---2---0---|',
+      'A|---3-------|',
+      'E|-----------|',
+    ].join('\n');
+
+    // 4-string custom tuning leaves the 6-string block untouched and relabels the 4-string block.
+    const fourString = relabelTabBlocksForTuning(body, 0, 0, 'G C E A');
+    expect(fourString.value).toBe([
+      '[Guitar]',
+      'e|---0---3---|',
+      'B|---1---0---|',
+      'G|---0---0---|',
+      'D|---2---0---|',
+      'A|---3---2---|',
+      'E|-------3---|',
+      '',
+      '[Bass]',
+      'A|---0---2---|',
+      'E|---2---0---|',
+      'C|---3-------|',
+      'G|-----------|',
+    ].join('\n'));
+
+    // 6-string preset leaves the 4-string block untouched and relabels the 6-string block.
+    const sixString = relabelTabBlocksForTuning(body, 0, 0, 'Drop D');
+    expect(sixString.value).toBe([
+      '[Guitar]',
+      'e|---0---3---|',
+      'B|---1---0---|',
+      'G|---0---0---|',
+      'D|---2---0---|',
+      'A|---3---2---|',
+      'D|-------3---|',
+      '',
+      '[Bass]',
+      'G|---0---2---|',
+      'D|---2---0---|',
+      'A|---3-------|',
+      'E|-----------|',
+    ].join('\n'));
+
+    // Unparseable or mismatched-only custom tunings are complete no-ops.
+    const sevenString = relabelTabBlocksForTuning(body, 5, 5, 'B E A D G B e');
+    expect(sevenString).toEqual({ value: body, selectionStart: 5, selectionEnd: 5 });
+
+    const incomplete = relabelTabBlocksForTuning(body, 5, 5, 'C G C');
+    expect(incomplete).toEqual({ value: body, selectionStart: 5, selectionEnd: 5 });
+  });
+
+  it('restores original tab labels and cursor in a single undo step', () => {
+    const initialBody = [
+      '[Intro]',
+      'e|---0---|',
+      'B|---1---|',
+      'G|---2---|',
+      'D|---2---|',
+      'A|---0---|',
+      'E|-------|',
+      '',
+      '[Solo]',
+      'e|---5---|',
+      'B|---5---|',
+      'G|---5---|',
+      'D|---7---|',
+      'A|---7---|',
+      'E|---5---|',
+    ].join('\n');
+
+    const beforeCaret = initialBody.indexOf('5---|');
+    let history = createEditorHistory(initialBody, beforeCaret, beforeCaret);
+
+    const retuned = relabelTabBlocksForTuning(initialBody, beforeCaret, beforeCaret, 'Open D');
+    expect(retuned.value).toContain('F#|---2---|');
+    expect(retuned.value).toContain('F#|---5---|');
+    expect(retuned.value.slice(retuned.selectionStart, retuned.selectionStart + 5)).toBe('5---|');
+
+    history = recordHistoryEdit(history, retuned, {
+      kind: 'discrete',
+      beforeSelection: { selectionStart: beforeCaret, selectionEnd: beforeCaret },
+    });
+    expect(history.entries).toHaveLength(2);
+
+    // Repeating the same tuning is a no-op and does not add a history entry.
+    const repeated = relabelTabBlocksForTuning(retuned.value, retuned.selectionStart, retuned.selectionEnd, 'Open D');
+    expect(repeated.value).toBe(retuned.value);
+    history = recordHistoryEdit(history, repeated, {
+      kind: 'discrete',
+      beforeSelection: { selectionStart: retuned.selectionStart, selectionEnd: retuned.selectionEnd },
+    });
+    expect(history.entries).toHaveLength(2);
+
+    // One undo restores both tab blocks and the exact original cursor position.
+    const undone = undoEditorHistory(history);
+    expect(undone.snapshot).toEqual({
+      value: initialBody,
+      selectionStart: beforeCaret,
+      selectionEnd: beforeCaret,
+    });
   });
 
   it('lists drafts separately in Library My songs with a Draft badge', () => {

@@ -35,6 +35,7 @@ export type TextEditResult = {
 };
 
 export const CREATE_SONG_DRAFT_KEY = 'chords.createSong.draft.v1';
+export const DRAFT_PREVIEW_SONG_ID = 'draft-preview';
 
 export const EMPTY_SONG_DRAFT: SongDraft = {
   title: '',
@@ -93,12 +94,54 @@ export const SIX_STRING_TAB_TEMPLATE = [
   'E|--------------------------------|',
 ].join('\n');
 
+const TAB_LINE_PREFIX_PATTERN = /^([^\S\n]*)([A-Ga-g](?:#|b|♯|♭)?)[^\S\n]*(\|.*)$/;
+
+type PrefixEdit = {
+  start: number;
+  oldEnd: number;
+  newLen: number;
+};
+
+function padTabLabels(labels: readonly string[]): string[] {
+  const width = Math.max(1, ...labels.map((label) => label.length));
+  return labels.map((label) => label.padEnd(width, ' '));
+}
+
+function detectTabBlockStaffSize(blockLabels: readonly string[]): number | null {
+  const count = blockLabels.length;
+  if (count < 4) return null;
+  for (let size = 4; size <= 8; size += 1) {
+    if (count < size || count % size !== 0) continue;
+    if (count === size) return size;
+    const repeatsAll = blockLabels.every(
+      (label, index) => label.toLowerCase() === blockLabels[index % size].toLowerCase(),
+    );
+    if (repeatsAll) return size;
+  }
+  return null;
+}
+
+function mapSelectionOffset(offset: number, edits: readonly PrefixEdit[]): number {
+  let shifted = offset;
+  for (const edit of edits) {
+    if (offset <= edit.start) break;
+    if (offset >= edit.oldEnd) {
+      shifted += edit.newLen - (edit.oldEnd - edit.start);
+    } else {
+      const offsetInOld = offset - edit.start;
+      const clampedInNew = Math.min(offsetInOld, edit.newLen);
+      shifted += clampedInNew - offsetInOld;
+      break;
+    }
+  }
+  return shifted;
+}
+
 /** Builds an aligned ASCII tab block template with high-to-low string labels for the tuning. */
 export function buildTabBlockTemplate(tuning?: string): string {
   const resolved = tabLabelsForTuning(tuning);
   const labels = resolved.length >= 4 ? resolved : ['e', 'B', 'G', 'D', 'A', 'E'];
-  const width = Math.max(1, ...labels.map((label) => label.length));
-  return labels.map((label) => `${label.padEnd(width, ' ')}|--------------------------------|`).join('\n');
+  return padTabLabels(labels).map((label) => `${label}|--------------------------------|`).join('\n');
 }
 
 export const EXAMPLE_SONG_BODY = `[Intro]
@@ -351,6 +394,92 @@ export function insertTabBlockAtCursor(
   return { value: nextValue, selectionStart: caret, selectionEnd: caret };
 }
 
+/**
+ * Rewrites string-label prefixes of existing 4–8 string tablature blocks to
+ * match `tuning` (high-to-low, padded to a consistent width) while preserving
+ * all fret marks, dashes, spacing, non-tab lines, cursor/selection positions,
+ * and any blocks whose string count differs from the tuning.
+ */
+export function relabelTabBlocksForTuning(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  tuning?: string,
+): TextEditResult {
+  const targetLabels = tabLabelsForTuning(tuning);
+  if (targetLabels.length < 4 || targetLabels.length > 8 || !value) {
+    return { value, selectionStart, selectionEnd };
+  }
+
+  const paddedLabels = padTabLabels(targetLabels);
+  const lines = value.split('\n');
+  const lineStarts: number[] = new Array(lines.length);
+  let cursor = 0;
+  for (let index = 0; index < lines.length; index += 1) {
+    lineStarts[index] = cursor;
+    cursor += lines[index].length + 1;
+  }
+
+  const output = lines.slice();
+  const edits: PrefixEdit[] = [];
+
+  let index = 0;
+  while (index < lines.length) {
+    if (!isTabStaffLine(lines[index])) {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    const blockLabels: string[] = [];
+    while (end < lines.length && isTabStaffLine(lines[end])) {
+      const match = lines[end].match(TAB_LINE_PREFIX_PATTERN);
+      if (!match) break;
+      blockLabels.push(match[2]);
+      end += 1;
+    }
+
+    const staffSize = detectTabBlockStaffSize(blockLabels);
+    if (staffSize === paddedLabels.length) {
+      for (let lineIndex = index; lineIndex < end; lineIndex += 1) {
+        const line = lines[lineIndex];
+        const match = line.match(TAB_LINE_PREFIX_PATTERN);
+        if (!match) continue;
+        const indent = match[1];
+        const rest = match[3];
+        const nextLabel = paddedLabels[(lineIndex - index) % staffSize];
+        const nextLine = `${indent}${nextLabel}${rest}`;
+        if (nextLine === line) continue;
+
+        const oldPrefixEnd = line.length - rest.length;
+        const editStart = lineStarts[lineIndex] + indent.length;
+        const editOldEnd = lineStarts[lineIndex] + oldPrefixEnd;
+        edits.push({
+          start: editStart,
+          oldEnd: editOldEnd,
+          newLen: nextLabel.length,
+        });
+        output[lineIndex] = nextLine;
+      }
+    }
+
+    index = end > index ? end : index + 1;
+  }
+
+  if (edits.length === 0) {
+    return { value, selectionStart, selectionEnd };
+  }
+
+  const nextValue = output.join('\n');
+  const clamp = (pos: number) => Math.max(0, Math.min(nextValue.length, pos));
+  const nextStart = clamp(mapSelectionOffset(selectionStart, edits));
+  const nextEnd = Math.max(nextStart, clamp(mapSelectionOffset(selectionEnd, edits)));
+  return {
+    value: nextValue,
+    selectionStart: nextStart,
+    selectionEnd: nextEnd,
+  };
+}
+
 /** Handles Tab / Shift+Tab inside the monospace textarea without losing focus. */
 export function applyTabKeyToEditor(
   value: string,
@@ -507,7 +636,7 @@ export function buildPreviewSong(draft: SongDraft): Song {
   const direction = songDirection({ id: 'draft-preview', title, artist, sections });
 
   return {
-    id: 'draft-preview',
+    id: DRAFT_PREVIEW_SONG_ID,
     title,
     artist,
     tonality,
@@ -516,6 +645,75 @@ export function buildPreviewSong(draft: SongDraft): Song {
     tuning,
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
     sections,
+  };
+}
+
+/**
+ * Builds a complete Song object from the current editor draft so it can be
+ * opened directly in the full SongPage reader (even before saving).
+ */
+export function buildDraftReaderSong(draft: SongDraft, sourceSong?: Song): Song {
+  const sections = parseSongEditorBody(draft.body);
+  const title = draft.title.trim() || 'Untitled draft';
+  const artist = draft.artist.trim() || 'Original';
+  const tonality = draft.tonality.trim() || undefined;
+  const tuning = draft.tuning.trim() || undefined;
+  const parsedCapo = draft.capo.trim() ? Number(draft.capo.trim()) : 0;
+  const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= 12 ? parsedCapo : undefined;
+  const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
+  const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
+  const hasTab = sections.some((section) => section.lines.some((line) => line.type === 'tab'));
+  const hasLyricsOrChords = sections.some((section) =>
+    section.lines.some((line) => line.type === 'lyrics' || line.type === 'chords'),
+  );
+  const id = draft.id?.trim() || DRAFT_PREVIEW_SONG_ID;
+  const direction = songDirection({ id, title, artist, sections });
+
+  return {
+    ...(sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),
+    ...(sourceSong?.chord_shapes ? { chord_shapes: sourceSong.chord_shapes } : {}),
+    ...(sourceSong?.album_cover_url ? { album_cover_url: sourceSong.album_cover_url } : {}),
+    ...(sourceSong?.created_at ? { created_at: sourceSong.created_at } : {}),
+    ...(sourceSong?.updated_at ? { updated_at: sourceSong.updated_at } : {}),
+    id,
+    title,
+    artist,
+    ...(tonality ? { tonality } : {}),
+    ...(capo ? { capo } : {}),
+    ...(bpm ? { bpm } : {}),
+    ...(tuning ? { tuning } : {}),
+    type: hasTab && !hasLyricsOrChords ? 'Tab' : 'Chords',
+    source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
+    user_owned: true,
+    status: 'draft',
+    ...(draft.body ? { raw_content: draft.body } : {}),
+    sections,
+  };
+}
+
+/**
+ * Normalizes a saved draft for the full SongPage reader, filling display
+ * fallbacks for blank title/artist and parsing sections from raw_content if needed.
+ */
+export function prepareSavedDraftForReader(song: Song): Song {
+  const sections =
+    song.sections && song.sections.length > 0
+      ? song.sections
+      : typeof song.raw_content === 'string' && song.raw_content.trim()
+        ? parseSongEditorBody(song.raw_content)
+        : song.sections ?? [];
+  const title = song.title?.trim() || 'Untitled draft';
+  const artist = song.artist?.trim() || 'Original';
+  const direction = songDirection({ ...song, title, artist, sections });
+
+  return {
+    ...song,
+    title,
+    artist,
+    sections,
+    source_font: song.source_font ?? (direction === 'rtl' ? 'cousine' : 'roboto-mono'),
+    user_owned: true,
+    status: 'draft',
   };
 }
 
