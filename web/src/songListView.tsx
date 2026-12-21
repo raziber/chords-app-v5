@@ -1,7 +1,7 @@
 import { FilterIcon, SortIcon } from './icons';
 import { SearchField } from './SharedUI';
 /** Provides reusable temporary search, sorting, and filtering for song collections. */
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Song, SongSource } from './types';
 import './song-list-view.css';
 
@@ -64,6 +64,15 @@ export function availableSongFilters(songs: Song[]) {
 export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters, searchable = true, showEmptyFilters = false }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void; searchable?: boolean; showEmptyFilters?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sortOpen) return;
+    const onPointer = (event: PointerEvent) => { if (!sortRef.current?.contains(event.target as Node)) setSortOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setSortOpen(false); };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
+  }, [sortOpen]);
   const filterPanelId = useId();
   if (!songs.length) return null;
   const options = availableSongFilters(songs);
@@ -85,7 +94,7 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
   return <section className="song-list-controls" aria-label="Song list controls">
     <div className="song-list-toolbar">
       {searchable && <div className="song-list-search-label"><SearchField className="song-list-search" label="Search in songs" placeholder="Title or artist" value={filters.search} onChange={value => filter('search', value)} clearLabel="Clear song search" /></div>}
-      <div className="song-list-sort"><button type="button" className="song-list-icon-button" aria-label="Sort songs" title="Sort" aria-expanded={sortOpen} aria-haspopup="menu" onClick={() => setSortOpen(!sortOpen)}><SortIcon /></button>{sortOpen && <div className="song-list-sort-menu" role="menu" aria-label="Sort songs">{([['default', defaultSortLabel], ['title', 'Title A\u2013Z'], ...(options.artists.length > 1 ? [['artist', 'Artist A\u2013Z']] : []), ...(options.keys.length > 1 ? [['key', 'Key A\u2013Z']] : []), ...(bpmCount > 1 ? [['bpm', 'BPM low\u2013high']] : [])] as [SongSort, string][]).map(([value, label]) => <button type="button" key={value} role="menuitemradio" aria-checked={sort === value} className={sort === value ? 'is-active' : undefined} onClick={() => { onSort(value); setSortOpen(false); }}>{label}</button>)}</div>}</div>
+      <div className="song-list-sort" ref={sortRef}><button type="button" className="song-list-icon-button" aria-label="Sort songs" title="Sort" aria-expanded={sortOpen} aria-haspopup="menu" onClick={() => setSortOpen(!sortOpen)}><SortIcon /></button>{sortOpen && <div className="song-list-sort-menu" role="menu" aria-label="Sort songs">{([['default', defaultSortLabel], ['title', 'Title A\u2013Z'], ...(options.artists.length > 1 ? [['artist', 'Artist A\u2013Z']] : []), ...(options.keys.length > 1 ? [['key', 'Key A\u2013Z']] : []), ...(bpmCount > 1 ? [['bpm', 'BPM low\u2013high']] : [])] as [SongSort, string][]).map(([value, label]) => <button type="button" key={value} role="menuitemradio" aria-checked={sort === value} className={sort === value ? 'is-active' : undefined} onClick={() => { onSort(value); setSortOpen(false); }}>{label}</button>)}</div>}</div>
       {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <button type="button" className="song-list-filter-trigger" aria-label="Filters" title="Filters" aria-expanded={filtersOpen} aria-controls={filterPanelId} onClick={() => setFiltersOpen(!filtersOpen)}><FilterIcon />{activeFacets.length > 0 && <b>{activeFacets.length}</b>}</button>}
     </div>
     {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <div id={filterPanelId} className="song-list-filter-panel" hidden={!filtersOpen}>
