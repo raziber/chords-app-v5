@@ -19,8 +19,9 @@ export function ShapeModal({
   select: (index: number) => void;
   close: () => void;
 }) {
-  const shape = shapes[index],
-    display = shape ? chordShapeDisplay(shape) : undefined;
+  const safeIndex = shapes.length ? Math.max(0, Math.min(index, shapes.length - 1)) : 0;
+  const shape = shapes[safeIndex];
+  const display = shape ? chordShapeDisplay(shape) : undefined;
   return (
     <DialogBackdrop close={close}>
       <div
@@ -34,35 +35,36 @@ export function ShapeModal({
         <p>CHORD</p>
         <h2>{title}</h2>
         <small className="chord-full-name">{shape?.name || title}</small>
-        <div className="chord-diagram-slot">
+        <div className="chord-diagram-slot" aria-busy={loading && !display ? true : undefined}>
           {display ? (
             <ChordDiagram title={title} display={display} />
+          ) : loading ? (
+            <div className="chord-diagram-placeholder" aria-hidden="true" />
           ) : (
-            <small>
-              {loading ? "Loading chord positions…" : "No fingering was supplied for this chord."}
-            </small>
+            <small>No fingering was supplied for this chord.</small>
           )}
         </div>
         <div className="shape-picker">
           <button
-            onClick={() => select(Math.max(0, index - 1))}
-            disabled={index === 0}
+            type="button"
+            onClick={() => select(Math.max(0, safeIndex - 1))}
+            disabled={safeIndex === 0}
             aria-label="Previous shape"
           >
             ‹
           </button>
           <span>
-            {shapes.length ? index + 1 : 0} / {shapes.length}
+            {shapes.length ? safeIndex + 1 : 0} / {shapes.length}
           </span>
           <button
-            onClick={() => select(Math.min(shapes.length - 1, index + 1))}
-            disabled={index >= shapes.length - 1}
+            type="button"
+            onClick={() => select(Math.min(shapes.length - 1, safeIndex + 1))}
+            disabled={safeIndex >= shapes.length - 1}
             aria-label="Next shape"
           >
             ›
           </button>
         </div>
-        <small className="chord-shape-status" role="status">{loading && shapes.length > 0 ? "Loading more positions…" : ""}</small>
       </div>
     </DialogBackdrop>
   );

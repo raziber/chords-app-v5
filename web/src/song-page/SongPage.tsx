@@ -1,6 +1,7 @@
 import { PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api } from "../api";
+import { api, isDemo } from "../api";
+import { chordShapeCache, prefetchSongChordShapes } from "./chordShapeCache";
 import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
@@ -185,10 +186,34 @@ export function SongPage({
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
   const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
+  const fetchChordShapes = (name: string): Promise<ChordShape[]> =>
+    chordShapeCache.load(
+      { chord: name, tuning, instrument },
+      () => api.shapes(name, tuning, activeSong.source_url, instrument) as Promise<ChordShape[]>,
+    );
+  const chordNamesKey = chordStrip.map((entry) => entry.name).join("\0");
+  useEffect(() => {
+    if (!sheetReady || isDemo || !chordNamesKey) return;
+    const chordNames = chordNamesKey.split("\0");
+    return prefetchSongChordShapes({
+      chords: chordNames,
+      embeddedShapes: activeSong.chord_shapes,
+      tuning,
+      instrument,
+      fetchShapes: (name) =>
+        api.shapes(name, tuning, activeSong.source_url, instrument) as Promise<ChordShape[]>,
+    });
+  }, [
+    sheetReady,
+    chordNamesKey,
+    activeSong.chord_shapes,
+    activeSong.source_url,
+    tuning,
+    instrument,
+  ]);
   const railChordLookup = (): RailChordLookup => ({
     embeddedFor: (name) => activeSong.chord_shapes?.[name] ?? [],
-    fetchShapes: async (name) =>
-      (await api.shapes(name, tuning, activeSong.source_url, instrument)) as ChordShape[],
+    fetchShapes: (name) => fetchChordShapes(name),
   });
   const handleTranspose = (nextSteps: number) => {
     if (nextSteps === steps) return;
@@ -218,26 +243,35 @@ export function SongPage({
       onError: (message) => latestLikeContext.current.onError(message),
     });
   };
-  const chooseShape = async (name: string, embedded: ChordShape[]) => {
+  const chooseShape = (name: string, embedded: ChordShape[]) => {
     const lookupId = ++shapeLookupId.current;
-    setShape({ name, data: mergeChordShapes(embedded, []), index: 0, loading: true });
-    try {
-      const catalog = (await api.shapes(
-        name,
-        tuning,
-        activeSong.source_url,
-        instrument,
-      )) as ChordShape[];
-      if (lookupId === shapeLookupId.current)
-        setShape((current) =>
-          current
-            ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false }
-            : current,
-        );
-    } catch {
-      if (lookupId === shapeLookupId.current)
-        setShape((current) => (current ? { ...current, loading: false } : current));
-    }
+    const resolved = chordShapeCache.resolveImmediate(
+      { chord: name, tuning, instrument },
+      embedded,
+    );
+    setShape({
+      name,
+      data: resolved.shapes,
+      index: 0,
+      loading: resolved.needsFetch,
+    });
+    if (!resolved.needsFetch) return;
+    void fetchChordShapes(name).then(
+      (catalog) => {
+        if (mountedRef.current && lookupId === shapeLookupId.current) {
+          setShape((current) =>
+            current
+              ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false }
+              : current,
+          );
+        }
+      },
+      () => {
+        if (mountedRef.current && lookupId === shapeLookupId.current) {
+          setShape((current) => (current ? { ...current, loading: false } : current));
+        }
+      },
+    );
   };
   return (
     <>
@@ -362,7 +396,7 @@ export function SongPage({
                             railChordLookup(),
                           );
                         } else {
-                          void chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
+                          chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
                         }
                       }}
                     >

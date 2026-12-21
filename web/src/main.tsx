@@ -21,6 +21,7 @@ import { TunerScreen } from './TunerScreen';
 import { TuningForkIcon } from './TuningForkIcon';
 import { catalogPlaylistHistoryState, playlistHistoryState, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop } from './navigation';
 import { openSongWithCache, songCache, songReaderKey, songStubFromLoaded } from './songCache';
+import { chordShapeCache } from './song-page/chordShapeCache';
 import { captureReaderPosition, getReaderDisplayPreferences, READER_HEADING_RANGE, READER_SIZE_RANGE, READER_SPACING_RANGES, readerDisplayPreferencesFrom, restoredReaderScrollY, saveReaderDisplayPreferences, type ReaderDisplayPreferences, type ReaderPositionSnapshot, type ReaderSpacing } from './readerDisplayPreferences';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import { useMobileHeaderScroll } from './useMobileHeaderScroll';
@@ -135,7 +136,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   useEffect(() => {
     if (cognitoEnabled && !isDemo) {
       let active = true;
-      const expired = () => { songCache.clear(); setSignedIn(false); };
+      const expired = () => { songCache.clear(); chordShapeCache.clear(); setSignedIn(false); };
       window.addEventListener('chords:session-expired', expired);
       setSessionRefresher(refreshCognitoSession);
       void restoreCognitoSession().then(async credential => {
@@ -157,7 +158,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     let pendingRefresh: ((credential?: string) => void) | undefined;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const promptGoogle = () => { if (shouldPromptGoogleOneTap(Boolean(getToken()), window.innerWidth)) window.google?.accounts.id.prompt(); };
-    const expired = () => { songCache.clear(); setSignedIn(false); promptGoogle(); };
+    const expired = () => { songCache.clear(); chordShapeCache.clear(); setSignedIn(false); promptGoogle(); };
     window.addEventListener('chords:session-expired', expired);
     if (isDemo || !import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) return () => window.removeEventListener('chords:session-expired', expired);
     setSessionRefresher(() => new Promise(resolve => {
@@ -202,7 +203,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   };
   const formatSongOpenError = (error: unknown) => {
     const message = error instanceof Error ? error.message : 'Could not open this song.';
-    if (message.includes('session expired')) { songCache.clear(); setToken(''); setSignedIn(false); }
+    if (message.includes('session expired')) { songCache.clear(); chordShapeCache.clear(); setToken(''); setSignedIn(false); }
     return message.includes('TAB4U_UNAVAILABLE') ? 'Tab4U is temporarily unavailable. Please try again.' : message.includes('CACHE_MISS') || message.includes('409') ? 'This version is not available in the web catalog yet.' : message;
   };
   const commitOpenedSong = (item: Song, loaded: Song, shown: Song, fallbackSongs?: Song[], queueSource?: string) => {
@@ -283,7 +284,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const songScript = song ? fontScriptForSong(song) : 'latin';
   const sessionPending = !sessionSettled && !signedIn;
   const needsAuth = showSignInGate({ demo: isDemo, signedIn, sessionPending, view });
-  const signOut = () => { songCache.clear(); if (cognitoEnabled) void clearCognitoSession().catch(() => setNotice('Could not revoke the remote session.')); else window.google?.accounts.id.disableAutoSelect(); setToken(''); setSignedIn(false); setNotice('Signed out.'); };
+  const signOut = () => { songCache.clear(); chordShapeCache.clear(); if (cognitoEnabled) void clearCognitoSession().catch(() => setNotice('Could not revoke the remote session.')); else window.google?.accounts.id.disableAutoSelect(); setToken(''); setSignedIn(false); setNotice('Signed out.'); };
   return <main>
     <header className={`app-header${headerHidden ? ' is-scroll-hidden' : ''}`}>
       <div className="brand-lockup"><button className="brand" aria-label="Chords home" onClick={goHomeFromLogo}><span className="brand-icon" aria-hidden="true"/>chords</button><small className="app-version" aria-label={`Version ${packageInfo.version}`}>v{packageInfo.version}</small></div>
