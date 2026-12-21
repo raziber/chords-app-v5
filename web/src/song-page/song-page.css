@@ -58,13 +58,13 @@
 @media(prefers-reduced-motion:reduce){.queue-backdrop,.queue-sheet{animation:none!important}}
 
 /* Song identity and reading layout */
-.song-page-hero{position:relative;display:flex;align-items:flex-end;gap:24px;min-height:285px;padding:48px 24px 24px;border-radius:8px 8px 0 0}
-.song-page-hero>.cover{width:210px;height:210px;flex:0 0 210px;border-radius:4px;font-size:80px;box-shadow:0 8px 28px #0006}
+.song-page-hero{position:relative;display:flex;align-items:center;gap:10px;min-height:0;padding:0;border-radius:0}
+.song-page-hero>.cover{width:40px;height:40px;flex:0 0 40px;border-radius:6px;font-size:17px}
 .song-page-hero-info{min-width:0;display:grid;gap:12px}.song-page-hero-info>span{font-size:13px;font-weight:700}.song-page-hero-info h1{font-size:clamp(36px,6vw,76px);line-height:1;letter-spacing:-.045em;margin:0;overflow-wrap:anywhere}.song-page-artist{width:max-content;max-width:100%;padding:0;text-align:left;font-weight:700}.song-page-artist:hover{text-decoration:underline}
 .song-page-back{position:absolute;top:12px;left:14px;width:32px;height:32px;border-radius:50%;background:#0006;font-size:26px;line-height:1}
 .song-page-actions{display:flex;align-items:center;gap:20px;padding:20px 24px 12px;background:linear-gradient(#312909,#1d1c14);min-height:74px}.song-page-actions>button{font-size:29px;color:#b9bcb4}.song-page-actions>button.liked{color:#ff8d98}.song-page-hero-actions{position:absolute;top:4px;right:14px;z-index:5}.song-page-hero-actions .personal-version-status{position:absolute;top:100%;right:0;width:max-content;max-width:min(280px,80vw);padding:8px;border-radius:8px;background:#242720;color:#f4f3ec}
 .song-page-content-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,30%);gap:24px;align-items:start}.song-page-artist-card{display:flex;align-items:center;gap:16px;width:100%;padding:16px;text-align:left;border-radius:8px;background:#1c1d19}.song-page-artist-card:hover{background:#292b25}.song-page-artist-card>span:last-child{display:grid;gap:4px;min-width:0}.song-page-artist-card strong{overflow-wrap:anywhere}.song-page-artist-card small{font-weight:700}.song-page-artist-avatar{display:grid;place-items:center;flex:0 0 64px;width:64px;height:64px;border-radius:50%;background:#48513a;color:var(--accent);font-size:28px;font-weight:800}
-@media(max-width:650px){.song-page-hero{min-height:0;gap:16px;padding:48px 16px 20px}.song-page-hero>.cover{width:112px;height:112px;flex-basis:112px;font-size:48px}.song-page-hero-info{gap:8px}.song-page-hero-info h1{font-size:clamp(28px,7vw,42px)}.song-page-actions{padding:14px 16px}.song-page-content-grid{grid-template-columns:minmax(0,1fr)}.song-page-artist-card{max-width:100%}}
+@media(max-width:650px){.song-page-hero-info{gap:8px}.song-page-hero-info h1{font-size:clamp(28px,7vw,42px)}.song-page-actions{padding:14px 16px}.song-page-content-grid{grid-template-columns:minmax(0,1fr)}.song-page-artist-card{max-width:100%}}
 
 /* Desktop song pages fill the main content area beside the shared sidebar. */
 @media(min-width:760px){.song-page-back{display:none}main:has(.song-page-layout){max-width:none}.content:has(.song-page-layout){max-width:none}.song-page-layout{position:relative;width:100%;margin:0}}

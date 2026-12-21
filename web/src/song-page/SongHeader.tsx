@@ -1,6 +1,5 @@
-/** Song identity and reader controls. Renders as a 48px top bar below 1024px and inside the right rail on wide desktop. */
+/** Reader controls and compact scroll-context header. Renders as a 48px sticky bar below 1024px and as a controls-only header inside the right rail on wide desktop. */
 import { type Dispatch, type SetStateAction, type ReactNode } from "react";
-import { SongCover } from "../SongCover";
 import { HeartIcon, DownIcon, UpIcon } from "../icons";
 import type { MetronomePresentation } from "../Metronome";
 import { notesInKey } from "../music";
@@ -11,7 +10,6 @@ type Props = {
   actions: ReactNode;
   activeSong: Song;
   onBack: () => void;
-  onArtist: (artist: string) => void;
   displayedKey?: string;
   keyNotes?: string[];
   tuning?: string;
@@ -41,7 +39,6 @@ export function SongHeader({
   actions,
   activeSong,
   onBack,
-  onArtist,
   displayedKey,
   keyNotes,
   tuning,
@@ -70,6 +67,7 @@ export function SongHeader({
   const resolvedKeyNotes = keyNotes ?? (displayedKey ? notesInKey(displayedKey) : []);
   const hasKeyNotes = Boolean(displayedKey && resolvedKeyNotes.length > 0);
   const hasCapo = typeof activeSong.capo === "number" && activeSong.capo > 0;
+  const inRail = metronomePresentation === "rail";
   const summary = hasCapo ? `${displayedKey ?? "Key"} · C${activeSong.capo}` : (displayedKey ?? "Key");
   const transposeLabel = `Transpose ${steps > 0 ? "+" : ""}${steps} semitones`;
   const toggleKeyNotes = () => {
@@ -101,19 +99,12 @@ export function SongHeader({
         <button className="song-page-back" onClick={onBack} aria-label="Back">
           &#8249;
         </button>
-        <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
-        <div className="song-page-header-id">
-          <h1>{activeSong.title}</h1>
-          {draftLabel && <span className="meta-badge is-draft song-page-draft-badge">{draftLabel}</span>}
-          <span className="header-sep" aria-hidden="true">·</span>
-          <button
-            type="button"
-            className="song-page-artist"
-            onClick={() => onArtist(activeSong.artist)}
-          >
-            {activeSong.artist}
-          </button>
-        </div>
+        {!inRail && (
+          <div className="song-page-header-id">
+            <span className="song-page-header-title">{activeSong.title}</span>
+            {draftLabel && <span className="meta-badge is-draft song-page-draft-badge">{draftLabel}</span>}
+          </div>
+        )}
         <div className="song-page-header-controls">
           {queueControls}
           {transposePill}

@@ -718,44 +718,25 @@ main:has(.song-page-layout) .app-header {
   flex: none;
 }
 
-.song-page-header .cover {
-  width: 28px;
-  height: 28px;
-  flex-basis: 28px;
-  border-radius: var(--radius-token);
-}
-
 .song-page-header-id {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-width: 0;
   flex: 1;
 }
 
-.song-page-header-id h1 {
+.song-page-header-id .song-page-header-title {
   margin: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
   color: var(--ink-bright);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
-}
-
-.song-page-header-id .song-page-artist {
-  display: none;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.song-page-header-id .header-sep {
-  display: none;
-  color: var(--subtle);
 }
 
 .song-page-hero-actions {
@@ -1305,11 +1286,6 @@ main:has(.song-page-layout) .app-header {
 }
 
 @media (min-width: 640px) {
-  .song-page-header-id .song-page-artist,
-  .song-page-header-id .header-sep {
-    display: inline;
-  }
-
   .song-page-header-controls {
     display: flex;
   }
@@ -1554,9 +1530,9 @@ main .nav > button {
   }
 }
 
-/* Wide desktop (>=1024px): keep the 240px left sidebar, start the song sheet at the
-   top of the center column, and dock song identity, controls, notes, chords, and
-   metronome inside a permanent full-height sticky right rail. */
+/* Wide desktop (>=1024px): keep the 240px left sidebar, start the song hero and
+   sheet near the top of the center column, and dock controls, notes, chords,
+   strumming, and metronome inside a permanent full-height sticky right rail. */
 @media (min-width: 1024px) {
   main:has(.song-page-layout) {
     padding-right: 0;
@@ -1575,7 +1551,7 @@ main .nav > button {
   .song-page-body {
     grid-area: body;
     min-width: 0;
-    padding: 20px 24px 40px 0;
+    padding: 12px 24px 40px 0;
   }
 
   .song-page-rail {
@@ -1599,13 +1575,12 @@ main .nav > button {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "back version actions"
-      "cover identity identity"
       "controls controls controls";
     align-items: center;
-    gap: 12px 10px;
+    gap: 10px;
     height: auto;
     min-height: 0;
-    padding: 14px 16px 16px;
+    padding: 12px 16px 14px;
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1636,43 +1611,9 @@ main .nav > button {
     top: calc(100% + 4px);
   }
 
-  .song-page-rail .song-page-header .cover {
-    grid-area: cover;
-    width: 44px;
-    height: 44px;
-    flex-basis: 44px;
-    align-self: start;
-  }
-
+  .song-page-rail .song-page-header .cover,
   .song-page-rail .song-page-header-id {
-    grid-area: identity;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .song-page-rail .song-page-header-id h1 {
-    width: 100%;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    overflow-wrap: anywhere;
-    unicode-bidi: plaintext;
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1.25;
-  }
-
-  .song-page-rail .song-page-header-id .header-sep {
     display: none;
-  }
-
-  .song-page-rail .song-page-header-id .song-page-artist {
-    display: block;
-    max-width: 100%;
-    font-size: 13px;
   }
 
   .song-page-rail .song-page-header-controls {
@@ -1681,7 +1622,6 @@ main .nav > button {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding-top: 4px;
   }
 
   .song-page-rail .song-page-header-controls .queue-controls {
@@ -2652,17 +2592,86 @@ header.app-header::before {
   }
 }
 
-/* Non-sticky title block: in-flow after the header on small screens, and at
-   the top of the song body column on wide screens (rail copy hidden there). */
-.song-page-hero{display:flex;align-items:center;gap:14px;margin:14px 16px 4px}
-.song-page-hero img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
-.song-page-hero h1{margin:0;font-size:22px;line-height:1.15}
-.song-page-hero p{margin:2px 0 0;color:var(--subtle,#a5a79e);font-size:14px}
-.song-page-hero--body{display:none}
-@media(min-width:1024px){
-  .song-page-rail .song-page-hero{display:none}
-  .song-page-hero--body{display:flex;margin:2px 0 18px}
-  .song-page-hero--body img{width:64px;height:64px}
-  .song-page-hero--body h1{font-size:28px}
-  .song-page-hero--body p{font-size:15px}
+/* Compact non-sticky song hero: in-flow after the sticky bar below 1024px,
+   and at the top of the song body column on wide desktop (>=1024px). */
+.song-page-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 0;
+  margin: 8px 16px 4px;
+  border-radius: 0;
+}
+
+.song-page-hero > .cover {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: var(--radius-control);
+  font-size: 17px;
+  box-shadow: none;
+}
+
+.song-page-hero-text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.song-page-hero h1 {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink-bright);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
+.song-page-hero .song-page-artist {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
+.song-page-hero .song-page-artist:hover,
+.song-page-hero .song-page-artist:focus-visible {
+  color: var(--amber-bright);
+}
+
+.song-page-hero--body {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .song-page-rail .song-page-hero {
+    display: none;
+  }
+
+  .song-page-hero--body {
+    display: flex;
+    gap: 12px;
+    max-width: 56rem;
+    margin: 0 auto 10px;
+  }
+
+  .song-page-hero--body > .cover {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+    font-size: 18px;
+  }
+
+  .song-page-hero--body h1 {
+    font-size: 20px;
+  }
 }

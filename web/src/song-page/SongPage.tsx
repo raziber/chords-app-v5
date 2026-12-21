@@ -24,6 +24,7 @@ import {
 } from "./songPageUtils";
 
 import { ArtistScreen } from "../ArtistScreen";
+import { SongCover } from "../SongCover";
 import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
@@ -290,6 +291,21 @@ export function SongPage({
       },
     );
   };
+  const renderHero = (className: string) => (
+    <div className={className}>
+      <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
+      <div className="song-page-hero-text">
+        <h1>{activeSong.title}</h1>
+        <button
+          type="button"
+          className="song-page-artist"
+          onClick={() => onArtist(activeSong.artist)}
+        >
+          {activeSong.artist}
+        </button>
+      </div>
+    </div>
+  );
   return (
     <>
       <div
@@ -411,7 +427,6 @@ export function SongPage({
           }
           activeSong={activeSong}
           onBack={onBack}
-          onArtist={onArtist}
           displayedKey={displayedKey}
           keyNotes={keyNotes}
           tuning={tuning}
@@ -424,13 +439,7 @@ export function SongPage({
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
           />
-          <div className="song-page-hero">
-            {activeSong.album_cover_url ? <img src={activeSong.album_cover_url} alt="" /> : null}
-            <div>
-              <h1>{activeSong.title}</h1>
-              <p>{activeSong.artist}</p>
-            </div>
-          </div>
+          {!railLayout && renderHero("song-page-hero")}
           {showTuningNotes && tuning && (
             <div className="key-notes song-header-key-notes" aria-label={`Notes in ${tuning} tuning`}>
               <small>{tuning}</small>
@@ -499,13 +508,7 @@ export function SongPage({
           />
         </aside>
         <div className="song-page-body">
-          <div className="song-page-hero song-page-hero--body">
-            {activeSong.album_cover_url ? <img src={activeSong.album_cover_url} alt="" /> : null}
-            <div>
-              <h1>{activeSong.title}</h1>
-              <p>{activeSong.artist}</p>
-            </div>
-          </div>
+          {renderHero("song-page-hero song-page-hero--body")}
           {isDraft && (
             <div className="song-page-draft-banner" role="status">
               <div className="song-page-draft-banner-text">

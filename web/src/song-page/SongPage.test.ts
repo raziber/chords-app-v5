@@ -260,9 +260,9 @@ describe('personal version menu actions', () => {
     // Edit my version delegates to the full editor when the parent provides it.
     expect(personalToolsSource).toContain('onEditPersonalVersion(song)');
     // Non-sticky title hero: rail copy for small screens, body-column copy for wide.
-    expect(emberCss).toContain('.song-page-hero--body{display:none}');
-    expect(emberCss).toContain('.song-page-rail .song-page-hero{display:none}');
-    expect(emberCss).toContain('.song-page-hero--body{display:flex;');
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*none;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-rail \.song-page-hero\s*\{\s*display:\s*none;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*flex;/);
   });
 });
 
@@ -320,7 +320,6 @@ function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
     actions: null,
     activeSong: { id: '1', title: 'Song', artist: 'Artist' },
     onBack: () => undefined,
-    onArtist: () => undefined,
     displayedKey: 'D',
     bpm: 100,
     showMetronome: false,
@@ -777,6 +776,92 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-rail \.key-notes\.song-header-key-notes\s*\{[^}]*position:\s*static;/);
     expect(emberCss).toMatch(/\.song-page-rail \.metronome-panel\s*\{[^}]*position:\s*relative;[^}]*border-left:\s*0;/);
     expect(emberCss).not.toContain('.has-metronome-panel');
+  });
+
+  it('omits song title, artist, and cover from the wide-desktop rail header while keeping controls and compact mobile scroll title', () => {
+    const activeSong = {
+      id: 'rail-id-1',
+      title: 'Hotel California',
+      artist: 'Eagles',
+      capo: 2,
+      album_cover_url: 'https://example.com/cover.jpg',
+    };
+    const railMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+      activeSong,
+      metronomePresentation: 'rail',
+      tuning: 'Standard',
+      actions: createElement('button', { type: 'button', 'aria-label': 'Song menu' }, '...'),
+      queueControls: createElement('div', { className: 'queue-controls' }, 'Q'),
+      mobileToolsOpen: false,
+    })));
+
+    expect(railMarkup).not.toContain('Hotel California');
+    expect(railMarkup).not.toContain('Eagles');
+    expect(railMarkup).not.toContain('song-page-header-id');
+    expect(railMarkup).not.toContain('class="cover');
+    expect(railMarkup).not.toContain('<h1');
+    expect(railMarkup).toContain('aria-label="Back"');
+    expect(railMarkup).toContain('class="app-version"');
+    expect(railMarkup).toContain('aria-label="Song menu"');
+    expect(railMarkup).toContain('class="queue-controls"');
+    expect(railMarkup).toContain('aria-label="Transpose"');
+    expect(railMarkup).toContain('aria-label="Capo 2"');
+    expect(railMarkup).toContain('aria-label="Lyric size"');
+    expect(railMarkup).toContain('aria-label="Like song"');
+    expect(railMarkup).toContain('>100 BPM</button>');
+    expect(railMarkup).toContain('>Standard</button>');
+
+    const mobileMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+      activeSong,
+      metronomePresentation: 'modal',
+      draftLabel: 'Draft',
+      mobileToolsOpen: false,
+    })));
+
+    expect(mobileMarkup).toContain('<span class="song-page-header-title">Hotel California</span>');
+    expect(mobileMarkup).toContain('song-page-draft-badge">Draft<');
+    expect(mobileMarkup).not.toContain('class="cover');
+    expect(mobileMarkup).not.toContain('Eagles');
+    expect(mobileMarkup).not.toContain('<h1');
+  });
+
+  it('keeps the song hero compact without duplicating identity in the wide-desktop rail', () => {
+    const song = {
+      id: 'hero-1',
+      title: 'Hotel California',
+      artist: 'Eagles',
+      album_cover_url: 'https://example.com/cover.jpg',
+      sections: [{ name: 'Intro', lines: [{ type: 'chords' as const, chords: [{ chord: 'Bm', position: 0 }] }] }],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song,
+      originalSong: song,
+    }));
+
+    const bodyStart = markup.indexOf('<div class="song-page-body">');
+    const bodyMarkup = markup.slice(bodyStart);
+    expect(bodyMarkup).toContain('class="song-page-hero song-page-hero--body"');
+    expect(bodyMarkup).toContain('<img src="https://example.com/cover.jpg"');
+    expect(bodyMarkup).toContain('<h1>Hotel California</h1>');
+    expect(bodyMarkup).toContain('class="song-page-artist">Eagles</button>');
+
+    expect(songPageCss).not.toContain('min-height:285px');
+    expect(songPageCss).toMatch(/\.song-page-hero\{[^}]*min-height:0;padding:0/);
+    expect(emberCss).toMatch(
+      /\.song-page-rail \.song-page-header\s*\{[^}]*grid-template-areas:\s*"back version actions"\s*"controls controls controls";/,
+    );
+    expect(emberCss).not.toContain('"cover identity identity"');
+    expect(emberCss).toMatch(
+      /\.song-page-rail \.song-page-header \.cover,\s*\.song-page-rail \.song-page-header-id\s*\{\s*display:\s*none;\s*\}/,
+    );
+    expect(emberCss).toMatch(/\.song-page-hero\s*\{[^}]*min-height:\s*0;[^}]*padding:\s*0;[^}]*margin:\s*8px 16px 4px;/);
+    expect(emberCss).toMatch(/\.song-page-hero > \.cover\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;/);
+    expect(emberCss).toMatch(/\.song-page-hero h1\s*\{[^}]*font-size:\s*19px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{[^}]*display:\s*flex;[^}]*margin:\s*0 auto 10px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body > \.cover\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body h1\s*\{\s*font-size:\s*20px;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-body\s*\{[^}]*padding:\s*12px 24px 40px 0;/);
   });
 });
 
