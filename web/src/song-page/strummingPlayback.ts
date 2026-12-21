@@ -18,15 +18,15 @@
  * Audio synthesis invariants:
  * - Zero external audio assets; all strokes are synthesized via WebAudio.
  * - Downstrokes (`1`) combine a warm low-mid body thump, 6 staggered low-to-high damped
- *   string plucks, and a bandpass-filtered noise sweep rising low-to-high.
+ *   string plucks, and a bandpass-filtered noise sweep rising low-to-high; accented downstrokes
+ *   (`3`) boost gain (`1.3x`).
  * - Upstrokes (`101`) use shorter, brighter, reverse-staggered upper-string plucks and a
  *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.3x`) and
  *   top-end presence.
- * - Muted downstrokes (`3`) synthesize a percussive guitar chuck (damped palm thump plus a
- *   snappy mid-high muted-string noise burst, with no ringing string oscillators).
  * - Rests (`202`, `201`, `203`) and pauses (`2`) schedule silence (no audio nodes).
- * - Unrecognized stroke codes (`unknown`, rendered as an `x` mark) schedule a short, soft
- *   palm-muted percussive tick.
+ * - Muted downstrokes (`muted-down`) and unrecognized stroke codes (`unknown`) synthesize a
+ *   percussive guitar chuck (damped palm thump plus a snappy mid-high muted-string noise burst,
+ *   with no ringing string oscillators).
  * - Beat 1 of each bar receives a subtle accent (`1.25x`).
  * - Master gain (`MASTER_GAIN_LEVEL = 1.15`) and a protective soft-knee dynamics compressor
  *   (`COMPRESSOR_CONFIG`) keep loudness balanced with the metronome while preventing clipping.
@@ -301,7 +301,7 @@ export function scheduleStrumStroke(
   when: number,
   options: ScheduleStrokeOptions,
 ): boolean {
-  if (stroke === "rest" || stroke === "pause") return false;
+  if (stroke === "rest" || stroke === "pause" || stroke === "unknown") return false;
 
   const noiseBuffer = options.noiseBuffer ?? getContextAudioBus(context).noiseBuffer;
   const accent = options.isBarDownbeat ? 1.25 : 1.0;
@@ -365,40 +365,21 @@ export function scheduleStrumStroke(
     return true;
   }
 
-  if (stroke === "muted-down") {
-    // Muted/chuck downstroke (code 3): damped palm thump plus crisp muted-string noise burst.
-    scheduleBodyThump(context, destination, when, {
-      startHz: 190,
-      endHz: 85,
-      peakGain: 0.24 * accent,
-      duration: 0.038,
-    });
-    scheduleNoiseBrush(context, destination, noiseBuffer, when, {
-      startHz: 2200,
-      endHz: 1350,
-      q: 1.5,
-      peakGain: 0.34 * accent,
-      attack: 0.003,
-      duration: 0.034,
-      offset: noiseOffset,
-    });
-    return true;
-  }
-
-  // Unrecognized UG stroke code (rendered as an x mark): short, soft palm-muted percussive tick.
+  // Muted/chuck downstroke (including unrecognized UG stroke codes): damped palm thump
+  // plus crisp muted-string noise burst.
   scheduleBodyThump(context, destination, when, {
-    startHz: 135,
-    endHz: 80,
-    peakGain: 0.09 * accent,
-    duration: 0.028,
+    startHz: 190,
+    endHz: 85,
+    peakGain: 0.24 * accent,
+    duration: 0.038,
   });
   scheduleNoiseBrush(context, destination, noiseBuffer, when, {
-    startHz: 1500,
-    endHz: 1200,
-    q: 2.5,
-    peakGain: 0.12 * accent,
+    startHz: 2200,
+    endHz: 1350,
+    q: 1.5,
+    peakGain: 0.34 * accent,
     attack: 0.003,
-    duration: 0.026,
+    duration: 0.034,
     offset: noiseOffset,
   });
   return true;

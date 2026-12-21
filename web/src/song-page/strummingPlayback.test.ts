@@ -457,7 +457,7 @@ describe("scheduleStrumStroke", () => {
     expect(paramValue(bandpass!.frequency.events[1])).toBe(2100);
   });
 
-  it("schedules silence for rests and a soft muted tick for unknown stroke codes", () => {
+  it("schedules silence for rests, pauses, and unknown stroke codes, and a percussive muted chuck for muted-down strokes", () => {
     const restContext = new MockAudioContext();
     const destination = new MockNode();
     const noiseBuffer = restContext.createBuffer(1, 4096, 44_100);
@@ -469,23 +469,66 @@ describe("scheduleStrumStroke", () => {
         noiseBuffer,
       }),
     ).toBe(false);
+    expect(
+      scheduleStrumStroke(restContext, destination, "pause", 1.0, {
+        isBarDownbeat: false,
+        slotDuration: 0.4,
+        noiseBuffer,
+      }),
+    ).toBe(false);
+    expect(
+      scheduleStrumStroke(restContext, destination, "unknown", 1.0, {
+        isBarDownbeat: false,
+        slotDuration: 0.4,
+        noiseBuffer,
+      }),
+    ).toBe(false);
     expect(restContext.oscillators).toHaveLength(0);
     expect(restContext.bufferSources).toHaveLength(0);
     expect(restContext.gains).toHaveLength(0);
 
-    const unknownContext = new MockAudioContext();
-    const unknownBuffer = unknownContext.createBuffer(1, 4096, 44_100);
+    const mutedContext = new MockAudioContext();
+    const mutedBuffer = mutedContext.createBuffer(1, 4096, 44_100);
     expect(
-      scheduleStrumStroke(unknownContext, destination, "unknown", 1.0, {
+      scheduleStrumStroke(mutedContext, destination, "muted-down", 1.0, {
         isBarDownbeat: false,
         slotDuration: 0.4,
-        noiseBuffer: unknownBuffer,
+        noiseBuffer: mutedBuffer,
       }),
     ).toBe(true);
-    expect(unknownContext.oscillators).toHaveLength(1);
-    expect(unknownContext.bufferSources).toHaveLength(1);
-    const tickNoiseGain = paramValue(unknownContext.gains[1].gain.events[1]);
-    expect(tickNoiseGain).toBeCloseTo(0.12, 5);
+    expect(mutedContext.oscillators).toHaveLength(1);
+    expect(mutedContext.bufferSources).toHaveLength(1);
+    expect(paramValue(mutedContext.gains[0].gain.events[1])).toBeCloseTo(0.24, 5);
+    expect(paramValue(mutedContext.gains[1].gain.events[1])).toBeCloseTo(0.34, 5);
+    const bandpass = mutedContext.filters.find((filter) => filter.type === "bandpass");
+    expect(bandpass).toBeDefined();
+    expect(paramValue(bandpass!.frequency.events[0])).toBe(2200);
+    expect(paramValue(bandpass!.frequency.events[1])).toBe(1350);
+  });
+
+  it("accents accented-down strokes by 1.3x compared to standard downstrokes", () => {
+    const standard = new MockAudioContext();
+    const accented = new MockAudioContext();
+    const destination = new MockNode();
+
+    scheduleStrumStroke(standard, destination, "down", 1.0, {
+      isBarDownbeat: false,
+      slotDuration: 0.4,
+      noiseBuffer: standard.createBuffer(1, 4096, 44_100),
+    });
+    scheduleStrumStroke(accented, destination, "accented-down", 1.0, {
+      isBarDownbeat: false,
+      slotDuration: 0.4,
+      noiseBuffer: accented.createBuffer(1, 4096, 44_100),
+    });
+
+    expect(accented.oscillators).toHaveLength(7);
+    const standardBodyPeak = paramValue(standard.gains[0].gain.events[1])!;
+    const accentedBodyPeak = paramValue(accented.gains[0].gain.events[1])!;
+    expect(accentedBodyPeak).toBeCloseTo(standardBodyPeak * 1.3, 5);
+    const standardNoisePeak = paramValue(standard.gains[standard.gains.length - 1].gain.events[1])!;
+    const accentedNoisePeak = paramValue(accented.gains[accented.gains.length - 1].gain.events[1])!;
+    expect(accentedNoisePeak).toBeCloseTo(standardNoisePeak * 1.3, 5);
   });
 
   it("accents beat 1 slightly compared to non-downbeat slots", () => {

@@ -174,7 +174,8 @@
   gap: 8px 6px;
 }
 
-.strumming-bar.is-dense.is-quad .strumming-beat-slots {
+.strumming-bar.is-dense.is-quad .strumming-beat-slots,
+.strumming-bar.is-dense.is-quad .strumming-beat-brackets {
   gap: 1px;
 }
 
@@ -184,14 +185,14 @@
 }
 
 .strumming-bar.is-dense.is-quad .strumming-arrow-svg,
-.strumming-bar.is-dense.is-quad .strumming-pause-mark,
-.strumming-bar.is-dense.is-quad .strumming-muted-mark {
+.strumming-bar.is-dense.is-quad .strumming-pause-mark {
   width: 10px;
   height: 15px;
 }
 
 .strumming-bar.is-dense.is-quad .strumming-muted-down-svg,
-.strumming-accented-down-svg {
+.strumming-bar.is-dense.is-quad .strumming-accented-down-svg,
+.strumming-bar.is-dense.is-quad .strumming-accented-up-svg {
   width: 10px;
   height: 20px;
   margin-top: -5px;
@@ -255,12 +256,14 @@
 }
 
 .strumming-muted-down-svg,
-.strumming-accented-down-svg {
+.strumming-accented-down-svg,
+.strumming-accented-up-svg {
   height: 22px;
   margin-top: -6px;
 }
 
-.strumming-mute-x {
+.strumming-mute-x,
+.strumming-accent-mark {
   stroke: var(--ink-bright);
   stroke-width: 1.7;
   transition: stroke 60ms ease;
@@ -268,7 +271,8 @@
 
 .strumming-slot--down .strumming-arrow,
 .strumming-slot--accented-down .strumming-arrow,
-.strumming-slot--muted-down .strumming-arrow {
+.strumming-slot--muted-down .strumming-arrow,
+.strumming-slot--unknown .strumming-arrow {
   color: var(--amber-bright);
 }
 
@@ -277,16 +281,15 @@
   color: var(--ink-bright);
 }
 
-.strumming-slot--accented-up .strumming-arrow-svg {
-  stroke-width: 2.15;
-}
-
 .strumming-slot.is-current .strumming-arrow-svg {
   transform: scale(1.14);
   stroke-width: 2.25;
 }
 
-.strumming-slot--muted-down.is-current .strumming-mute-x {
+.strumming-slot--muted-down.is-current .strumming-mute-x,
+.strumming-slot--unknown.is-current .strumming-mute-x,
+.strumming-slot--accented-down.is-current .strumming-accent-mark,
+.strumming-slot--accented-up.is-current .strumming-accent-mark {
   stroke: var(--amber-bright);
 }
 
@@ -302,8 +305,7 @@
   background: var(--amber-bright);
 }
 
-.strumming-pause-mark,
-.strumming-muted-mark {
+.strumming-pause-mark {
   display: block;
   width: 11px;
   height: 16px;
@@ -314,8 +316,7 @@
   transition: transform 60ms ease, stroke 60ms ease;
 }
 
-.strumming-slot--pause.is-current .strumming-pause-mark,
-.strumming-slot--unknown.is-current .strumming-muted-mark {
+.strumming-slot--pause.is-current .strumming-pause-mark {
   stroke: var(--amber-bright);
   transform: scale(1.14);
   stroke-width: 2.25;
@@ -342,12 +343,25 @@
   font-weight: 700;
 }
 
+.strumming-beat-brackets {
+  display: grid;
+  grid-template-columns: repeat(var(--beat-slots, 1), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-beat-brackets > .strumming-beat-bracket {
+  grid-column: span var(--bracket-slots, 2);
+  min-width: 0;
+}
+
 .strumming-beat-bracket {
   box-sizing: border-box;
   display: block;
   height: 6px;
   margin: 2px 0 0;
-  margin-inline: calc(50% / var(--beat-slots, 2) - 1px);
+  margin-inline: calc(50% / var(--bracket-slots, var(--beat-slots, 2)) - 1px);
   border-left: 1.25px solid var(--strumming-beam-color);
   border-right: 1.25px solid var(--strumming-beam-color);
   border-bottom: 2px solid var(--strumming-beam-color);
@@ -377,7 +391,7 @@
   gap: 3px;
   height: 10px;
   margin: 1px 0 0;
-  margin-inline: calc(50% / var(--beat-slots, 3) - 3px);
+  margin-inline: calc(50% / var(--bracket-slots, var(--beat-slots, 3)) - 3px);
   border: 0;
   border-radius: 0;
   background: none;
@@ -417,14 +431,13 @@
   .strumming-slot,
   .strumming-arrow-svg,
   .strumming-mute-x,
-  .strumming-pause-mark,
-  .strumming-muted-mark {
+  .strumming-accent-mark,
+  .strumming-pause-mark {
     transition: none;
   }
 
   .strumming-slot.is-current .strumming-arrow-svg,
-  .strumming-slot--pause.is-current .strumming-pause-mark,
-  .strumming-slot--unknown.is-current .strumming-muted-mark {
+  .strumming-slot--pause.is-current .strumming-pause-mark {
     transform: none;
   }
 }
@@ -451,9 +464,4 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-}
-
-.strumming-accent-mark {
-  stroke: var(--ink-bright);
-  stroke-width: 1.7;
 }

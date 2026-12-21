@@ -43,7 +43,7 @@ const seasideVariationPattern: StrummingPattern = {
   measures: [
     1, 202, 202, 202, 202, 101,
     1, 202, 101, 202, 1, 101,
-    2, 202, 202, 202, 202, 101,
+    1001, 202, 202, 202, 202, 101,
     1, 202, 101, 202, 1, 101,
   ],
 };
@@ -67,7 +67,7 @@ describe("deriveCountLabels", () => {
     expect(deriveCountLabels(16, false)).toEqual({
       labels: ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"],
       beatSize: 4,
-      bracketSize: 4,
+      bracketSize: 2,
       isTripletBracket: false,
       beamStyle: "double",
     });
@@ -138,7 +138,7 @@ describe("deriveCountLabels", () => {
     expect(deriveCountLabels(12, false)).toEqual({
       labels: ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a"],
       beatSize: 4,
-      bracketSize: 4,
+      bracketSize: 2,
       isTripletBracket: false,
       beamStyle: "double",
     });
@@ -170,16 +170,18 @@ describe("decodeStrumStroke", () => {
   it("maps observed and inferred UG stroke codes explicitly", () => {
     expect(decodeStrumStroke(STRUM_CODE.DOWN)).toBe("down");
     expect(decodeStrumStroke(STRUM_CODE.UP)).toBe("up");
-    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.MUTED_DOWN)).toBe("muted-down");
-    expect(decodeStrumStroke(STRUM_CODE.PAUSE)).toBe("pause");
+    expect(decodeStrumStroke(2)).toBe("muted-down");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_DOWN)).toBe("accented-down");
+    expect(decodeStrumStroke(3)).toBe("accented-down");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.REST)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_DOWN)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_MUTED)).toBe("rest");
   });
 
-  it("maps unrecognized codes and non-numeric values to unknown without throwing", () => {
-    for (const code of [0, 4, 102, 103, 999, -1, Number.NaN, null, undefined, "1"]) {
+  it("maps unrecognized codes (including 1001) and non-numeric values to unknown without throwing", () => {
+    for (const code of [0, 4, 102, 103, 999, 1001, -1, Number.NaN, null, undefined, "1"]) {
       expect(decodeStrumStroke(code)).toBe("unknown");
     }
   });
@@ -345,6 +347,36 @@ describe("normalizeStrummingPatterns", () => {
     expect(twoTripletEighthBars.bars[0].slotCount).toBe(12);
     expect(twoTripletEighthBars.bars[1].slotCount).toBe(12);
   });
+
+  it("keeps 4 four-slot beats with bracketSize 2 and beat-only downbeats for straight denominator 16", () => {
+    const normalized = normalizeStrummingPattern({
+      part: "Main Pattern",
+      denominator: 16,
+      bpm: 111,
+      is_triplet: false,
+      measures: [
+        1, 202, 202, 202,
+        3, 202, 202, 101,
+        1, 202, 101, 202,
+        3, 202, 101, 202,
+      ],
+    })!;
+    expect(normalized.bars).toHaveLength(1);
+    const bar = normalized.bars[0];
+    expect(bar.beatSize).toBe(4);
+    expect(bar.bracketSize).toBe(2);
+    expect(bar.beamStyle).toBe("double");
+    expect(bar.isTripletBracket).toBe(false);
+    expect(bar.beats).toHaveLength(4);
+    expect(bar.beats.every((beat) => beat.slots.length === 4)).toBe(true);
+
+    const flatSlots = bar.beats.flatMap((beat) => beat.slots);
+    expect(flatSlots.filter((slot) => slot.isDownbeat).map((slot) => slot.index)).toEqual([
+      0, 4, 8, 12,
+    ]);
+    expect(flatSlots[4].stroke).toBe("accented-down");
+    expect(flatSlots[12].stroke).toBe("accented-down");
+  });
 });
 
 describe("describeStrummingPattern and play labels", () => {
@@ -362,7 +394,7 @@ describe("describeStrummingPattern and play labels", () => {
       measures: [1, 3, 2, 101, 1101, 201, 202, 203, 999],
     })!;
     expect(describeStrummingPattern(allStrokeKinds)).toBe(
-      "Bridge strumming: bar 1: down, muted down, pause, up, accented up, rest, rest, rest; bar 2: muted",
+      "Bridge strumming: bar 1: down, accented down, muted down, up, accented up, rest, rest, rest; bar 2: pause",
     );
 
     const multiBar = normalizeStrummingPattern({
@@ -441,33 +473,78 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     ).toBe(4);
   });
 
-  it("renders muted downstrokes (code 3) as x above down arrow with single beams for eighth patterns", () => {
+  it("renders accented downstrokes (code 3) as > above down arrow with 8 double-beam brackets per den16 bar", () => {
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
         strummings: [
           {
-            part: "Verse",
-            denominator: 8,
-            bpm: 128,
+            part: "Main Pattern",
+            denominator: 16,
+            bpm: 111,
             is_triplet: false,
-            measures: [1, 202, 3, 202, 1, 101, 3, 101],
+            measures: [
+              1, 202, 202, 202,
+              3, 202, 202, 101,
+              1, 202, 101, 202,
+              3, 202, 101, 202,
+            ],
           },
         ],
+        playbackState: { playingIndex: 0, activeSlotIndex: 4 },
       }),
     );
 
     expect(markup).toContain(
-      'aria-label="Verse strumming, 128 bpm: down, rest, muted down, rest, down, up, muted down, up"',
+      'aria-label="Main Pattern strumming, 111 bpm: down, rest, rest, rest, accented down, rest, rest, up, down, rest, up, rest, accented down, rest, up, rest"',
+    );
+    expect(markup.match(/class="strumming-slot strumming-slot--accented-down\b/g)?.length).toBe(2);
+    expect(markup.match(/strumming-slot--[a-z-]+ is-current/g)).toEqual([
+      "strumming-slot--accented-down is-current",
+    ]);
+    expect(markup.match(/class="strumming-arrow-svg strumming-accented-down-svg"/g)?.length).toBe(2);
+    expect(markup.match(/class="strumming-accent-mark"/g)?.length).toBe(2);
+    expect(markup.match(/class="strumming-beat-brackets"/g)?.length).toBe(4);
+    expect(
+      markup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--double"><\/span>/g)?.length,
+    ).toBe(8);
+    expect(markup.match(/class="strumming-count is-downbeat"/g)?.length).toBe(4);
+  });
+
+  it("renders muted downstrokes (code 2) as x above down arrow on beats 2 and 4 with 4 single-beam brackets for den8", () => {
+    const finneasEighths: StrummingPattern = {
+      part: "Verse",
+      denominator: 8,
+      bpm: 128,
+      is_triplet: false,
+      measures: [1, 202, 2, 101, 202, 101, 2, 101],
+    };
+    const normalized = normalizeStrummingPattern(finneasEighths)!;
+    const slots = normalized.bars[0].beats.flatMap((beat) => beat.slots);
+    expect(slots.filter((slot) => slot.stroke === "muted-down").map((slot) => slot.label)).toEqual([
+      "2",
+      "4",
+    ]);
+
+    const markup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [finneasEighths],
+      }),
+    );
+
+    expect(markup).toContain(
+      'aria-label="Verse strumming, 128 bpm: down, rest, muted down, up, rest, up, muted down, up"',
     );
     expect(markup.match(/class="strumming-slot strumming-slot--muted-down"/g)?.length).toBe(2);
     expect(markup.match(/class="strumming-arrow-svg strumming-muted-down-svg"/g)?.length).toBe(2);
     expect(markup.match(/class="strumming-mute-x"/g)?.length).toBe(2);
+    expect(markup).not.toContain("strumming-pause-mark");
+    expect(markup).not.toContain("strumming-muted-mark");
     expect(
       markup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--single"><\/span>/g)?.length,
     ).toBe(4);
   });
 
-  it("renders double beams for sixteenths, distinct pause/muted/accented glyphs, and omits play for 0 bpm", () => {
+  it("renders 8 sub-beat double beams for den16, distinct muted-down/accented/unknown-pause glyphs, and omits play for 0 bpm", () => {
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
         strummings: [
@@ -491,23 +568,82 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
 
     expect(markup).toContain('aria-label="Strumming patterns"');
     expect(markup).toContain('class="strumming-bar is-dense has-brackets"');
+    expect(markup.match(/class="strumming-beat-brackets"/g)?.length).toBe(4);
     expect(
       markup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--double"><\/span>/g)?.length,
-    ).toBe(4);
+    ).toBe(8);
     expect(markup).toContain('<svg class="strumming-pause-mark" viewBox="0 0 12 18"');
-    expect(markup).toContain('<svg class="strumming-muted-mark" viewBox="0 0 12 18"');
     expect(markup).toContain('class="strumming-slot strumming-slot--muted-down"');
+    expect(markup).toContain('class="strumming-arrow-svg strumming-muted-down-svg"');
+    expect(markup).toContain('class="strumming-slot strumming-slot--accented-down"');
+    expect(markup).toContain('class="strumming-arrow-svg strumming-accented-down-svg"');
     expect(markup).toContain('class="strumming-slot strumming-slot--accented-up"');
+    expect(markup).toContain('class="strumming-arrow-svg strumming-accented-up-svg"');
+    expect(markup).toContain('class="strumming-slot strumming-slot--unknown"');
+    expect(markup).not.toContain("strumming-muted-mark");
     expect(markup).not.toContain("0 bpm");
     expect(markup).toContain(
-      'role="img" aria-label="Verse strumming: down, rest, pause, up, rest, rest, muted down, up, down, rest, rest, up, accented up, rest, muted, up"',
+      'role="img" aria-label="Verse strumming: down, rest, muted down, up, rest, rest, accented down, up, down, rest, rest, up, accented up, rest, pause, up"',
     );
     expect(markup.match(/<button\b/g)?.length).toBe(1);
     expect(markup).toContain('aria-label="Play Outro strumming pattern, 88 bpm"');
     expect(markup.match(/class="strumming-bar"/g)?.length).toBe(2);
   });
 
-  it("renders Seaside triplet 16 patterns in one bar with eighth-triplet 3 brackets and pause glyph", () => {
+  it("renders expected bracket counts for triplet-8 (4), 3/4 den12 (6), and truncated den16 beats (7)", () => {
+    const tripletEighthMarkup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [
+          {
+            part: "Triplet",
+            denominator: 8,
+            bpm: 100,
+            is_triplet: true,
+            measures: [1, 202, 101, 1, 202, 101, 1, 202, 101, 1, 202, 101],
+          },
+        ],
+      }),
+    );
+    expect(
+      tripletEighthMarkup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--triplet"><span class="strumming-triplet-num">3<\/span><\/span>/g)?.length,
+    ).toBe(4);
+
+    const waltzSixteenthsMarkup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [
+          {
+            part: "Waltz 16",
+            denominator: 12,
+            bpm: 90,
+            is_triplet: false,
+            measures: [1, 202, 101, 202, 1, 202, 101, 202, 1, 202, 101, 202],
+          },
+        ],
+      }),
+    );
+    expect(
+      waltzSixteenthsMarkup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--double"><\/span>/g)?.length,
+    ).toBe(6);
+
+    const truncatedSixteenthsMarkup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [
+          {
+            part: "Short",
+            denominator: 16,
+            bpm: 100,
+            is_triplet: false,
+            measures: [1, 202, 101, 202, 1, 202, 101, 202, 1, 202, 101, 202, 1, 202, 101],
+          },
+        ],
+      }),
+    );
+    expect(
+      truncatedSixteenthsMarkup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--double"><\/span>/g)?.length,
+    ).toBe(7);
+  });
+
+  it("renders Seaside triplet 16 patterns in one bar with eighth-triplet 3 brackets and pause glyph for unknown codes", () => {
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
         strummings: [seasideBasicPattern, seasideVariationPattern],
@@ -524,7 +660,7 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     expect(markup).toContain("Variation strumming, 65 bpm:");
     expect(markup).toContain(", pause, ");
     expect(markup.match(/strumming-slot--[a-z-]+ is-current/g)).toEqual([
-      "strumming-slot--pause is-current",
+      "strumming-slot--unknown is-current",
     ]);
   });
 
