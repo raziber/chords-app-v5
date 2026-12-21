@@ -20,9 +20,9 @@
  * - Downstrokes (`1`) combine a warm low-mid body thump, 6 staggered low-to-high damped
  *   string plucks, and a bandpass-filtered noise sweep rising low-to-high; accented downstrokes
  *   (`3`) boost gain (`1.9x`).
- * - Upstrokes (`101`, `103`) use shorter, brighter, reverse-staggered upper-string plucks and a
- *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.9x`) and
- *   top-end presence.
+ * - Upstrokes (`101`) use shorter, brighter, reverse-staggered upper-string plucks and a
+ *   brighter descending noise sweep; accented upstrokes (`103`, legacy `1101`) boost gain
+ *   (`1.9x`) and top-end presence.
  * - Rests (`202`, `201`, `203`), pauses (`pause`), and unrecognized codes (`unknown`) schedule
  *   silence (no audio nodes).
  * - Muted downstrokes (`2`, `muted-down`) synthesize a percussive guitar chuck (damped palm

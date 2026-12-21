@@ -16,6 +16,7 @@ import {
   type RailExpandedChordsController,
 } from "./railExpandedChords";
 import { RawFallback, SongLines } from "./SongLines";
+import { LeftToRightIndicator, SongInfoSection } from "./SongSectionParts";
 import {
   instrumentForSong,
   mergeChordShapes,
@@ -200,7 +201,6 @@ export function SongPage({
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
   const chordStrip = uniqueSongChordEntries(resolvedSong, steps);
   const expandedChordNames = new Set(expandedRailChords.map((entry) => entry.name));
-  const soundingKey = steps === 0 ? "Concert pitch" : displayedKey ? `Sounds ${displayedKey}` : `Transpose ${steps > 0 ? "+" : ""}${steps}`;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
@@ -519,7 +519,6 @@ export function SongPage({
                   );
                 })}
               </div>
-              <small className="sounding-key">{soundingKey}</small>
             </div>
           )}
           {railLayout && (
@@ -591,31 +590,43 @@ export function SongPage({
                 resolvedSections.map((section, index) => {
                   const info = isInfoSection(section, index, resolvedSections);
                   const label = section.name.trim();
+                  const linesNode = (
+                    <SongLines
+                      lines={section.lines}
+                      steps={steps}
+                      shapes={activeSong.chord_shapes}
+                      choose={chooseShape}
+                      rtl={direction === "rtl"}
+                      songFont={songFont}
+                      sourceFont={sourceFontForSong(activeSong)}
+                      lyricSize={displayPreferences.lyrics}
+                      chordSize={displayPreferences.chords}
+                      tuning={activeSong.tuning}
+                      instrument={instrument}
+                    />
+                  );
+                  if (info) {
+                    return (
+                      <SongInfoSection
+                        key={`${section.name}-${index}`}
+                        resetKey={`${activeSong.id}\0${activeSong.source_url ?? ""}\0${viewingOriginal ? "original" : "current"}`}
+                      >
+                        {linesNode}
+                      </SongInfoSection>
+                    );
+                  }
                   return (
                     <section
                       key={`${section.name}-${index}`}
-                      className={songSectionClass(section.name, info ? "info" : undefined)}
-                      aria-label={info ? "Song info" : undefined}
+                      className={songSectionClass(section.name)}
                     >
-                      {!info && label && (
+                      {label && (
                         <h3 className="song-section-label">
                           <span>{section.name}</span>
                           {direction === "rtl" && section.ltr && <LeftToRightIndicator />}
                         </h3>
                       )}
-                      <SongLines
-                        lines={section.lines}
-                        steps={steps}
-                        shapes={activeSong.chord_shapes}
-                        choose={chooseShape}
-                        rtl={direction === "rtl"}
-                        songFont={songFont}
-                        sourceFont={sourceFontForSong(activeSong)}
-                        lyricSize={displayPreferences.lyrics}
-                        chordSize={displayPreferences.chords}
-                        tuning={activeSong.tuning}
-                        instrument={instrument}
-                      />
+                      {linesNode}
                     </section>
                   );
                 })
@@ -720,22 +731,5 @@ export function SongPage({
         />
       )}
     </>
-  );
-}
-
-/** Subtle left-to-right chord-reading indicator drawn beside a Tab4U RTL section title. */
-function LeftToRightIndicator() {
-  return (
-    <span
-      className="song-section-ltr"
-      dir="ltr"
-      title="Read chords left to right"
-      aria-label="Read chords left to right"
-    >
-      <span>LTR</span>
-      <svg className="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">
-        <path d="M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25" />
-      </svg>
-    </span>
   );
 }

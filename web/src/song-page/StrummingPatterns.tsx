@@ -6,10 +6,10 @@
  * - Always renders left-to-right (`dir="ltr"`) regardless of song lyric direction.
  * - Ultimate Guitar measure codes:
  *     - Verified from UG payloads/screenshots: `1` (downstroke), `2` (muted downstroke: `x`
- *       above down arrow), `3` (accented downstroke: `>` above down arrow), `101` and `103`
- *       (plain upstrokes), `202` (rest).
- *     - Inferred (not yet verified against UG docs or screenshots): `1101` (accented upstroke:
- *       `>` above up arrow), `201`/`203` (rest variants).
+ *       above down arrow), `3` (accented downstroke: `>` above down arrow), `101` (plain
+ *       upstroke), `103` (accented upstroke: `>` above up arrow), `202` (rest).
+ *     - Legacy/inferred (not yet verified against UG docs or screenshots): `1101` (kept mapped
+ *       to accented upstroke), `201`/`203` (rest variants).
  *     - Any unrecognized or invalid code (including `102` and `1001`) decodes to `unknown`,
  *       renders a pause mark (`II`), is spoken as `"pause"`, and schedules silence.
  * - In UG payloads, `denominator` is the base straight subdivision per bar and `is_triplet`
@@ -42,21 +42,22 @@ import "./strumming-patterns.css";
 /**
  * Ultimate Guitar strumming stroke codes.
  *
- * Codes `1`, `2`, `3`, `101`, `103`, and `202` are observed in UG payloads/screenshots.
- * Codes `201`, `203`, and `1101` are inferred and unverified. Unrecognized codes
- * (including `102` and `1001`) fall back to `unknown`, which renders a pause mark (`II`)
- * and schedules silence.
+ * Codes `1`, `2`, `3`, `101`, `103`, and `202` are observed in UG payloads/screenshots
+ * (`103` renders as `>` above an up arrow). Codes `201`, `203`, and legacy `1101` are
+ * unverified; `1101` remains mapped to accented upstroke for compatibility. Unrecognized
+ * codes (including `102` and `1001`) fall back to `unknown`, which renders a pause mark
+ * (`II`) and schedules silence.
  */
 export const STRUM_CODE = {
   DOWN: 1,
   MUTED_DOWN: 2,
   ACCENTED_DOWN: 3,
   UP: 101,
-  UP_ALT: 103,
+  ACCENTED_UP: 103,
   REST_DOWN: 201,
   REST: 202,
   REST_MUTED: 203,
-  ACCENTED_UP: 1101,
+  ACCENTED_UP_LEGACY: 1101,
 } as const;
 
 export type StrumStroke =
@@ -127,9 +128,11 @@ const IDLE_PLAYBACK_STATE: StrummingPlaybackState = {
 /** Maps a raw UG strumming code onto its stroke kind, falling back to `unknown` (pause visual/silence). */
 export function decodeStrumStroke(code: unknown): StrumStroke {
   if (code === STRUM_CODE.DOWN) return "down";
-  if (code === STRUM_CODE.UP || code === STRUM_CODE.UP_ALT) return "up";
+  if (code === STRUM_CODE.UP) return "up";
   if (code === STRUM_CODE.ACCENTED_DOWN) return "accented-down";
-  if (code === STRUM_CODE.ACCENTED_UP) return "accented-up";
+  if (code === STRUM_CODE.ACCENTED_UP || code === STRUM_CODE.ACCENTED_UP_LEGACY) {
+    return "accented-up";
+  }
   if (code === STRUM_CODE.MUTED_DOWN) return "muted-down";
   if (
     code === STRUM_CODE.REST ||

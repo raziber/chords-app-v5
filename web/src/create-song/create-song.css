@@ -408,6 +408,25 @@
   color: var(--amber-bright);
 }
 
+.create-ltr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.create-ltr-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.create-ltr-option input {
+  accent-color: var(--amber-accent);
+}
+
 .create-guide-toggle {
   margin-left: auto;
   color: var(--muted);

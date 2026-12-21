@@ -17,6 +17,7 @@ import {
 import { api, isDemo } from '../api';
 import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
+import { LeftToRightIndicator, SongInfoSection } from '../song-page/SongSectionParts';
 import { isInfoSection, songSectionClass } from '../song-page/sectionStyle';
 import { songDirection } from '../song-page/songPageUtils';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
@@ -51,6 +52,7 @@ import {
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
   findTuningPreset,
+  getSectionLtrAtCursor,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -64,6 +66,7 @@ import {
   resolveCustomKeyOption,
   saveCreateSongDraft,
   SECTION_PRESETS,
+  toggleSectionLtrAtCursor,
   TUNING_PRESETS,
   validateSongDraft,
   type DraftValidationErrors,
@@ -137,6 +140,7 @@ export function CreateSongScreen({
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [customSection, setCustomSection] = useState('');
+  const [insertSectionLtr, setInsertSectionLtr] = useState(false);
   const [customChord, setCustomChord] = useState('');
   const [showGuide, setShowGuide] = useState(false);
   const [errors, setErrors] = useState<DraftValidationErrors>({});
@@ -144,6 +148,7 @@ export function CreateSongScreen({
   const [savingAction, setSavingAction] = useState<'draft' | 'publish' | null>(null);
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const [selectionTick, setSelectionTick] = useState(0);
+  const [cursorStart, setCursorStart] = useState(startingBody.length);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
@@ -233,10 +238,12 @@ export function CreateSongScreen({
     setHistoryAvailability({ canUndo: false, canRedo: false });
     lastSelectionRef.current = { selectionStart: value.length, selectionEnd: value.length };
     pendingSelectionRef.current = null;
+    setCursorStart(value.length);
   }, []);
 
   const scheduleSelectionRestore = useCallback((start: number, end: number, focus: boolean) => {
     pendingSelectionRef.current = { start, end, focus };
+    setCursorStart(start);
     setSelectionTick((tick) => tick + 1);
   }, []);
 
@@ -251,10 +258,12 @@ export function CreateSongScreen({
   }, []);
 
   const recordTextareaSelection = (target: HTMLTextAreaElement) => {
+    const start = target.selectionStart ?? 0;
     lastSelectionRef.current = {
-      selectionStart: target.selectionStart ?? 0,
-      selectionEnd: target.selectionEnd ?? 0,
+      selectionStart: start,
+      selectionEnd: target.selectionEnd ?? start,
     };
+    setCursorStart(start);
   };
 
   const updateField = <K extends keyof SongDraft>(field: K, value: SongDraft[K]) => {
@@ -288,6 +297,7 @@ export function CreateSongScreen({
     historyRef.current = nextHistory;
     syncHistoryFlags(nextHistory);
     lastSelectionRef.current = { selectionStart, selectionEnd };
+    setCursorStart(selectionStart);
     updateField('body', nextValue);
   };
 
@@ -536,9 +546,16 @@ export function CreateSongScreen({
   };
 
   const handleInsertSection = (name: string) => {
-    applyBodyEdit((value, start, end) => insertSectionAtCursor(value, start, end, name));
+    const useLtr = insertSectionLtr && previewDirection === 'rtl';
+    applyBodyEdit((value, start, end) =>
+      insertSectionAtCursor(value, start, end, name, useLtr ? { ltr: true } : {}),
+    );
     setCustomSection('');
     setActivePanel(null);
+  };
+
+  const handleToggleSectionLtr = () => {
+    applyBodyEdit((value, start, end) => toggleSectionLtrAtCursor(value, start, end));
   };
 
   const handleInsertChord = (chord: string) => {
@@ -608,6 +625,10 @@ export function CreateSongScreen({
 
   const previewSong = useMemo(() => buildPreviewSong(debouncedDraft), [debouncedDraft]);
   const previewDirection = songDirection(previewSong);
+  const activeSection = useMemo(
+    () => getSectionLtrAtCursor(draft.body, cursorStart),
+    [draft.body, cursorStart],
+  );
   const previewFont = previewDirection === 'rtl' ? 'cousine' : 'roboto-mono';
   const previewChords = useMemo(() => uniqueSongChordEntries(previewSong, 0), [previewSong]);
   const lineCount = useMemo(() => Math.max(12, draft.body.split('\n').length), [draft.body]);
@@ -861,6 +882,26 @@ export function CreateSongScreen({
             <button type="button" className="create-tool-btn" onClick={handleInsertTab}>
               + Tab
             </button>
+            {(previewDirection === 'rtl' || activeSection.ltr) && (
+              <button
+                type="button"
+                className={`create-tool-btn create-ltr-btn${activeSection.ltr ? ' is-open' : ''}`}
+                aria-pressed={activeSection.ltr}
+                aria-label={
+                  activeSection.sectionName
+                    ? `Toggle left-to-right chords for ${activeSection.sectionName}`
+                    : 'Toggle left-to-right chords for current section'
+                }
+                title="Toggle left-to-right chord direction for current section ([Section >])"
+                disabled={!activeSection.hasSection}
+                onClick={handleToggleSectionLtr}
+              >
+                <svg className="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">
+                  <path d="M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25" />
+                </svg>
+                <span>Chords</span>
+              </button>
+            )}
             <button
               type="button"
               className="create-tool-btn"
@@ -901,10 +942,20 @@ export function CreateSongScreen({
                     className="create-chip"
                     onClick={() => handleInsertSection(preset)}
                   >
-                    [{preset}]
+                    {insertSectionLtr && previewDirection === 'rtl' ? `[${preset} >]` : `[${preset}]`}
                   </button>
                 ))}
               </div>
+              {previewDirection === 'rtl' && (
+                <label className="create-ltr-option">
+                  <input
+                    type="checkbox"
+                    checked={insertSectionLtr}
+                    onChange={(event) => setInsertSectionLtr(event.target.checked)}
+                  />
+                  <span>Read chords left to right ([Section &gt;])</span>
+                </label>
+              )}
               <form
                 className="create-inline-form"
                 onSubmit={(event) => {
@@ -978,6 +1029,7 @@ export function CreateSongScreen({
                 </div>
               </div>
               <small>Pasted ChordPro-style [C] chords are also accepted and converted to aligned chord rows.</small>
+              <small>In RTL songs, add &gt; inside a section header (e.g. [Intro &gt;] or [פתיחה &gt;]) to show the left-to-right chord direction arrow.</small>
               <small>Tab inserts 2 spaces · Shift+Tab unindents · Ctrl/Cmd+Z undo · Ctrl/Cmd+Y redo · Ctrl/Cmd+S saves draft</small>
             </div>
           )}
@@ -1063,28 +1115,38 @@ export function CreateSongScreen({
                 {previewSong.sections.map((section, index) => {
                   const info = isInfoSection(section, index, previewSong.sections!);
                   const label = section.name.trim();
+                  const linesNode = (
+                    <SongLines
+                      lines={section.lines}
+                      steps={0}
+                      choose={() => undefined}
+                      rtl={previewDirection === 'rtl'}
+                      songFont={previewFont}
+                      sourceFont={previewFont}
+                      lyricSize={displayPreferences.lyrics}
+                      chordSize={displayPreferences.chords}
+                      tuning={previewSong.tuning}
+                    />
+                  );
+                  if (info) {
+                    return (
+                      <SongInfoSection key={`${section.name}-${index}`}>
+                        {linesNode}
+                      </SongInfoSection>
+                    );
+                  }
                   return (
                     <section
                       key={`${section.name}-${index}`}
-                      className={songSectionClass(section.name, info ? 'info' : undefined)}
-                      aria-label={info ? 'Song info' : undefined}
+                      className={songSectionClass(section.name)}
                     >
-                      {!info && label && (
+                      {label && (
                         <h3 className="song-section-label">
                           <span>{section.name}</span>
+                          {previewDirection === 'rtl' && section.ltr && <LeftToRightIndicator />}
                         </h3>
                       )}
-                      <SongLines
-                        lines={section.lines}
-                        steps={0}
-                        choose={() => undefined}
-                        rtl={previewDirection === 'rtl'}
-                        songFont={previewFont}
-                        sourceFont={previewFont}
-                        lyricSize={displayPreferences.lyrics}
-                        chordSize={displayPreferences.chords}
-                        tuning={previewSong.tuning}
-                      />
+                      {linesNode}
                     </section>
                   );
                 })}

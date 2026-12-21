@@ -6,9 +6,18 @@
  * deterministic and testable.
  */
 import { tabLabelsForTuning } from '../music';
-import { isInfoSection, resolveSongSections } from '../song-page/sectionStyle';
+import {
+  formatSectionHeader,
+  isInfoSection,
+  parseSectionHeader,
+  resolveSongSections,
+} from '../song-page/sectionStyle';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
-import { editableSongText, songDirection } from '../song-page/songPageUtils';
+import {
+  applySectionLtrMarkersToRaw,
+  editableSongText,
+  songDirection,
+} from '../song-page/songPageUtils';
 import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
 
 export type SongDraft = {
@@ -266,14 +275,14 @@ function trimSectionEdges(lines: Line[]): Line[] {
 /**
  * Parses song editor text into reader sections supporting:
  * - Pre-section information blocks (content before the first `[Section]` header)
- * - `[Section]` headers
+ * - `[Section]` headers and `[Section >]` left-to-right chord direction markers
  * - Chord-only lines above lyric lines
  * - Inline `[Chord]` markers converted to aligned chord-above-lyric rows
  * - ASCII guitar/bass/ukulele tablature blocks via `prepareReaderLines`
  */
 export function parseSongEditorBody(body: string): NonNullable<Song['sections']> {
   const sections: NonNullable<Song['sections']> = [];
-  let section: { name: string; lines: Line[] } = { name: 'Verse', lines: [] };
+  let section: { name: string; lines: Line[]; ltr?: boolean } = { name: 'Verse', lines: [] };
   let explicitSection = false;
 
   const flush = (asInfo = false) => {
@@ -282,6 +291,7 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
       sections.push({
         name: asInfo ? '' : section.name,
         ...(asInfo ? { kind: 'info' as const } : {}),
+        ...(!asInfo && section.ltr ? { ltr: true } : {}),
         lines: prepareReaderLines(trimmed),
       });
     }
@@ -289,10 +299,14 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
 
   for (const rawLine of body.replaceAll('\r', '').split('\n')) {
     const trimmed = rawLine.trim();
-    const heading = trimmed.match(/^\[([^\[\]]{1,80})\]$/);
-    if (heading && !isChordToken(heading[1].trim())) {
+    const parsedHeader = parseSectionHeader(trimmed);
+    if (parsedHeader && !isChordToken(parsedHeader.name)) {
       flush(!explicitSection);
-      section = { name: heading[1].trim(), lines: [] };
+      section = {
+        name: parsedHeader.name,
+        ...(parsedHeader.ltr ? { ltr: true } : {}),
+        lines: [],
+      };
       explicitSection = true;
       continue;
     }
@@ -328,14 +342,17 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
   return sections;
 }
 
-/** Inserts a `[Section]` header cleanly on its own line at the cursor. */
+/** Inserts a `[Section]` (or `[Section >]`) header cleanly on its own line at the cursor. */
 export function insertSectionAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   sectionName: string,
+  options: { ltr?: boolean } = {},
 ): TextEditResult {
-  const cleanName = sectionName.trim().replace(/^\[+|\]+$/g, '') || 'Verse';
+  const stripped = sectionName.trim().replace(/^\[+|\]+$/g, '');
+  const explicitLtr = options.ltr ?? /\s*(?:>|→)\s*$/.test(stripped);
+  const header = formatSectionHeader(stripped, explicitLtr);
   const before = value.slice(0, selectionStart);
   const after = value.slice(selectionEnd);
   let prefix = '';
@@ -344,11 +361,98 @@ export function insertSectionAtCursor(
     else if (before.endsWith('\n')) prefix = '\n';
     else prefix = '\n\n';
   }
-  const suffix = after.startsWith('\n') || after.length === 0 ? '\n' : '\n';
-  const insertion = `${prefix}[${cleanName}]${suffix}`;
+  const suffix = '\n';
+  const insertion = `${prefix}${header}${suffix}`;
   const nextValue = `${before}${insertion}${after}`;
   const caret = before.length + insertion.length;
   return { value: nextValue, selectionStart: caret, selectionEnd: caret };
+}
+
+export type ActiveSectionDirection = {
+  hasSection: boolean;
+  sectionName: string | null;
+  ltr: boolean;
+};
+
+type LocatedSectionHeader = {
+  lineStart: number;
+  lineEnd: number;
+  lineText: string;
+  name: string;
+  ltr: boolean;
+};
+
+function findSectionHeaderAtOrBeforeCursor(
+  value: string,
+  selectionStart: number,
+): LocatedSectionHeader | null {
+  const clamped = Math.max(0, Math.min(value.length, selectionStart));
+  const lines = value.split('\n');
+  let offset = 0;
+  let cursorLine = 0;
+  const starts: number[] = new Array(lines.length);
+  for (let index = 0; index < lines.length; index += 1) {
+    starts[index] = offset;
+    const end = offset + lines[index].length;
+    if (clamped >= offset && clamped <= end) {
+      cursorLine = index;
+    }
+    offset = end + 1;
+  }
+
+  for (let index = cursorLine; index >= 0; index -= 1) {
+    const lineText = lines[index];
+    const parsed = parseSectionHeader(lineText);
+    if (parsed && !isChordToken(parsed.name)) {
+      return {
+        lineStart: starts[index],
+        lineEnd: starts[index] + lineText.length,
+        lineText,
+        name: parsed.name,
+        ltr: parsed.ltr,
+      };
+    }
+  }
+  return null;
+}
+
+/** Reports the section header enclosing `selectionStart` and whether its LTR marker (`>`) is enabled. */
+export function getSectionLtrAtCursor(value: string, selectionStart: number): ActiveSectionDirection {
+  const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
+  if (!found) return { hasSection: false, sectionName: null, ltr: false };
+  return { hasSection: true, sectionName: found.name, ltr: found.ltr };
+}
+
+/**
+ * Toggles the `[Section >]` left-to-right chord marker on the section header
+ * enclosing the cursor, keeping selection offsets aligned.
+ */
+export function toggleSectionLtrAtCursor(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+): TextEditResult {
+  const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
+  if (!found) return { value, selectionStart, selectionEnd };
+
+  const nextHeader = formatSectionHeader(found.name, !found.ltr);
+  const nextLine = found.lineText.replace(/\[[^\[\]]{1,80}\]/, nextHeader);
+  if (nextLine === found.lineText) return { value, selectionStart, selectionEnd };
+
+  const delta = nextLine.length - found.lineText.length;
+  const nextValue = `${value.slice(0, found.lineStart)}${nextLine}${value.slice(found.lineEnd)}`;
+  const adjustOffset = (pos: number): number => {
+    if (pos > found.lineEnd) return pos + delta;
+    if (pos >= found.lineStart) {
+      const bracketClose = found.lineStart + found.lineText.lastIndexOf(']');
+      if (pos >= bracketClose) return Math.max(found.lineStart, pos + delta);
+      return Math.min(pos, found.lineStart + nextLine.length);
+    }
+    return pos;
+  };
+  const nextStart = Math.max(0, Math.min(nextValue.length, adjustOffset(selectionStart)));
+  const nextEnd = Math.max(nextStart, Math.min(nextValue.length, adjustOffset(selectionEnd)));
+  return { value: nextValue, selectionStart: nextStart, selectionEnd: nextEnd };
 }
 
 function placeChordOnLine(line: string, column: number, token: string): string {
@@ -676,13 +780,16 @@ function editorLineText(line: Line): string[] {
 
 /**
  * Reconstructs editor body text for a song. Editor-authored raw_content is
- * kept verbatim; provider markup in raw_content (e.g. UG [ch]/[tab] tags) is
+ * kept verbatim (with any missing ` >` direction markers restored from
+ * `section.ltr`); provider markup in raw_content (e.g. UG [ch]/[tab] tags) is
  * not editor format, so those songs are rebuilt from parsed sections as
- * [Section] headers, chord-over-lyrics rows, and ASCII tab blocks.
+ * [Section] / [Section >] headers, chord-over-lyrics rows, and ASCII tab blocks.
  */
 export function editorBodyFromSong(song: Song): string {
   const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
-  if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) return raw;
+  if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) {
+    return applySectionLtrMarkersToRaw(raw, song.sections ?? []);
+  }
   const sections = resolveSongSections(song);
   if (sections.length) {
     return sections
@@ -691,7 +798,7 @@ export function editorBodyFromSong(song: Song): string {
         if (isInfoSection(section, index, sections) || !section.name.trim()) {
           return bodyLines.join('\n');
         }
-        return [`[${section.name}]`, ...bodyLines].join('\n');
+        return [formatSectionHeader(section.name, Boolean(section.ltr)), ...bodyLines].join('\n');
       })
       .join('\n\n');
   }

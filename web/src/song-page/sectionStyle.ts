@@ -10,10 +10,46 @@ const BRIDGE = /\b(bridge|middle\s*8)\b|גשר/i;
 const MEASURE = /\b(intro|outro|instrumental|interlude|solo|riff|ending|break)\b|פתיחה|סיום|נגינה/i;
 
 const SECTION_HEADER_LINE = /^\s*\[(?!tab\b|\/tab\b|ch\b|\/ch\b)([^\[\]]{1,80})\]\s*$/;
+const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:>|→)$/;
 const CHORD_TOKEN =
   /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
 const UG_CHORD_TAG = /\[ch\](.*?)\[\/ch\]/g;
 const UG_TAB_BLOCK = /\[tab\]([\s\S]*?)\[\/tab\]/g;
+
+export type ParsedSectionHeader = {
+  name: string;
+  ltr: boolean;
+};
+
+/**
+ * Parses a standalone `[Section]` or `[Section >]` header line.
+ * Trailing `>` (or `→`) marks a left-to-right chord section inside an RTL song.
+ * Returns null for non-header lines and standalone bracketed chord tokens.
+ */
+export function parseSectionHeader(line: string): ParsedSectionHeader | null {
+  const match = line.match(SECTION_HEADER_LINE);
+  if (!match) return null;
+  const inner = match[1].trim();
+  if (!inner || inner === '>' || inner === '→' || CHORD_TOKEN.test(inner)) return null;
+  const ltrMatch = inner.match(SECTION_LTR_SUFFIX);
+  if (ltrMatch) {
+    const name = ltrMatch[1].trim();
+    if (!name || CHORD_TOKEN.test(name)) return null;
+    return { name, ltr: true };
+  }
+  return { name: inner, ltr: false };
+}
+
+/** Formats a section header cleanly for editor text, appending ` >` when `ltr` is true. */
+export function formatSectionHeader(name: string, ltr = false): string {
+  const clean =
+    name
+      .trim()
+      .replace(/^\[+|\]+$/g, '')
+      .replace(/\s*(?:>|→)\s*$/, '')
+      .trim() || 'Verse';
+  return ltr ? `[${clean} >]` : `[${clean}]`;
+}
 
 function hasVisibleLines(lines: readonly Line[]): boolean {
   return lines.some((line) => {
@@ -40,11 +76,7 @@ function trimEmptyEdgeLines(lines: readonly Line[]): Line[] {
 }
 
 function sectionHeaderName(line: string): string | null {
-  const match = line.match(SECTION_HEADER_LINE);
-  if (!match) return null;
-  const inner = match[1].trim();
-  if (!inner || CHORD_TOKEN.test(inner)) return null;
-  return inner;
+  return parseSectionHeader(line)?.name ?? null;
 }
 
 function parseUgChordLine(line: string): Chord[] {
@@ -93,6 +125,7 @@ function classifyPreambleLine(line: string, out: Line[]): void {
 function parseRawPreamble(preambleText: string): SongSection[] {
   const sections: SongSection[] = [];
   let name = '';
+  let ltr = false;
   let lines: Line[] = [];
 
   const flush = () => {
@@ -101,19 +134,22 @@ function parseRawPreamble(preambleText: string): SongSection[] {
       sections.push({
         name,
         ...(!name ? { kind: 'info' as const } : {}),
+        ...(name && ltr ? { ltr: true } : {}),
         lines: prepareReaderLines(cleaned),
       });
     }
     name = '';
+    ltr = false;
     lines = [];
   };
 
   const pushRegular = (chunk: string) => {
     for (const rawLine of chunk.split('\n')) {
-      const header = sectionHeaderName(rawLine);
+      const header = parseSectionHeader(rawLine);
       if (header !== null) {
         flush();
-        name = header;
+        name = header.name;
+        ltr = header.ltr;
       } else {
         classifyPreambleLine(rawLine, lines);
       }

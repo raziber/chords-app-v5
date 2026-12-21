@@ -119,12 +119,13 @@ describe('RTL song page markup', () => {
     expect(markup).toContain('class="sheet hebrew-font-inter song-font-inter" dir="ltr"');
   });
 
-  it('renders a subtle accessible LTR chord-reading indicator only on RTL sections marked ltr', () => {
+  it('renders an accessible arrow-only LTR chord-reading indicator only on RTL sections marked ltr', () => {
     const rtlMarkup = renderSongPage(hebrewSong);
     expect(rtlMarkup).toContain(
-      '<h3 class="song-section-label"><span>פתיחה</span><span class="song-section-ltr" dir="ltr" title="Read chords left to right" aria-label="Read chords left to right"><span>LTR</span><svg class="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">',
+      '<h3 class="song-section-label"><span>פתיחה</span><span class="song-section-ltr" dir="ltr" role="img" title="Read chords left to right" aria-label="Read chords left to right"><svg class="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">',
     );
     expect(rtlMarkup).toContain('d="M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25"');
+    expect(rtlMarkup).not.toContain('<span>LTR</span>');
     // Only the Intro section carries the indicator; Verse and Chorus do not.
     expect(rtlMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
     expect(rtlMarkup).toContain('<h3 class="song-section-label"><span>בית</span></h3>');
@@ -201,9 +202,11 @@ describe('RTL song page CSS and fonts', () => {
     expect(songPageCss).not.toMatch(/\.song-page-artist\{[^}]*text-align:left/);
   });
 
-  it('styles the redesigned LTR indicator compactly without the oversized 34px arrow', () => {
-    expect(emberCss).toContain('.song-section-ltr {');
-    expect(songPageCss).toContain('.ltr-arrow{display:block;flex:0 0 auto;width:11px;height:9px;overflow:visible}');
+  it('styles the arrow-only LTR indicator compactly without pill chrome', () => {
+    const ltrIndicatorBlock = emberCss.match(/\.song-section-ltr\s*\{[^}]*\}/);
+    expect(ltrIndicatorBlock).not.toBeNull();
+    expect(ltrIndicatorBlock![0]).not.toMatch(/background|border|padding/);
+    expect(songPageCss).toContain('.ltr-arrow{display:block;flex:0 0 auto;width:12px;height:10px;overflow:visible}');
     expect(songPageCss).not.toContain('width:34px');
   });
 });

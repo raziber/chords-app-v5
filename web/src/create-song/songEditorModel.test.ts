@@ -32,6 +32,7 @@ import {
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
   findTuningPreset,
+  getSectionLtrAtCursor,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -50,6 +51,7 @@ import {
   resolveCustomKeyOption,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
+  toggleSectionLtrAtCursor,
   TUNING_PRESETS,
   validateSongDraft,
   type SongDraft,
@@ -1242,7 +1244,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(noSections[0].name).toBe('Verse');
     expect(noSections[0].kind).toBeUndefined();
 
-    // Editor preview renders pre-section content with info styling, no Verse heading, and clickable chords.
+    // Editor preview renders pre-section content collapsed by default inside <details>, with info styling and clickable chords.
     const previewMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -1251,6 +1253,9 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
       }),
     );
     expect(previewMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(previewMarkup).toContain('<details class="song-info-details">');
+    expect(previewMarkup).not.toContain('<details class="song-info-details" open');
+    expect(previewMarkup).toContain('<summary class="song-info-summary">');
     expect(previewMarkup).toContain('Capo 2, strum softly');
     expect(previewMarkup).toContain('>Am</button>');
     expect(previewMarkup).toContain('>G</button>');
@@ -1262,6 +1267,9 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     const readerSong = buildPreviewSong({ ...EMPTY_SONG_DRAFT, title: 'Campfire', body: bodyWithPreSection });
     const readerMarkup = renderSongPageMarkup(readerSong);
     expect(readerMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(readerMarkup).toContain('<details class="song-info-details">');
+    expect(readerMarkup).not.toContain('<details class="song-info-details" open');
+    expect(readerMarkup).toContain('<summary class="song-info-summary">');
     expect(readerMarkup).toContain('Capo 2, strum softly');
     expect(readerMarkup).toContain('>Am</button>');
     expect(readerMarkup).toContain('>G</button>');
@@ -1397,6 +1405,115 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(coercedEditorMarkup).toContain('Strum gently in 6/8');
     expect(coercedEditorMarkup).not.toContain('<span>Verse</span>');
     expect(coercedEditorMarkup).toContain('<span>Intro</span>');
+  });
+
+  it('round-trips per-section ltr flags in Edit my version, toggles [Section >], and renders the arrow in editor preview', () => {
+    const hebrewCatalogSong: Song = {
+      id: 'tab4u-241',
+      title: 'אקדח',
+      artist: 'אביתר בנאי',
+      source_url: 'https://www.tab4u.com/tabs/songs/241_song.html',
+      source_font: 'cousine',
+      sections: [
+        {
+          name: 'פתיחה',
+          ltr: true,
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] },
+          ],
+        },
+        {
+          name: 'בית',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }] },
+            { type: 'lyrics', text: 'מילים לשיר בעברית' },
+          ],
+        },
+        {
+          name: 'מעבר',
+          ltr: true,
+          lines: [
+            { type: 'chords', chords: [{ chord: 'F', position: 0 }, { chord: 'E', position: 4 }] },
+          ],
+        },
+      ],
+    };
+
+    // Opening in Edit my version automatically emits `[Section >]` for LTR sections.
+    const reconstructed = editorBodyFromSong(hebrewCatalogSong);
+    expect(reconstructed).toBe('[פתיחה >]\nAm  G\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר >]\nF   E');
+
+    // Editing and saving personal version preserves `ltr: true` on marked sections only.
+    const personalDraft = draftFromSong(hebrewCatalogSong);
+    const editedDraft: SongDraft = {
+      ...personalDraft,
+      body: personalDraft.body.replace('Am  G', 'Am  G  F'),
+    };
+    const savedPersonal = buildPersonalVersionSong(hebrewCatalogSong, editedDraft);
+    expect(savedPersonal.sections?.[0]).toMatchObject({ name: 'פתיחה', ltr: true });
+    expect(savedPersonal.sections?.[1]).toMatchObject({ name: 'בית' });
+    expect(savedPersonal.sections?.[1]?.ltr).toBeUndefined();
+    expect(savedPersonal.sections?.[2]).toMatchObject({ name: 'מעבר', ltr: true });
+    expect(editorBodyFromSong(savedPersonal)).toBe(editedDraft.body);
+
+    // Restores missing ` >` markers from `sections` when legacy `raw_content` lacks them.
+    const legacyRawWithLtrSections: Song = {
+      ...savedPersonal,
+      raw_content: '[פתיחה]\nAm  G  F\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר]\nF   E',
+    };
+    expect(editorBodyFromSong(legacyRawWithLtrSections)).toBe(editedDraft.body);
+
+    // Parses `[Section >]` and `[Section →]` while ignoring chord tokens and bare `[>]`.
+    const parsed = parseSongEditorBody('[Intro >]\nAm  G\n\n[מעבר →]\nF   E\n\n[>]\nPlain line');
+    expect(parsed[0]).toMatchObject({ name: 'Intro', ltr: true });
+    expect(parsed[1]).toMatchObject({ name: 'מעבר', ltr: true });
+
+    // `insertSectionAtCursor` supports explicit `{ ltr: true }` and trailing `>`.
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { ltr: true }).value).toBe('[פתיחה >]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro >').value).toBe('[Intro >]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Verse').value).toBe('[Verse]\n');
+
+    // `getSectionLtrAtCursor` and `toggleSectionLtrAtCursor` toggle the active section cleanly.
+    const body = '[פתיחה >]\nAm  G\n\n[בית]\nמילים';
+    const inIntroPos = body.indexOf('Am');
+    expect(getSectionLtrAtCursor(body, inIntroPos)).toEqual({
+      hasSection: true,
+      sectionName: 'פתיחה',
+      ltr: true,
+    });
+    const toggledOff = toggleSectionLtrAtCursor(body, inIntroPos, inIntroPos);
+    expect(toggledOff.value).toBe('[פתיחה]\nAm  G\n\n[בית]\nמילים');
+    expect(toggledOff.value.slice(toggledOff.selectionStart, toggledOff.selectionStart + 2)).toBe('Am');
+
+    const inVersePos = toggledOff.value.indexOf('מילים');
+    expect(getSectionLtrAtCursor(toggledOff.value, inVersePos)).toEqual({
+      hasSection: true,
+      sectionName: 'בית',
+      ltr: false,
+    });
+    const toggledOn = toggleSectionLtrAtCursor(toggledOff.value, inVersePos, inVersePos);
+    expect(toggledOn.value).toBe('[פתיחה]\nAm  G\n\n[בית >]\nמילים');
+    expect(toggledOn.value.slice(toggledOn.selectionStart, toggledOn.selectionStart + 5)).toBe('מילים');
+
+    // Editor live preview renders the exact same arrow-only indicator as SongPage reader.
+    const editorMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        personalVersionOf: hebrewCatalogSong,
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(editorMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
+    expect(editorMarkup).toContain('class="ltr-arrow"');
+    expect(editorMarkup).toContain('aria-label="Read chords left to right"');
+    expect(editorMarkup).not.toContain('>LTR<');
+    expect(editorMarkup).toContain('Toggle left-to-right chords for מעבר');
+    expect(createScreenSource).toContain('[Intro &gt;]');
+
+    // Saved personal song renders the same two arrows in SongPage reader.
+    const readerMarkup = renderSongPageMarkup(savedPersonal);
+    expect(readerMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
+    expect(readerMarkup).not.toContain('>LTR<');
   });
 
   it('persists, updates, and promotes drafts locally in demo mode', async () => {

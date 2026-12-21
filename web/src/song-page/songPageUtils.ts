@@ -1,6 +1,6 @@
 /** Song page transformations, parsing, and display helpers. */
 import { transposeChord } from "../music";
-import { isInfoSection } from "./sectionStyle";
+import { formatSectionHeader, isInfoSection, parseSectionHeader } from "./sectionStyle";
 import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Instrument, Line, Song } from "../types";
 
@@ -72,7 +72,9 @@ export function songDirection(song: Song): "rtl" | "ltr" {
 }
 
 export function editableSongText(song: Song): string {
-  if (song.raw_content) return song.raw_content;
+  if (song.raw_content) {
+    return applySectionLtrMarkersToRaw(song.raw_content, song.sections ?? []);
+  }
   const sections = song.sections ?? [];
   return sections
     .flatMap((section, index) => {
@@ -93,9 +95,42 @@ export function editableSongText(song: Song): string {
       if (isInfoSection(section, index, sections) || !section.name.trim()) {
         return renderedLines.join("\n");
       }
-      return [`[${section.name}]`, ...renderedLines].join("\n");
+      return [formatSectionHeader(section.name, Boolean(section.ltr)), ...renderedLines].join("\n");
     })
     .join("\n");
+}
+
+/**
+ * Ensures raw editor text reflects `ltr: true` flags from `sections` by adding ` >`
+ * to matching unmarked section headers, leaving already-marked or non-LTR headers untouched.
+ */
+export function applySectionLtrMarkersToRaw(
+  raw: string,
+  sections: readonly { name: string; ltr?: boolean; kind?: string }[],
+): string {
+  const namedSections = sections.filter(
+    (section, index) => !isInfoSection(section, index, sections) && Boolean(section.name.trim()),
+  );
+  if (!namedSections.some((section) => section.ltr === true)) return raw;
+
+  let namedIndex = 0;
+  let changed = false;
+  const lines = raw.split("\n").map((line) => {
+    const parsed = parseSectionHeader(line);
+    if (!parsed) return line;
+    const expected = namedSections[namedIndex];
+    namedIndex += 1;
+    if (
+      expected?.ltr === true &&
+      !parsed.ltr &&
+      expected.name.trim().toLowerCase() === parsed.name.toLowerCase()
+    ) {
+      changed = true;
+      return line.replace(/\[[^\[\]]{1,80}\]/, formatSectionHeader(parsed.name, true));
+    }
+    return line;
+  });
+  return changed ? lines.join("\n") : raw;
 }
 
 const personalChordPattern =
@@ -104,7 +139,10 @@ const personalChordPattern =
 /** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
 export function sectionsFromPersonalText(value: string): NonNullable<Song["sections"]> {
   const sections: NonNullable<Song["sections"]> = [];
-  let section: { name: string; lines: Line[]; kind?: "info" } = { name: "Verse", lines: [] };
+  let section: { name: string; lines: Line[]; kind?: "info"; ltr?: boolean } = {
+    name: "Verse",
+    lines: [],
+  };
   let explicitSection = false;
   const flush = (asInfo = false) => {
     const lines = asInfo
@@ -120,15 +158,20 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       sections.push({
         name: asInfo ? "" : section.name,
         ...(asInfo ? { kind: "info" as const } : {}),
+        ...(!asInfo && section.ltr ? { ltr: true } : {}),
         lines,
       });
     }
   };
   for (const text of value.replaceAll("\r", "").split("\n")) {
-    const heading = text.trim().match(/^\[([^\[\]]{1,80})\]$/);
-    if (heading && !personalChordPattern.test(heading[1].trim())) {
+    const parsedHeader = parseSectionHeader(text);
+    if (parsedHeader && !personalChordPattern.test(parsedHeader.name)) {
       flush(!explicitSection);
-      section = { name: heading[1].trim(), lines: [] };
+      section = {
+        name: parsedHeader.name,
+        ...(parsedHeader.ltr ? { ltr: true } : {}),
+        lines: [],
+      };
       explicitSection = true;
       continue;
     }

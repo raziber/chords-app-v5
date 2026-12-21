@@ -432,39 +432,65 @@ describe("scheduleStrumStroke", () => {
     expect(context.bufferSources).toHaveLength(1);
   });
 
-  it("schedules shorter, brighter, reverse-staggered synthesis for upstrokes (including code 103)", () => {
-    const context = new MockAudioContext();
+  it("schedules shorter, brighter, reverse-staggered synthesis for plain upstrokes (code 101) and boosts accented upstrokes (code 103)", () => {
+    const plainContext = new MockAudioContext();
+    const accentedContext = new MockAudioContext();
     const destination = new MockNode();
-    const noiseBuffer = context.createBuffer(1, 4096, 44_100);
+    const plainNoiseBuffer = plainContext.createBuffer(1, 4096, 44_100);
+    const accentedNoiseBuffer = accentedContext.createBuffer(1, 4096, 44_100);
 
-    const patternWith103 = normalizeStrummingPattern({
+    const hallelujahPattern = normalizeStrummingPattern({
       part: "Main",
       denominator: 6,
       bpm: 64,
       is_triplet: false,
       measures: [3, 202, 1, 103, 1, 101],
     })!;
-    const slotFrom103 = flattenStrummingPattern(patternWith103)[3];
-    expect(slotFrom103.stroke).toBe("up");
+    const flat = flattenStrummingPattern(hallelujahPattern);
+    const slotFrom103 = flat[3];
+    const slotFrom101 = flat[5];
+    expect(slotFrom103.stroke).toBe("accented-up");
+    expect(slotFrom101.stroke).toBe("up");
 
-    const scheduled = scheduleStrumStroke(context, destination, slotFrom103.stroke, 2.0, {
-      isBarDownbeat: false,
-      slotDuration: 0.4,
-      noiseBuffer,
-    });
+    expect(
+      scheduleStrumStroke(plainContext, destination, slotFrom101.stroke, 2.0, {
+        isBarDownbeat: false,
+        slotDuration: 0.4,
+        noiseBuffer: plainNoiseBuffer,
+      }),
+    ).toBe(true);
+    expect(
+      scheduleStrumStroke(accentedContext, destination, slotFrom103.stroke, 2.0, {
+        isBarDownbeat: false,
+        slotDuration: 0.4,
+        noiseBuffer: accentedNoiseBuffer,
+      }),
+    ).toBe(true);
 
-    expect(scheduled).toBe(true);
-    expect(context.oscillators).toHaveLength(5);
-    const stringOscs = context.oscillators.slice(1);
+    expect(plainContext.oscillators).toHaveLength(5);
+    expect(accentedContext.oscillators).toHaveLength(5);
+    const stringOscs = plainContext.oscillators.slice(1);
     const startTimes = stringOscs.map((osc) => osc.startTime!);
     const freqs = stringOscs.map((osc) => paramValue(osc.frequency.events[0]));
     expect(freqs).toEqual([440, 330, 247, 196]);
     expect(startTimes[startTimes.length - 1] - startTimes[0]).toBeCloseTo(0.024, 5);
 
-    const bandpass = context.filters.find((filter) => filter.type === "bandpass");
-    expect(bandpass).toBeDefined();
-    expect(paramValue(bandpass!.frequency.events[0])).toBe(3400);
-    expect(paramValue(bandpass!.frequency.events[1])).toBe(2100);
+    const plainBandpass = plainContext.filters.find((filter) => filter.type === "bandpass");
+    expect(plainBandpass).toBeDefined();
+    expect(paramValue(plainBandpass!.frequency.events[0])).toBe(3400);
+    expect(paramValue(plainBandpass!.frequency.events[1])).toBe(2100);
+
+    const accentedBandpass = accentedContext.filters.find((filter) => filter.type === "bandpass");
+    expect(accentedBandpass).toBeDefined();
+    expect(paramValue(accentedBandpass!.frequency.events[0])).toBe(3800);
+    expect(paramValue(accentedBandpass!.frequency.events[1])).toBe(2100);
+
+    const plainBodyPeak = paramValue(plainContext.gains[0].gain.events[1])!;
+    const accentedBodyPeak = paramValue(accentedContext.gains[0].gain.events[1])!;
+    expect(accentedBodyPeak).toBeCloseTo(plainBodyPeak * 1.9, 5);
+    const plainNoisePeak = paramValue(plainContext.gains[plainContext.gains.length - 1].gain.events[1])!;
+    const accentedNoisePeak = paramValue(accentedContext.gains[accentedContext.gains.length - 1].gain.events[1])!;
+    expect(accentedNoisePeak).toBeCloseTo(plainNoisePeak * 1.9, 5);
   });
 
   it("schedules silence for rests, pauses, and unknown stroke codes, and a percussive muted chuck for muted-down strokes", () => {

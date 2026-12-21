@@ -170,13 +170,15 @@ describe("decodeStrumStroke", () => {
   it("maps observed and inferred UG stroke codes explicitly", () => {
     expect(decodeStrumStroke(STRUM_CODE.DOWN)).toBe("down");
     expect(decodeStrumStroke(STRUM_CODE.UP)).toBe("up");
-    expect(decodeStrumStroke(STRUM_CODE.UP_ALT)).toBe("up");
-    expect(decodeStrumStroke(103)).toBe("up");
+    expect(decodeStrumStroke(101)).toBe("up");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
+    expect(decodeStrumStroke(103)).toBe("accented-up");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP_LEGACY)).toBe("accented-up");
+    expect(decodeStrumStroke(1101)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.MUTED_DOWN)).toBe("muted-down");
     expect(decodeStrumStroke(2)).toBe("muted-down");
     expect(decodeStrumStroke(STRUM_CODE.ACCENTED_DOWN)).toBe("accented-down");
     expect(decodeStrumStroke(3)).toBe("accented-down");
-    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.REST)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_DOWN)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_MUTED)).toBe("rest");
@@ -546,7 +548,7 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     ).toBe(4);
   });
 
-  it("renders UG code 103 as a plain upstroke (Hallelujah pattern: >down, rest, down, up, down, up)", () => {
+  it("renders UG code 103 as an accented upstroke (> over up) and 101 as plain up (Hallelujah pattern)", () => {
     const hallelujahPattern: StrummingPattern = {
       part: "Main Pattern",
       denominator: 6,
@@ -556,7 +558,7 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     };
     const normalized = normalizeStrummingPattern(hallelujahPattern)!;
     const strokes = normalized.bars[0].beats.flatMap((beat) => beat.slots.map((slot) => slot.stroke));
-    expect(strokes).toEqual(["accented-down", "rest", "down", "up", "down", "up"]);
+    expect(strokes).toEqual(["accented-down", "rest", "down", "accented-up", "down", "up"]);
 
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
@@ -565,9 +567,12 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     );
 
     expect(markup).toContain(
-      'aria-label="Main Pattern strumming, 64 bpm: accented down, rest, down, up, down, up"',
+      'aria-label="Main Pattern strumming, 64 bpm: accented down, rest, down, accented up, down, up"',
     );
-    expect(markup.match(/class="strumming-slot strumming-slot--up"/g)?.length).toBe(2);
+    expect(markup.match(/class="strumming-slot strumming-slot--accented-up"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-arrow-svg strumming-accented-up-svg"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-slot strumming-slot--up"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-accent-mark"/g)?.length).toBe(2);
     expect(markup).not.toContain("strumming-pause-mark");
     expect(markup).not.toContain("strumming-slot--unknown");
   });

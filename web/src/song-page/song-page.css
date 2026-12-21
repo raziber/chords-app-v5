@@ -37,9 +37,9 @@
 .sheet.sheet section{margin:0}
 .sheet.sheet h3{display:flex;align-items:center;gap:16px;margin:0 0 var(--heading-gap,12px);font-family:var(--heading-font-family,'Inter',Arial,sans-serif);font-size:var(--heading-font-size,12px);line-height:1;letter-spacing:1.3px;text-transform:uppercase;color:var(--accent-muted)}
 .sheet h3>span{min-width:0}
-.song-section-ltr{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);color:var(--muted,#a5a79e);font-family:var(--font-mono,ui-monospace,SFMono-Regular,monospace);font-size:10px;font-weight:500;line-height:1;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
-.ltr-arrow{display:block;flex:0 0 auto;width:11px;height:9px;overflow:visible}
-.ltr-arrow path{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.song-section-ltr{display:inline-flex;align-items:center;flex:0 0 auto;color:var(--muted,#a5a79e);opacity:.72}
+.ltr-arrow{display:block;flex:0 0 auto;width:12px;height:10px;overflow:visible}
+.ltr-arrow path{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .song-lines{min-width:0;width:100%}
 .chorded-line{min-width:0;max-width:100%;overflow-x:auto}
 .chorded-line .chords{height:var(--chord-font-size,15px);min-width:0;width:100%;overflow:visible}

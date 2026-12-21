@@ -6,7 +6,7 @@ import { SongHeader, SongFontSizeControl } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
 import { createOptimisticLikeController } from './optimisticLike';
-import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
+import { chordDisplayOffsets, chordShapeDisplay, editableSongText, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 
@@ -54,6 +54,20 @@ describe('personal song text', () => {
     const tabSection = sectionsFromPersonalText('[Intro]\ne|---0-------|\nB|---1-------|\nG|---0-------|\nD|---2-------|\nA|---3-------|\nE|-----------|')[0];
     expect(tabSection.lines[0].type).toBe('tab');
     expect(tabSection.lines[0].staff?.strings).toHaveLength(6);
+
+    const ltrSections = sectionsFromPersonalText('[פתיחה >]\nAm  G\n\n[בית]\nC  G\nמילים');
+    expect(ltrSections[0]).toMatchObject({ name: 'פתיחה', ltr: true });
+    expect(ltrSections[1]).toMatchObject({ name: 'בית' });
+    expect(ltrSections[1].ltr).toBeUndefined();
+
+    const serialized = editableSongText({
+      id: 'he-1',
+      title: 'שיר',
+      artist: 'אמן',
+      sections: ltrSections,
+    });
+    expect(serialized).toContain('[פתיחה >]');
+    expect(serialized).toContain('[בית]');
   });
 });
 
@@ -835,7 +849,9 @@ describe('desktop song-page right rail layout', () => {
     expect(railMarkup).toContain('>Bm</button>');
     expect(railMarkup).toContain('>F#</button>');
     expect(railMarkup).toContain('>A</button>');
-    expect(railMarkup).toContain('class="sounding-key">Concert pitch</small>');
+    expect(railMarkup).not.toContain('sounding-key');
+    expect(railMarkup).not.toContain('Concert pitch');
+    expect(railMarkup).toContain('aria-label="Transpose"');
     expect(railMarkup).toContain('aria-label="Capo 2"');
     expect(railMarkup).toContain('>112 BPM</button>');
     expect(railMarkup).toContain('>Standard</button>');
@@ -871,6 +887,91 @@ describe('desktop song-page right rail layout', () => {
     expect(markup).toMatch(/<div class="sheet[^"]*" dir="rtl"/);
     expect(markup).not.toMatch(/<div class="song-page-layout[^"]*"[^>]*dir="rtl"/);
     expect(markup).not.toMatch(/<aside class="song-page-rail"[^>]*dir="rtl"/);
+  });
+
+  it('renders only a subtle arrow (without LTR text) for LTR sections inside RTL songs and hides it on LTR songs', () => {
+    const hebrewWithLtrIntro = {
+      id: 'rtl-ltr-1',
+      title: 'אקדח',
+      artist: 'אביתר בנאי',
+      sections: [
+        {
+          name: 'פתיחה',
+          ltr: true,
+          lines: [{ type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] }],
+        },
+        {
+          name: 'בית',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }] },
+            { type: 'lyrics' as const, text: 'מילים לשיר בעברית' },
+          ],
+        },
+      ],
+    };
+    const rtlMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: hebrewWithLtrIntro,
+      originalSong: hebrewWithLtrIntro,
+    }));
+
+    expect(rtlMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
+    expect(rtlMarkup).toContain('class="ltr-arrow"');
+    expect(rtlMarkup).toContain('aria-label="Read chords left to right"');
+    expect(rtlMarkup).not.toContain('>LTR<');
+
+    const englishWithLtrFlag = {
+      id: 'ltr-1',
+      title: 'English Song',
+      artist: 'Artist',
+      sections: [
+        {
+          name: 'Intro',
+          ltr: true,
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'C', position: 0 }] },
+            { type: 'lyrics' as const, text: 'English lyrics here' },
+          ],
+        },
+      ],
+    };
+    const ltrMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: englishWithLtrFlag,
+      originalSong: englishWithLtrFlag,
+    }));
+    expect(ltrMarkup).not.toContain('song-section-ltr');
+  });
+
+  it('renders pre-section song info collapsed by default inside a native details element', () => {
+    const songWithInfo = {
+      id: 'info-collapse-1',
+      title: 'Hallelujah',
+      artist: 'Jeff Buckley',
+      sections: [
+        {
+          name: '',
+          kind: 'info' as const,
+          lines: [{ type: 'lyrics' as const, text: 'Capo 5, fingerpick gently' }],
+        },
+        {
+          name: 'Verse 1',
+          lines: [{ type: 'lyrics' as const, text: 'Now I heard there was a secret chord' }],
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: songWithInfo,
+      originalSong: songWithInfo,
+    }));
+
+    expect(markup).toContain('<section class="song-section song-section--info" aria-label="Song info">');
+    expect(markup).toContain('<details class="song-info-details">');
+    expect(markup).not.toContain('<details class="song-info-details" open');
+    expect(markup).toContain('<summary class="song-info-summary">');
+    expect(markup).toContain('Song info');
+    expect(markup).toContain('Capo 5, fingerpick gently');
   });
 
   it('defines layout-transparent rail below 1024px and a sticky LTR right rail at >=1024px', () => {

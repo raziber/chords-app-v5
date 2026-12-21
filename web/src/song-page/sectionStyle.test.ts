@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isInfoSection, resolveSongSections, songSectionClass, songSectionKind } from './sectionStyle';
+import {
+  formatSectionHeader,
+  isInfoSection,
+  parseSectionHeader,
+  resolveSongSections,
+  songSectionClass,
+  songSectionKind,
+} from './sectionStyle';
 
 describe('song section rails', () => {
   it('classifies English and Hebrew section titles onto the shared rail kinds', () => {
@@ -102,5 +109,21 @@ describe('song section rails', () => {
     expect(sectionless).toHaveLength(1);
     expect(sectionless[0].name).toBe('Verse');
     expect(sectionless[0].kind).toBeUndefined();
+  });
+
+  it('parses and formats section headers with optional LTR direction markers', () => {
+    expect(parseSectionHeader('[Verse 1]')).toEqual({ name: 'Verse 1', ltr: false });
+    expect(parseSectionHeader('[Intro >]')).toEqual({ name: 'Intro', ltr: true });
+    expect(parseSectionHeader('[פתיחה >]')).toEqual({ name: 'פתיחה', ltr: true });
+    expect(parseSectionHeader('[פתיחה →]')).toEqual({ name: 'פתיחה', ltr: true });
+    expect(parseSectionHeader('[Am]')).toBeNull();
+    expect(parseSectionHeader('[C >]')).toBeNull();
+    expect(parseSectionHeader('[>]')).toBeNull();
+    expect(parseSectionHeader('[tab]')).toBeNull();
+
+    expect(formatSectionHeader('Intro')).toBe('[Intro]');
+    expect(formatSectionHeader('Intro', true)).toBe('[Intro >]');
+    expect(formatSectionHeader('[פתיחה >]', false)).toBe('[פתיחה]');
+    expect(formatSectionHeader('פתיחה', true)).toBe('[פתיחה >]');
   });
 });
