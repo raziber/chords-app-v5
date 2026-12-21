@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
-import { catalogPlaylistHistoryState, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong, loadSongForReader } from './navigation';
+import { catalogPlaylistHistoryState, initialViewFromLocation, keepsLibraryMounted, keepsSearchMounted, playlistHistoryState, scrollPageToTop, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, usesLoadedSong, loadSongForReader } from './navigation';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
 const mainSource: string = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
@@ -85,6 +85,20 @@ describe('left navigation rail', () => {
       /\.nav > button\.nav-brand\s*\{[^}]*width:\s*auto;[^}]*color:\s*var\(--ink-bright\);/,
     );
     expect(mainSource).toContain('className="nav-brand" aria-label="Chords home" onClick={onHome}');
+  });
+
+  it('resolves top-level views from URL hash including #create', () => {
+    expect(initialViewFromLocation('#create')).toBe('create');
+    expect(initialViewFromLocation('#library')).toBe('library');
+    expect(initialViewFromLocation('#tuner')).toBe('tuner');
+    expect(initialViewFromLocation('#settings')).toBe('settings');
+    expect(initialViewFromLocation('#shared=abc')).toBe('library');
+    expect(initialViewFromLocation('')).toBe('home');
+  });
+
+  it('includes the Create entry alongside Home, Library, and Tuner in navigation', () => {
+    expect(mainSource).toContain("['create',<CreateIcon />,'Create']");
+    expect(mainSource).toContain("view === 'create'");
   });
 
   it('omits the removed active sheet button and its unused props and CSS', () => {

@@ -2246,6 +2246,11 @@ header.app-header::before {
     unicode-bidi: plaintext;
   }
 
+  .library-screen .song-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    column-gap: 16px;
+  }
+
   .jump-back-in .song-list,
   .home-song-list .song-list,
   .artist-page .song-list {
@@ -2397,6 +2402,32 @@ header.app-header::before {
   margin: 0 0 10px;
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.library-screen .song-list {
+  margin-bottom: 24px;
+}
+
+@media (max-width: 480px) {
+  .nav {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+
+  .nav > button {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 2px;
+  }
+
+  .nav-account {
+    width: auto;
+    flex: 1 1 0;
+  }
+
+  .nav-account .account-menu-button {
+    width: 100%;
+  }
 }
 
 .playlist-detail .song-list-toolbar {

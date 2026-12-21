@@ -1,4 +1,4 @@
-type View = 'home' | 'library' | 'reader' | 'artist' | 'tuner' | 'settings';
+export type View = 'home' | 'library' | 'create' | 'reader' | 'artist' | 'tuner' | 'settings';
 
 export type NavigationState = { view?: View; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string };
 
@@ -6,6 +6,16 @@ export const sharedPlaylistIdFromLocation = (hash = location.hash): string | und
   const match = /^#shared=(.+)$/.exec(hash);
   if (!match) return undefined;
   try { return decodeURIComponent(match[1]); } catch { return undefined; }
+};
+
+/** Resolves the initial top-level view from the current URL hash. */
+export const initialViewFromLocation = (hash = location.hash): View => {
+  if (sharedPlaylistIdFromLocation(hash)) return 'library';
+  if (hash === '#create') return 'create';
+  if (hash === '#library') return 'library';
+  if (hash === '#tuner') return 'tuner';
+  if (hash === '#settings') return 'settings';
+  return 'home';
 };
 
 export const keepsLibraryMounted = (view: View, returnView: View) =>

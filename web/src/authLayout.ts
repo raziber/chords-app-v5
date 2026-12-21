@@ -6,5 +6,5 @@ export function shouldPromptGoogleOneTap(hasToken: boolean, viewportWidth: numbe
 
 /** Shows the sign-in screen only after startup knows there is no session to restore. */
 export function showSignInGate({ demo, signedIn, sessionPending, view }: { demo: boolean; signedIn: boolean; sessionPending: boolean; view: string }): boolean {
-  return !demo && !signedIn && !sessionPending && view !== 'settings';
+  return !demo && !signedIn && !sessionPending && view !== 'settings' && view !== 'create';
 }

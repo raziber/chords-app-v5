@@ -63,6 +63,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     return data.songs.filter((song) => ids.has(song.id)).sort((left, right) => (order.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.id) ?? Number.MAX_SAFE_INTEGER) || left.id.localeCompare(right.id));
   };
   const selectedSongs = useMemo(() => sharedPlaylistId ? (sharedData?.songs ?? []) : selected ? songsFor(selected.id) : [], [data, selected, sharedData, sharedPlaylistId]);
+  const createdSongs = useMemo(() => data.songs.filter((song) => song.user_owned), [data.songs]);
 
   const run = async (action: () => Promise<void>): Promise<boolean> => {
     setPending(true);
@@ -141,6 +142,7 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     <div className="page-title"><h1>Library</h1><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <ErrorMessage message={error} />}
     {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
+    {createdSongs.length > 0 && <section aria-labelledby="library-created-songs-title"><div className="section-head"><h2 id="library-created-songs-title">My songs</h2><i>{createdSongs.length}</i></div><div className="song-list">{createdSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, createdSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu" /></div>)}</div></section>}
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
     {!playlists.some(playlist => playlist.kind === 'user' || playlist.kind === 'saved') && <p className="library-hint">Create a playlist to collect songs for later.</p>}
     <div className="playlist-grid">
