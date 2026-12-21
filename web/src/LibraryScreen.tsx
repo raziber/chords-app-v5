@@ -226,7 +226,6 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
           <span className="playlist-detail-count">{countLabel}</span>
           {showHeaderActions && <div className="playlist-detail-actions">
             {showSaveShared && <button type="button" className="playlist-action-button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
-            {showSelectSongs && <button type="button" className={`playlist-action-button${selecting ? ' is-active' : ''}`} disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
           </div>}
         </div>
       </div>

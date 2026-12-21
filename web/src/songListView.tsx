@@ -1,4 +1,4 @@
-import { FilterIcon } from './icons';
+import { FilterIcon, SortIcon } from './icons';
 import { SearchField } from './SharedUI';
 /** Provides reusable temporary search, sorting, and filtering for song collections. */
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -63,6 +63,7 @@ export function availableSongFilters(songs: Song[]) {
 
 export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters, searchable = true, showEmptyFilters = false }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void; searchable?: boolean; showEmptyFilters?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const filterPanelId = useId();
   if (!songs.length) return null;
   const options = availableSongFilters(songs);
@@ -84,8 +85,8 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
   return <section className="song-list-controls" aria-label="Song list controls">
     <div className="song-list-toolbar">
       {searchable && <div className="song-list-search-label"><SearchField className="song-list-search" label="Search in songs" placeholder="Title or artist" value={filters.search} onChange={value => filter('search', value)} clearLabel="Clear song search" /></div>}
-      <label className="song-list-sort"><span className="song-list-control-label">Sort:</span><select aria-label="Sort songs" value={sort} onChange={event => onSort(event.currentTarget.value as SongSort)}><option value="default">{defaultSortLabel}</option><option value="title">Title A&#8211;Z</option>{options.artists.length > 1 && <option value="artist">Artist A&#8211;Z</option>}{options.keys.length > 1 && <option value="key">Key A&#8211;Z</option>}{bpmCount > 1 && <option value="bpm">BPM low&#8211;high</option>}</select></label>
-      {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <button type="button" className="song-list-filter-trigger" aria-expanded={filtersOpen} aria-controls={filterPanelId} onClick={() => setFiltersOpen(!filtersOpen)}><FilterIcon />Filters {activeFacets.length > 0 && <b>{activeFacets.length}</b>}</button>}
+      <div className="song-list-sort"><button type="button" className="song-list-icon-button" aria-label="Sort songs" title="Sort" aria-expanded={sortOpen} aria-haspopup="menu" onClick={() => setSortOpen(!sortOpen)}><SortIcon /></button>{sortOpen && <div className="song-list-sort-menu" role="menu" aria-label="Sort songs">{([['default', defaultSortLabel], ['title', 'Title A\u2013Z'], ...(options.artists.length > 1 ? [['artist', 'Artist A\u2013Z']] : []), ...(options.keys.length > 1 ? [['key', 'Key A\u2013Z']] : []), ...(bpmCount > 1 ? [['bpm', 'BPM low\u2013high']] : [])] as [SongSort, string][]).map(([value, label]) => <button type="button" key={value} role="menuitemradio" aria-checked={sort === value} className={sort === value ? 'is-active' : undefined} onClick={() => { onSort(value); setSortOpen(false); }}>{label}</button>)}</div>}</div>
+      {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <button type="button" className="song-list-filter-trigger" aria-label="Filters" title="Filters" aria-expanded={filtersOpen} aria-controls={filterPanelId} onClick={() => setFiltersOpen(!filtersOpen)}><FilterIcon />{activeFacets.length > 0 && <b>{activeFacets.length}</b>}</button>}
     </div>
     {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <div id={filterPanelId} className="song-list-filter-panel" hidden={!filtersOpen}>
       <div className="song-list-filters" aria-label="Filter songs">

@@ -31,11 +31,13 @@ describe('song list view', () => {
   it('offers only populated metadata and renders sorting plus useful filters', () => {
     expect(availableSongFilters(songs)).toEqual({ artists: ['Alpha', 'Beta'], keys: ['C', 'G'], tunings: ['Drop D', 'Standard'], sources: ['catalog'], types: [] });
     const markup = renderToStaticMarkup(createElement(SongListControls, { songs, sort: 'default', filters: EMPTY_SONG_FILTERS, defaultSortLabel: 'Playlist order', onSort: () => undefined, onFilters: () => undefined }));
-    expect(markup).toContain('Playlist order');
+    expect(markup).toContain('aria-label="Sort songs"');
+    expect(markup).not.toContain('>Filters');
+    expect(markup).toContain('aria-label="Filters"');
     expect(markup).toContain('aria-label="Search in songs"');
-    expect(markup).toContain('Artist A–Z');
-    expect(markup).toContain('Key A–Z');
-    expect(markup).toContain('BPM low–high');
+    expect(markup).not.toContain('Artist A–Z'); // sort options live in the icon menu
+    expect(markup).not.toContain('Key A–Z');
+    expect(markup).not.toContain('BPM low–high');
     expect(markup).toContain('aria-label="Filter by artist"');
     expect(markup).toContain('aria-label="Filter by key"');
     expect(markup).toContain('aria-label="Filter by tuning"');

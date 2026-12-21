@@ -49,7 +49,7 @@ describe('playlist management controls', () => {
     expect(markup).toContain('aria-label="Playlist actions"');
     expect(markup).toMatch(/class="playlist-detail-menu"[^>]*[\s\S]*>Duplicate<\/button>/);
     expect(markup).toContain('>Duplicate</button>');
-    expect(markup).toContain('class="playlist-action-button">Select songs</button>');
+    expect(markup).not.toContain('Select songs');
     expect(markup).toContain('A focused rehearsal set.');
     expect(markup).toContain('>Edit playlist</button>');
     expect(markup).toContain('>Sharing</button>');
@@ -67,7 +67,6 @@ describe('playlist management controls', () => {
       markup.indexOf('class="playlist-detail-description"'),
       markup.indexOf('class="playlist-detail-meta"'),
       markup.indexOf('class="playlist-detail-count">2 songs</span>'),
-      markup.indexOf('class="playlist-action-button">Select songs</button>'),
       markup.indexOf('aria-label="Playlist actions"'),
       markup.indexOf('class="song-list-controls"'),
       markup.indexOf('class="song-list"'),
@@ -98,7 +97,7 @@ describe('playlist management controls', () => {
     expect(markup).toContain('playlist-cover-liked');
     expect(markup).toContain('<h1>Liked Songs</h1>');
     expect(markup).toContain('class="playlist-detail-count">2 songs</span>');
-    expect(markup).toContain('class="playlist-action-button">Select songs</button>');
+    expect(markup).not.toContain('Select songs');
     expect(markup).toContain('>Duplicate</button>');
     expect(markup).not.toContain('class="playlist-detail-description"');
     expect(markup).not.toContain('>Edit playlist</button>');
