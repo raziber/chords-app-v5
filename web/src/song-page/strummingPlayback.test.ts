@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeStrummingPattern } from "./StrummingPatterns";
 import {
   createStrummingPlaybackController,
+  effectiveSlotsPerBar,
   flattenStrummingPattern,
   scheduleStrumStroke,
   strummingSlotDurationSeconds,
@@ -294,29 +295,52 @@ const flushMicrotasks = async () => {
 };
 
 describe("strumming timing derivation", () => {
-  it("computes exact 4/4 slot durations matching (60 / bpm) * (4 / denominator)", () => {
+  it("computes effective slots/bar using 3/2 triplet scaling when integer", () => {
+    expect(effectiveSlotsPerBar(4, false)).toBe(4);
+    expect(effectiveSlotsPerBar(8, false)).toBe(8);
+    expect(effectiveSlotsPerBar(16, false)).toBe(16);
+    expect(effectiveSlotsPerBar(6, false)).toBe(6);
+    expect(effectiveSlotsPerBar(12, false)).toBe(12);
+
+    expect(effectiveSlotsPerBar(8, true)).toBe(12);
+    expect(effectiveSlotsPerBar(16, true)).toBe(24);
+    expect(effectiveSlotsPerBar(4, true)).toBe(6);
+    expect(effectiveSlotsPerBar(6, true)).toBe(9);
+    expect(effectiveSlotsPerBar(12, true)).toBe(18);
+    // Odd denominators cannot scale by 3/2 to an integer and stay unscaled.
+    expect(effectiveSlotsPerBar(9, true)).toBe(9);
+    expect(effectiveSlotsPerBar(5, true)).toBe(5);
+  });
+
+  it("computes exact 4/4 straight and triplet slot durations from base UG denominator", () => {
     expect(strummingSlotsPerBeat(4, false)).toBe(1);
     expect(strummingSlotsPerBeat(8, false)).toBe(2);
     expect(strummingSlotsPerBeat(16, false)).toBe(4);
-    expect(strummingSlotsPerBeat(12, true)).toBe(3);
+    expect(strummingSlotsPerBeat(8, true)).toBe(3);
+    expect(strummingSlotsPerBeat(16, true)).toBe(6);
+    expect(strummingSlotsPerBeat(4, true)).toBe(1.5);
 
     expect(strummingSlotDurationSeconds(120, 4, false)).toBeCloseTo(0.5, 6);
     expect(strummingSlotDurationSeconds(120, 8, false)).toBeCloseTo(0.25, 6);
     expect(strummingSlotDurationSeconds(120, 16, false)).toBeCloseTo(0.125, 6);
-    // 12 triplet slots across a 4-beat bar = 3 slots per beat = (60 / bpm) * (4 / 12); no double triplet scaling.
-    expect(strummingSlotDurationSeconds(120, 12, true)).toBeCloseTo(1 / 6, 6);
     expect(strummingSlotDurationSeconds(70, 8, false)).toBeCloseTo((60 / 70) * (4 / 8), 6);
+
+    // Triplet eighths: base denominator 8 -> 12 slots/bar, 3 slots/beat -> 4-beat bar = 2.0s at 120 bpm.
+    expect(strummingSlotDurationSeconds(120, 8, true)).toBeCloseTo(1 / 6, 6);
+    expect(strummingSlotDurationSeconds(120, 8, true)! * 12).toBeCloseTo(2.0, 6);
+
+    // Seaside triplet sixteenths: base denominator 16, bpm 65 -> 24 slots/bar, 6 slots/beat.
+    const seasideSlot = strummingSlotDurationSeconds(65, 16, true)!;
+    expect(seasideSlot).toBeCloseTo(60 / 65 / 6, 6);
+    expect(seasideSlot).toBeCloseTo(0.1538, 4);
+    expect(seasideSlot * 24).toBeCloseTo(3.6923, 4);
+
+    // Quarter-note triplets: base denominator 4 -> 6 slots/bar, 1.5 slots/beat -> 4-beat bar = 2.0s at 120 bpm.
+    expect(strummingSlotDurationSeconds(120, 4, true)).toBeCloseTo(1 / 3, 6);
+    expect(strummingSlotDurationSeconds(120, 4, true)! * 6).toBeCloseTo(2.0, 6);
   });
 
-  it("keeps non-4/4 meters aligned with their counted beats per minute", () => {
-    // 6/8 or 2-beat triplet bar (`1 & a 2 & a`): 3 slots per beat.
-    expect(strummingSlotsPerBeat(6, true)).toBe(3);
-    expect(strummingSlotDurationSeconds(120, 6, true)).toBeCloseTo(1 / 6, 6);
-
-    // 9/8 (`1 & a 2 & a 3 & a`): 3 slots per beat.
-    expect(strummingSlotsPerBeat(9, true)).toBe(3);
-    expect(strummingSlotDurationSeconds(120, 9, true)).toBeCloseTo(1 / 6, 6);
-
+  it("keeps non-4/4 and fallback meters aligned with their counted beats per minute", () => {
     // 3/4 straight eighths (`1 & 2 & 3 &`): 2 slots per beat.
     expect(strummingSlotsPerBeat(6, false)).toBe(2);
     expect(strummingSlotDurationSeconds(120, 6, false)).toBeCloseTo(0.25, 6);
@@ -325,8 +349,23 @@ describe("strumming timing derivation", () => {
     expect(strummingSlotsPerBeat(12, false)).toBe(4);
     expect(strummingSlotDurationSeconds(120, 12, false)).toBeCloseTo(0.125, 6);
 
-    // 5/4 quarter notes (`1 2 3 4 5`): 1 slot per beat.
+    // 3/4 triplet eighths (base 6 -> 9 slots/bar, 3 slots/beat, 3-beat bar = 1.5s at 120 bpm).
+    expect(strummingSlotsPerBeat(6, true)).toBe(3);
+    expect(strummingSlotDurationSeconds(120, 6, true)).toBeCloseTo(1 / 6, 6);
+    expect(strummingSlotDurationSeconds(120, 6, true)! * 9).toBeCloseTo(1.5, 6);
+
+    // 3/4 triplet sixteenths (base 12 -> 18 slots/bar, 6 slots/beat, 3-beat bar = 1.5s at 120 bpm).
+    expect(strummingSlotsPerBeat(12, true)).toBe(6);
+    expect(strummingSlotDurationSeconds(120, 12, true)).toBeCloseTo(1 / 12, 6);
+    expect(strummingSlotDurationSeconds(120, 12, true)! * 18).toBeCloseTo(1.5, 6);
+
+    // Odd multiple-of-3 triplet fallback (e.g. 9 -> 9 slots/bar, 3 slots/beat).
+    expect(strummingSlotsPerBeat(9, true)).toBe(3);
+    expect(strummingSlotDurationSeconds(120, 9, true)).toBeCloseTo(1 / 6, 6);
+
+    // 5/4 quarter notes (`1 2 3 4 5`): 1 slot per beat (straight or unscalable odd triplet).
     expect(strummingSlotsPerBeat(5, false)).toBe(1);
+    expect(strummingSlotsPerBeat(5, true)).toBe(1);
     expect(strummingSlotDurationSeconds(120, 5, false)).toBeCloseTo(0.5, 6);
   });
 
@@ -446,7 +485,7 @@ describe("scheduleStrumStroke", () => {
     expect(unknownContext.oscillators).toHaveLength(1);
     expect(unknownContext.bufferSources).toHaveLength(1);
     const tickNoiseGain = paramValue(unknownContext.gains[1].gain.events[1]);
-    expect(tickNoiseGain).toBeCloseTo(0.11, 5);
+    expect(tickNoiseGain).toBeCloseTo(0.12, 5);
   });
 
   it("accents beat 1 slightly compared to non-downbeat slots", () => {
@@ -667,5 +706,52 @@ describe("createStrummingPlaybackController", () => {
     controller.stop();
     expect(controller.toggle(0, quarterPattern)).toBe(false);
     expect(notifications).toBe(countBeforeDispose);
+  });
+
+  it("plays Seaside triplet-16 (65 bpm, 24 slots) as one 3.692s bar at 6 slots/beat", () => {
+    const seasidePattern = normalizeStrummingPattern({
+      part: "Basic Pattern",
+      denominator: 16,
+      bpm: 65,
+      is_triplet: true,
+      measures: [
+        1, 202, 202, 202, 202, 101,
+        1, 202, 101, 202, 1, 101,
+        1, 202, 202, 202, 202, 101,
+        1, 202, 101, 202, 1, 101,
+      ],
+    })!;
+    const flat = flattenStrummingPattern(seasidePattern);
+    expect(flat).toHaveLength(24);
+    expect(flat.every((slot) => slot.barIndex === 0)).toBe(true);
+    expect(flat.filter((slot) => slot.isBarDownbeat).map((slot) => slot.index)).toEqual([0]);
+
+    const context = new MockAudioContext({ state: "running" });
+    const clock = createFakeClock(context);
+    const controller = createStrummingPlaybackController(() => undefined, {
+      createAudioContext: () => context,
+      setIntervalFn: clock.setIntervalFn,
+      clearIntervalFn: clock.clearIntervalFn,
+      setTimeoutFn: clock.setTimeoutFn,
+      clearTimeoutFn: clock.clearTimeoutFn,
+    });
+
+    expect(controller.toggle(0, seasidePattern)).toBe(true);
+    clock.advanceTo(20);
+    expect(controller.getState()).toEqual({ playingIndex: 0, activeSlotIndex: 0 });
+
+    // Slot 1 fires at 0.02 + 60/65/6 ≈ 0.1738s (174ms).
+    clock.advanceTo(180);
+    expect(controller.getState()).toEqual({ playingIndex: 0, activeSlotIndex: 1 });
+
+    // Slot 23 fires at 0.02 + 23*(60/65/6) ≈ 3.5585s (3558ms).
+    clock.advanceTo(3600);
+    expect(controller.getState()).toEqual({ playingIndex: 0, activeSlotIndex: 23 });
+
+    // Loop back to slot 0 at 0.02 + 24*(60/65/6) ≈ 3.7123s (3712ms).
+    clock.advanceTo(3720);
+    expect(controller.getState()).toEqual({ playingIndex: 0, activeSlotIndex: 0 });
+
+    controller.dispose();
   });
 });

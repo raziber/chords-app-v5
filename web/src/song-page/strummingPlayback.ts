@@ -3,29 +3,33 @@
  *
  * Timing derivation:
  * - `bpm` is quarter-note beats per minute (`beatSeconds = 60 / bpm`).
- * - A pattern's `denominator` counts the total slots in one bar, and `isTriplet`
- *   distinguishes triplet subdivisions (`beatSize = 3`, e.g. `1 & a 2 & a ...`)
- *   from straight subdivisions (`beatSize = 1, 2, or 4`).
- * - In 4/4 patterns (the dominant UG case), `denominator` is 4, 8, 16, or 12 (with
- *   `isTriplet = true`), so `slotsPerBeat = denominator / 4 === beatSize`, and:
- *       slotSeconds = (60 / bpm) * (4 / denominator) = (60 / bpm) / beatSize
- *   Notice `isTriplet` does NOT apply an extra 2/3 multiplier when `denominator` already
- *   counts all 12 triplet slots in a 4-beat bar (`4 / 12 = 1 / 3` beat per slot).
- * - Using `beatSize = strummingSlotsPerBeat(denominator, isTriplet)` keeps that exact
- *   formula for all 4/4 meters while also keeping non-4/4 meters (3/4 with `denominator = 6`
- *   or `12` non-triplet, 6/8 with `denominator = 6` triplet, 9/8 with `denominator = 9`
- *   triplet, 5/4 with `denominator = 5`) locked to `bpm` beats per minute matching the
- *   rendered beat count labels.
+ * - In Ultimate Guitar strumming payloads, `denominator` is the base straight subdivision
+ *   per bar (e.g., `4`, `8`, `16` in 4/4; `6`, `12` in 3/4) and `isTriplet` scales bar
+ *   capacity and beat subdivision by `3/2` whenever `denominator * 3/2` is an integer:
+ *     - Straight: `4` -> 1 slot/beat (4/bar), `8` -> 2 (8/bar), `16` -> 4 (16/bar),
+ *       `6` -> 2 (6/bar), `12` -> 4 (12/bar), odd/`<= 4` -> 1.
+ *     - Triplet: `8` -> 3 slots/beat (12/bar), `16` -> 6 (24/bar), `6` -> 3 (9/bar),
+ *       `12` -> 6 (18/bar), `4` -> 1.5 (6/bar quarter-note triplets across 4 beats).
+ *       Odd multiples of 3 with `isTriplet` (e.g., `9`, `3`) stay unscaled at 3 slots/beat.
+ * - Slot duration is `60 / bpm / strummingSlotsPerBeat(denominator, isTriplet)`, so a full
+ *   bar always lasts the meter's beat count at `bpm` (e.g., 24 triplet sixteenths at 65 bpm
+ *   = `60 / 65 / 6 ≈ 0.1538s` per slot, `3.692s` for a 4-beat bar).
  *
  * Audio synthesis invariants:
  * - Zero external audio assets; all strokes are synthesized via WebAudio.
- * - Downstrokes combine a warm low-mid body thump, 6 staggered low-to-high damped string
- *   plucks, and a bandpass-filtered noise sweep rising low-to-high.
- * - Upstrokes use shorter, brighter, reverse-staggered upper-string plucks and a brighter
- *   descending noise sweep.
- * - Rests schedule silence (no audio nodes); unknown codes schedule a soft muted tick.
- * - Beat 1 of each bar receives a subtle accent.
- * - Master gain staging and a gentle dynamics compressor prevent clipping.
+ * - Downstrokes (`1`) combine a warm low-mid body thump, 6 staggered low-to-high damped
+ *   string plucks, and a bandpass-filtered noise sweep rising low-to-high.
+ * - Upstrokes (`101`) use shorter, brighter, reverse-staggered upper-string plucks and a
+ *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.3x`) and
+ *   top-end presence.
+ * - Muted downstrokes (`3`) synthesize a percussive guitar chuck (damped palm thump plus a
+ *   snappy mid-high muted-string noise burst, with no ringing string oscillators).
+ * - Rests (`202`, `201`, `203`) and pauses (`2`) schedule silence (no audio nodes).
+ * - Unrecognized stroke codes (`unknown`, rendered as an `x` mark) schedule a short, soft
+ *   palm-muted percussive tick.
+ * - Beat 1 of each bar receives a subtle accent (`1.25x`).
+ * - Master gain (`MASTER_GAIN_LEVEL = 1.15`) and a protective soft-knee dynamics compressor
+ *   (`COMPRESSOR_CONFIG`) keep loudness balanced with the metronome while preventing clipping.
  * - Lookahead scheduling (`setInterval` + `AudioContext.currentTime`) keeps audio rock-steady
  *   and syncs visual slot highlights; stopping immediately fades the active run gain and
  *   clears all pending timers.
@@ -37,8 +41,23 @@ export const LOOKAHEAD_INTERVAL_MS = 25;
 export const SCHEDULE_AHEAD_SECONDS = 0.12;
 export const START_LEAD_SECONDS = 0.02;
 
+/**
+ * Master bus gain (`1.15`) and protective soft-knee dynamics compressor (`-5 dB` threshold,
+ * `8 dB` knee, `10:1` ratio, `2 ms` attack, `100 ms` release).
+ *
+ * Keeps synthesized strumming clearly audible and balanced alongside the 1100 Hz metronome
+ * click (`0.25` peak sine) while preventing clipping on accented downbeats and fast loops.
+ */
+export const MASTER_GAIN_LEVEL = 1.15;
+export const COMPRESSOR_CONFIG = {
+  threshold: -5,
+  knee: 8,
+  ratio: 10,
+  attack: 0.002,
+  release: 0.1,
+} as const;
+
 const NOISE_BUFFER_SECONDS = 0.35;
-const MASTER_GAIN_LEVEL = 0.65;
 const STOP_FADE_SECONDS = 0.012;
 const DOWNSTROKE_STRING_FREQS = [110, 147, 196, 247, 330, 440] as const;
 const UPSTROKE_STRING_FREQS = [440, 330, 247, 196] as const;
@@ -150,13 +169,35 @@ type ContextAudioBus = {
 
 const contextBuses = new WeakMap<StrumAudioContextLike, ContextAudioBus>();
 
-/** Returns the number of pattern slots per beat for a given bar denominator and triplet flag. */
+/**
+ * Returns the effective number of slots in one bar from a UG base `denominator` and `isTriplet`.
+ * Multiplies `denominator` by `3/2` when `isTriplet` produces an integer (e.g. `8 -> 12`,
+ * `16 -> 24`, `4 -> 6`, `6 -> 9`, `12 -> 18`); odd denominators remain unscaled.
+ */
+export function effectiveSlotsPerBar(denominator: number, isTriplet = false): number {
+  const base = Number.isInteger(denominator) && denominator > 0 ? denominator : 8;
+  if (!isTriplet) return base;
+  const scaled = (base * 3) / 2;
+  return Number.isInteger(scaled) ? scaled : base;
+}
+
+/**
+ * Returns the number of pattern slots per quarter-note beat from a UG base `denominator`
+ * and `isTriplet` flag.
+ */
 export function strummingSlotsPerBeat(denominator: number, isTriplet = false): number {
-  const count = Number.isInteger(denominator) && denominator > 0 ? denominator : 8;
-  if (isTriplet && count >= 3 && count % 3 === 0) return 3;
-  if (count === 16 || (count >= 12 && count % 4 === 0)) return 4;
-  if (count >= 6 && count % 2 === 0) return 2;
-  return 1;
+  const base = Number.isInteger(denominator) && denominator > 0 ? denominator : 8;
+  const straightSlotsPerBeat =
+    base === 16 || (base >= 12 && base % 4 === 0)
+      ? 4
+      : base >= 6 && base % 2 === 0
+        ? 2
+        : 1;
+
+  if (!isTriplet) return straightSlotsPerBeat;
+  if ((base * 3) % 2 === 0) return (straightSlotsPerBeat * 3) / 2;
+  if (base >= 3 && base % 3 === 0) return 3;
+  return straightSlotsPerBeat;
 }
 
 /**
@@ -223,11 +264,11 @@ function getContextAudioBus(context: StrumAudioContextLike): ContextAudioBus {
 
   if (typeof context.createDynamicsCompressor === "function") {
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -10;
-    compressor.knee.value = 12;
-    compressor.ratio.value = 8;
-    compressor.attack.value = 0.003;
-    compressor.release.value = 0.12;
+    compressor.threshold.value = COMPRESSOR_CONFIG.threshold;
+    compressor.knee.value = COMPRESSOR_CONFIG.knee;
+    compressor.ratio.value = COMPRESSOR_CONFIG.ratio;
+    compressor.attack.value = COMPRESSOR_CONFIG.attack;
+    compressor.release.value = COMPRESSOR_CONFIG.release;
     masterGain.connect(compressor);
     compressor.connect(context.destination);
   } else {
@@ -251,7 +292,7 @@ export type ScheduleStrokeOptions = {
 
 /**
  * Schedules WebAudio synthesis for a single strumming slot at `when` (AudioContext seconds).
- * Returns `true` when audio nodes were scheduled, or `false` for silence (`rest`).
+ * Returns `true` when audio nodes were scheduled, or `false` for silence (`rest` and `pause`).
  */
 export function scheduleStrumStroke(
   context: StrumAudioContextLike,
@@ -260,33 +301,34 @@ export function scheduleStrumStroke(
   when: number,
   options: ScheduleStrokeOptions,
 ): boolean {
-  if (stroke === "rest") return false;
+  if (stroke === "rest" || stroke === "pause") return false;
 
   const noiseBuffer = options.noiseBuffer ?? getContextAudioBus(context).noiseBuffer;
   const accent = options.isBarDownbeat ? 1.25 : 1.0;
   const slotDuration = Math.max(0.05, options.slotDuration);
   const noiseOffset = ((options.strokeCounter ?? 0) * 0.037) % (NOISE_BUFFER_SECONDS * 0.5);
 
-  if (stroke === "down") {
+  if (stroke === "down" || stroke === "accented-down") {
+    const downAccent = stroke === "accented-down" ? accent * 1.3 : accent;
     const spread = Math.min(0.036, slotDuration * 0.45);
     scheduleBodyThump(context, destination, when, {
       startHz: 165,
       endHz: 92,
-      peakGain: 0.24 * accent,
+      peakGain: 0.26 * downAccent,
       duration: 0.085,
     });
     scheduleStringPlucks(context, destination, when, {
       frequencies: DOWNSTROKE_STRING_FREQS,
       spread,
       lowpassHz: 2200,
-      peakGain: 0.052 * accent,
+      peakGain: 0.056 * downAccent,
       decay: Math.min(0.068, slotDuration * 0.8),
     });
     scheduleNoiseBrush(context, destination, noiseBuffer, when, {
       startHz: 900,
       endHz: 2400,
       q: 1.4,
-      peakGain: 0.22 * accent,
+      peakGain: 0.24 * downAccent,
       attack: 0.008,
       duration: spread + 0.045,
       offset: noiseOffset,
@@ -294,26 +336,28 @@ export function scheduleStrumStroke(
     return true;
   }
 
-  if (stroke === "up") {
+  if (stroke === "up" || stroke === "accented-up") {
+    const isAccented = stroke === "accented-up";
+    const upAccent = isAccented ? accent * 1.3 : accent;
     const spread = Math.min(0.024, slotDuration * 0.35);
     scheduleBodyThump(context, destination, when, {
       startHz: 220,
       endHz: 145,
-      peakGain: 0.07 * accent,
+      peakGain: 0.075 * upAccent,
       duration: 0.042,
     });
     scheduleStringPlucks(context, destination, when, {
       frequencies: UPSTROKE_STRING_FREQS,
       spread,
-      lowpassHz: 3400,
-      peakGain: 0.044 * accent,
+      lowpassHz: isAccented ? 4000 : 3400,
+      peakGain: 0.048 * upAccent,
       decay: Math.min(0.046, slotDuration * 0.65),
     });
     scheduleNoiseBrush(context, destination, noiseBuffer, when, {
-      startHz: 3400,
+      startHz: isAccented ? 3800 : 3400,
       endHz: 2100,
       q: 1.6,
-      peakGain: 0.19 * accent,
+      peakGain: 0.21 * upAccent,
       attack: 0.005,
       duration: spread + 0.032,
       offset: noiseOffset,
@@ -321,18 +365,38 @@ export function scheduleStrumStroke(
     return true;
   }
 
-  // Unknown UG stroke code: short, soft palm-muted percussive tick.
+  if (stroke === "muted-down") {
+    // Muted/chuck downstroke (code 3): damped palm thump plus crisp muted-string noise burst.
+    scheduleBodyThump(context, destination, when, {
+      startHz: 190,
+      endHz: 85,
+      peakGain: 0.24 * accent,
+      duration: 0.038,
+    });
+    scheduleNoiseBrush(context, destination, noiseBuffer, when, {
+      startHz: 2200,
+      endHz: 1350,
+      q: 1.5,
+      peakGain: 0.34 * accent,
+      attack: 0.003,
+      duration: 0.034,
+      offset: noiseOffset,
+    });
+    return true;
+  }
+
+  // Unrecognized UG stroke code (rendered as an x mark): short, soft palm-muted percussive tick.
   scheduleBodyThump(context, destination, when, {
     startHz: 135,
     endHz: 80,
-    peakGain: 0.08 * accent,
+    peakGain: 0.09 * accent,
     duration: 0.028,
   });
   scheduleNoiseBrush(context, destination, noiseBuffer, when, {
     startHz: 1500,
     endHz: 1200,
     q: 2.5,
-    peakGain: 0.11 * accent,
+    peakGain: 0.12 * accent,
     attack: 0.003,
     duration: 0.026,
     offset: noiseOffset,
