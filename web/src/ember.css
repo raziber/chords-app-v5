@@ -32,6 +32,9 @@
   --song-header-height: 48px;
   --metronome-panel-width: 300px;
   --song-rail-width: 300px;
+  --content-max-width: 1160px;
+  --list-max-width: 920px;
+  --settings-max-width: 760px;
   --radius-card: 8px;
   --radius-control: 6px;
   --radius-token: 4px;
@@ -2145,5 +2148,117 @@ header.app-header::before {
   .nav .account-menu-panel {
     left: 0;
     right: auto;
+  }
+}
+
+/* Keep playlist card text single-line and bidi-safe across mobile and wide-screen grids. */
+.playlist-open > span:last-of-type {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+}
+
+.playlist-open strong,
+.playlist-open small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+/* Wide-screen content ceilings and responsive grids keep cards compact without affecting
+   the mobile single-column flow or the full-width desktop song-page rail layout. */
+@media (min-width: 768px) {
+  .library-screen,
+  .artist-page,
+  .home-stage > .song-page-body {
+    width: 100%;
+    max-width: var(--content-max-width);
+    margin-inline: auto;
+  }
+
+  .home-stage > .song-page-body {
+    padding-inline: 0;
+  }
+
+  .playlist-detail {
+    width: 100%;
+    max-width: var(--list-max-width);
+    margin-inline: auto;
+  }
+
+  .settings {
+    width: 100%;
+    max-width: var(--settings-max-width);
+    margin-inline: auto;
+  }
+
+  .library-screen .playlist-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .library-screen .playlist-card {
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--top-highlight);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .library-screen .playlist-open {
+    align-self: stretch;
+    gap: 12px;
+    min-height: 68px;
+    padding: 10px 12px;
+  }
+
+  .library-screen .playlist-card .playlist-card-menu {
+    margin-right: 4px;
+  }
+
+  .library-screen section > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .library-screen section > ul li {
+    min-width: 0;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--top-highlight);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .library-screen section > ul li > button:first-child {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: plaintext;
+  }
+
+  .jump-back-in .song-list,
+  .home-song-list .song-list,
+  .artist-page .song-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    column-gap: 16px;
+  }
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .library-screen .playlist-card:hover,
+  .library-screen section > ul li:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    box-shadow: var(--top-highlight-hover);
   }
 }
