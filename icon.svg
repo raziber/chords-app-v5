@@ -1,33 +1,33 @@
-<svg width="100%" height="100%" viewBox="0 0 822 822" version="1.1" xmlns="http://www.w3.org/2000/svg" xml:space="preserve" style="fill:#d9ff68;fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
+<svg width="100%" height="100%" viewBox="0 0 822 822" version="1.1" xmlns="http://www.w3.org/2000/svg" xml:space="preserve" style="fill:#e8a857;fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
     <rect width="822" height="822" rx="165" fill="#11120f"/><g transform="translate(123.3 123.3) scale(0.7)"><g transform="matrix(1,0,0,1,-101,-101)">
         <g id="chord">
             <g id="guitar" transform="matrix(1,0,0,1,-256,-256)">
                 <g id="fretboard">
                     <g transform="matrix(1,0,0,1,141,791.855736)">
-                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#d9ff68;stroke-width:25px;"/>
+                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#e8a857;stroke-width:25px;"/>
                     </g>
                     <g transform="matrix(1,0,0,1,141,398.855736)">
-                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#d9ff68;stroke-width:25px;"/>
+                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#e8a857;stroke-width:25px;"/>
                     </g>
                     <g transform="matrix(1,0,0,1,141,595.355736)">
-                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#d9ff68;stroke-width:25px;"/>
+                        <path d="M234,172.644L1020,172.644" style="fill:none;stroke:#e8a857;stroke-width:25px;"/>
                     </g>
                     <g transform="matrix(1,0,0,1,141,142)">
-                        <path d="M1020,285L1020,967C1020,995.7 996.7,1019 968,1019L286,1019C257.3,1019 234,995.7 234,967L234,285C234,256.3 257.3,233 286,233L968,233C996.7,233 1020,256.3 1020,285Z" style="fill:none;stroke:#d9ff68;stroke-width:36px;stroke-linecap:butt;stroke-miterlimit:4;"/>
+                        <path d="M1020,285L1020,967C1020,995.7 996.7,1019 968,1019L286,1019C257.3,1019 234,995.7 234,967L234,285C234,256.3 257.3,233 286,233L968,233C996.7,233 1020,256.3 1020,285Z" style="fill:none;stroke:#e8a857;stroke-width:36px;stroke-linecap:butt;stroke-miterlimit:4;"/>
                     </g>
                 </g>
                 <g id="strings">
                     <g transform="matrix(0.940341,0,0,1,48.58792,0)">
-                        <path d="M514.294,375L514.294,1161" style="fill:none;stroke:#d9ff68;stroke-width:25.76px;"/>
+                        <path d="M514.294,375L514.294,1161" style="fill:none;stroke:#e8a857;stroke-width:25.76px;"/>
                     </g>
                     <g transform="matrix(0.940341,0,0,1,56.832618,0)">
-                        <path d="M672.7,1161L672.7,375" style="fill:none;stroke:#d9ff68;stroke-width:25.76px;"/>
+                        <path d="M672.7,1161L672.7,375" style="fill:none;stroke:#e8a857;stroke-width:25.76px;"/>
                     </g>
                     <g transform="matrix(0.940341,0,0,1,29.930559,0)">
-                        <path d="M868.482,375L868.482,1161" style="fill:none;stroke:#d9ff68;stroke-width:25.76px;"/>
+                        <path d="M868.482,375L868.482,1161" style="fill:none;stroke:#e8a857;stroke-width:25.76px;"/>
                     </g>
                     <g transform="matrix(0.940341,0,0,1,49.890842,0)">
-                        <path d="M1014.428,375L1014.428,1161" style="fill:none;stroke:#d9ff68;stroke-width:25.76px;"/>
+                        <path d="M1014.428,375L1014.428,1161" style="fill:none;stroke:#e8a857;stroke-width:25.76px;"/>
                     </g>
                 </g>
             </g>
