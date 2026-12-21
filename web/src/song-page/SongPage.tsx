@@ -470,6 +470,8 @@ export function SongPage({
                       sourceFont={sourceFontForSong(activeSong)}
                       lyricSize={displayPreferences.lyrics}
                       chordSize={displayPreferences.chords}
+                      tuning={activeSong.tuning}
+                      instrument={instrument}
                     />
                   </section>
                 ))

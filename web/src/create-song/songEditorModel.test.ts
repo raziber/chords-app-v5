@@ -1,11 +1,25 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { api } from '../api';
+import { LibraryScreen } from '../LibraryScreen';
+import type { Song } from '../types';
+import { CreateSongScreen } from './CreateSongScreen';
 import {
   applyTabKeyToEditor,
   buildCreateSongInput,
   buildPreviewSong,
+  buildTabBlockTemplate,
   clearCreateSongDraft,
   CREATE_SONG_DRAFT_KEY,
+  CUSTOM_TUNING_OPTION,
+  draftFromSong,
+  draftsEqual,
   EMPTY_SONG_DRAFT,
+  EXAMPLE_SONG_BODY,
+  findTuningPreset,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -16,9 +30,13 @@ import {
   parseSongEditorBody,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
+  TUNING_PRESETS,
   validateSongDraft,
   type SongDraft,
 } from './songEditorModel';
+
+const createScreenSource: string = readFileSync(new URL('./CreateSongScreen.tsx', import.meta.url), 'utf8');
+const createCssSource: string = readFileSync(new URL('./create-song.css', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -150,23 +168,31 @@ describe('song editor insert helpers and keyboard actions', () => {
 
   it('inserts chords above the cursor column on lyric lines and reuses existing chord rows', () => {
     const lyric = 'Quiet night above';
-    const first = insertChordAtCursor(lyric, 6, 6, 'Am', 'above');
+    const first = insertChordAtCursor(lyric, 6, 6, 'Am');
     expect(first.value).toBe('      Am\nQuiet night above');
     expect(first.selectionStart).toBe('      Am\n'.length + 6);
 
     const secondCol = '      Am\n'.length + 12;
-    const second = insertChordAtCursor(first.value, secondCol, secondCol, 'G', 'above');
+    const second = insertChordAtCursor(first.value, secondCol, secondCol, 'G');
     expect(second.value).toBe('      Am    G\nQuiet night above');
   });
 
-  it('inserts chords directly when already on a chord or empty line, and supports inline [C] mode', () => {
-    const direct = insertChordAtCursor('Am ', 3, 3, 'G', 'above');
+  it('inserts chords directly when already on a chord or empty line', () => {
+    const direct = insertChordAtCursor('Am ', 3, 3, 'G');
     expect(direct.value).toBe('Am G ');
     expect(direct.selectionStart).toBe(5);
 
-    const inline = insertChordAtCursor('Hello world', 6, 6, 'C', 'inline');
-    expect(inline.value).toBe('Hello [C]world');
-    expect(inline.selectionStart).toBe(9);
+    const onEmptyLine = insertChordAtCursor('', 0, 0, 'C');
+    expect(onEmptyLine.value).toBe('C ');
+    expect(onEmptyLine.selectionStart).toBe(2);
+  });
+
+  it('uses chord-over-lyrics format in the built-in example without inline bracket syntax', () => {
+    for (const line of EXAMPLE_SONG_BODY.split('\n')) {
+      expect(parseInlineChordLine(line)).toBeNull();
+    }
+    const sections = parseSongEditorBody(EXAMPLE_SONG_BODY);
+    expect(sections.map((section) => section.name)).toEqual(['Intro', 'Verse', 'Chorus']);
   });
 
   it('inserts a 6-string guitar tab block and places the cursor after e|', () => {
@@ -244,5 +270,289 @@ describe('song editor validation and local draft persistence', () => {
     // Corrupt JSON does not throw.
     storage.setItem(CREATE_SONG_DRAFT_KEY, '{not-json');
     expect(loadCreateSongDraft(storage)).toBeNull();
+  });
+});
+
+describe('CreateSongScreen editor UI', () => {
+  it('renders Undo/Redo controls and omits inline chord mode UI', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        onSongCreated: () => undefined,
+      }),
+    );
+
+    expect(markup).toContain('aria-label="Undo"');
+    expect(markup).toContain('aria-label="Redo"');
+    expect(markup).not.toContain('Inline [C]');
+    expect(markup).not.toContain('Above line');
+    expect(markup).not.toContain('inline brackets');
+
+    // No inline chord toggle or example card remains in the screen or stylesheet.
+    expect(createScreenSource).not.toContain('ChordInsertMode');
+    expect(createScreenSource).not.toContain('create-chord-mode');
+    expect(createScreenSource).not.toContain('Inline [C]');
+    expect(createScreenSource).not.toContain('Above line');
+    expect(createScreenSource).not.toContain('Inline bracket chords');
+    expect(createCssSource).not.toContain('.create-chord-mode');
+
+    // Guide keeps a single-line paste compatibility mention for pasted ChordPro-style [C] chords.
+    expect(createScreenSource).toContain(
+      'Pasted ChordPro-style [C] chords are also accepted and converted to aligned chord rows.',
+    );
+
+    // Editor wires self-contained history and intercepts browser undo/redo.
+    expect(createScreenSource).toContain('resolveUndoShortcut');
+    expect(createScreenSource).toContain("'historyUndo'");
+    expect(createScreenSource).toContain("'historyRedo'");
+  });
+
+  it('renders Save draft and Publish actions, tuning presets dropdown, and custom tuning input when needed', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        onSongCreated: () => undefined,
+      }),
+    );
+
+    expect(markup).toContain('>Save draft<');
+    expect(markup).toContain('>Publish<');
+    expect(markup).toContain('<select id="create-song-tuning"');
+    for (const preset of TUNING_PRESETS) {
+      expect(markup).toContain(preset.label);
+    }
+    expect(markup).toContain(`value="${CUSTOM_TUNING_OPTION}"`);
+    expect(markup).toContain('>Custom...<');
+    expect(markup).not.toContain('id="create-song-tuning-custom"');
+
+    // Reopening a draft with a custom tuning reveals the custom tuning input and reflects tuning in preview tabs.
+    const customDraft: Song = {
+      id: 'user-draft-1',
+      title: 'Open Sketch',
+      artist: 'Me',
+      tuning: 'C G C G C e',
+      status: 'draft',
+      user_owned: true,
+      raw_content: [
+        '[Intro]',
+        'e|---0---3---|',
+        'B|---1---0---|',
+        'G|---0---0---|',
+        'D|---2---0---|',
+        'A|---3---2---|',
+        'E|-------3---|',
+      ].join('\n'),
+    };
+    const reopenedMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: customDraft,
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(reopenedMarkup).toContain('>Edit draft<');
+    expect(reopenedMarkup).toContain('id="create-song-tuning-custom"');
+    expect(reopenedMarkup).toContain('value="C G C G C e"');
+    expect(reopenedMarkup).toContain('aria-label="Tablature, e C G C G C"');
+
+    // Signed-out state keeps Save draft available for local drafts and shows sign-in notice for publishing.
+    const signedOutMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: false,
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(signedOutMarkup).toContain('>Save draft<');
+  });
+});
+
+describe('draft/publish model, tuning presets, and tuning-aware tab insertion', () => {
+  it('supports draft validation, payload status, and reopening a saved draft into the editor', () => {
+    expect(validateSongDraft(EMPTY_SONG_DRAFT, 'draft')).toEqual({
+      title: 'Add a title or song content before saving a draft.',
+    });
+    expect(validateSongDraft({ ...EMPTY_SONG_DRAFT, title: 'Work in progress' }, 'draft')).toEqual({});
+    expect(validateSongDraft({ ...EMPTY_SONG_DRAFT, body: 'Am\nFirst idea' }, 'draft')).toEqual({});
+    expect(validateSongDraft({ ...EMPTY_SONG_DRAFT, title: 'Bad BPM', bpm: '999' }, 'draft')).toEqual({
+      bpm: 'BPM must be a whole number between 30 and 300.',
+    });
+
+    const draftPayload = buildCreateSongInput(
+      { ...EMPTY_SONG_DRAFT, title: 'Sketch', tuning: 'DADGAD', body: '[Verse]\nD\nIdea' },
+      'draft',
+    );
+    expect(draftPayload).toMatchObject({
+      title: 'Sketch',
+      artist: '',
+      tuning: 'DADGAD',
+      status: 'draft',
+      raw_content: '[Verse]\nD\nIdea',
+    });
+
+    const publishPayload = buildCreateSongInput(
+      { ...EMPTY_SONG_DRAFT, title: 'Sketch', tuning: 'DADGAD', body: '[Verse]\nD\nIdea' },
+      'published',
+    );
+    expect(publishPayload).toMatchObject({
+      title: 'Sketch',
+      artist: 'Original',
+      tuning: 'DADGAD',
+      status: 'published',
+      raw_content: '[Verse]\nD\nIdea',
+    });
+
+    const restored = draftFromSong({
+      id: 'user-42',
+      title: 'Sketch',
+      artist: 'Me',
+      tonality: 'D',
+      capo: 2,
+      bpm: 112,
+      tuning: 'Open D',
+      status: 'draft',
+      raw_content: '[Intro]\nd |---0---|',
+    });
+    expect(restored).toEqual({
+      id: 'user-42',
+      title: 'Sketch',
+      artist: 'Me',
+      tonality: 'D',
+      capo: '2',
+      bpm: '112',
+      tuning: 'Open D',
+      body: '[Intro]\nd |---0---|',
+    });
+    expect(draftsEqual(restored, { ...restored })).toBe(true);
+    expect(draftsEqual(restored, { ...restored, title: 'Changed' })).toBe(false);
+
+    const storage = memoryStorage();
+    saveCreateSongDraft(restored, storage);
+    expect(loadCreateSongDraft(storage)).toEqual(restored);
+  });
+
+  it('matches tuning presets case-insensitively and identifies custom tunings', () => {
+    expect(TUNING_PRESETS.map((preset) => preset.value)).toEqual([
+      'Standard',
+      'Drop D',
+      'Half-step down',
+      'Whole-step down',
+      'Open G',
+      'Open D',
+      'DADGAD',
+    ]);
+    expect(findTuningPreset('')).toBe('Standard');
+    expect(findTuningPreset('drop d')).toBe('Drop D');
+    expect(findTuningPreset('DADGAD')).toBe('DADGAD');
+    expect(findTuningPreset('Whole-step down')).toBe('Whole-step down');
+    expect(findTuningPreset('C G C G C e')).toBeNull();
+  });
+
+  it('builds and inserts tuning-aware tab templates ordered high-to-low', () => {
+    expect(buildTabBlockTemplate('Standard')).toBe(SIX_STRING_TAB_TEMPLATE);
+    expect(buildTabBlockTemplate('Drop D').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'e', 'B', 'G', 'D', 'A', 'D',
+    ]);
+    expect(buildTabBlockTemplate('Half-step down').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'eb', 'Bb', 'Gb', 'Db', 'Ab', 'Eb',
+    ]);
+    expect(buildTabBlockTemplate('Whole-step down').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'd', 'A', 'F', 'C', 'G', 'D',
+    ]);
+    expect(buildTabBlockTemplate('Open G').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'd', 'B', 'G', 'D', 'G', 'D',
+    ]);
+    // Open D pads single-char labels to align pipes with F#.
+    expect(buildTabBlockTemplate('Open D').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'd ', 'A ', 'F#', 'D ', 'A ', 'D ',
+    ]);
+    expect(buildTabBlockTemplate('DADGAD').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'd', 'A', 'G', 'D', 'A', 'D',
+    ]);
+    expect(buildTabBlockTemplate('C G C G C e').split('\n').map((line) => line.split('|')[0])).toEqual([
+      'e', 'C', 'G', 'C', 'G', 'C',
+    ]);
+
+    const insertedFlat = insertTabBlockAtCursor('[Intro]', 7, 7, 'Half-step down');
+    expect(insertedFlat.value).toContain('eb|--------------------------------|');
+    expect(insertedFlat.value.slice(insertedFlat.selectionStart - 3, insertedFlat.selectionStart)).toBe('eb|');
+  });
+
+  it('lists drafts separately in Library My songs with a Draft badge', () => {
+    const markup = renderToStaticMarkup(
+      createElement(LibraryScreen, {
+        data: {
+          playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' }],
+          items: [],
+          songs: [
+            { id: 'user-draft', title: 'Rough Idea', artist: 'Me', user_owned: true, status: 'draft' },
+            { id: 'user-pub', title: 'Finished Song', artist: 'Me', user_owned: true, status: 'published' },
+          ],
+        },
+        refresh: () => undefined,
+        openSong: () => undefined,
+        openDraft: () => undefined,
+        openArtist: () => undefined,
+        addToQueue: () => undefined,
+        openPlaylist: () => undefined,
+        closePlaylist: () => undefined,
+      }),
+    );
+
+    expect(markup).toContain('>My songs<');
+    expect(markup).toContain('>Drafts<');
+    expect(markup).toContain('>Published<');
+    expect(markup).toContain('meta-badge is-draft">Draft<');
+    expect(markup).toContain('Rough Idea');
+    expect(markup).toContain('Finished Song');
+  });
+
+  it('persists, updates, and promotes drafts locally in demo mode', async () => {
+    const store = new Map<string, string>();
+    const previousStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+        removeItem: (key: string) => { store.delete(key); },
+      },
+    });
+    try {
+      const draft = await api.createSong(buildCreateSongInput(
+        { ...EMPTY_SONG_DRAFT, title: 'Demo Draft', tuning: 'Drop D', body: 'D\nLine one' },
+        'draft',
+      ));
+      expect(draft.status).toBe('draft');
+      expect(draft.user_owned).toBe(true);
+
+      const updated = await api.updateSong(draft.id, buildCreateSongInput(
+        { ...EMPTY_SONG_DRAFT, id: draft.id, title: 'Demo Draft v2', tuning: 'DADGAD', body: 'D\nLine two' },
+        'draft',
+      ));
+      expect(updated.id).toBe(draft.id);
+      expect(updated.status).toBe('draft');
+      expect(updated.title).toBe('Demo Draft v2');
+
+      const published = await api.updateSong(draft.id, buildCreateSongInput(
+        { ...EMPTY_SONG_DRAFT, id: draft.id, title: 'Demo Published', tuning: 'DADGAD', body: 'D\nLine two' },
+        'published',
+      ));
+      expect(published.id).toBe(draft.id);
+      expect(published.status).toBe('published');
+      expect(published.artist).toBe('Original');
+
+      const library = await api.library();
+      expect(library.songs.filter((item: Song) => item.id === draft.id)).toHaveLength(1);
+      expect(library.songs.find((item: Song) => item.id === draft.id)?.status).toBe('published');
+    } finally {
+      if (previousStorage === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', {
+          configurable: true,
+          value: previousStorage,
+        });
+      }
+    }
   });
 });

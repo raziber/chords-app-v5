@@ -2,13 +2,16 @@
  * Song editor parsing, insertion helpers, validation, and local draft persistence.
  *
  * Keeps all text transformations pure so cursor math, chord-over-lyrics alignment,
- * inline bracket chords, and ASCII tab parsing stay deterministic and testable.
+ * pasted ChordPro-style inline bracket chord parsing, and ASCII tab parsing stay
+ * deterministic and testable.
  */
+import { tabLabelsForTuning } from '../music';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
-import { songDirection } from '../song-page/songPageUtils';
-import type { Chord, CreateSongInput, Line, Song } from '../types';
+import { editableSongText, songDirection } from '../song-page/songPageUtils';
+import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
 
 export type SongDraft = {
+  id?: string;
   title: string;
   artist: string;
   tonality: string;
@@ -30,8 +33,6 @@ export type TextEditResult = {
   selectionStart: number;
   selectionEnd: number;
 };
-
-export type ChordInsertMode = 'above' | 'inline';
 
 export const CREATE_SONG_DRAFT_KEY = 'chords.createSong.draft.v1';
 
@@ -55,9 +56,33 @@ export const KEY_OPTIONS = [
   'C', 'Cm', 'C#', 'Db', 'D', 'Dm', 'Eb', 'E', 'Em', 'F', 'Fm', 'F#', 'F#m', 'G', 'Gm', 'Ab', 'A', 'Am', 'Bb', 'B', 'Bm',
 ] as const;
 
-export const TUNING_OPTIONS = [
-  'Standard', 'Drop D', 'Half-step down', 'Open G', 'Open D', 'DADGAD',
+export type TuningPreset = {
+  value: string;
+  label: string;
+  notes: readonly string[];
+};
+
+export const CUSTOM_TUNING_OPTION = '__custom__';
+
+export const TUNING_PRESETS: readonly TuningPreset[] = [
+  { value: 'Standard', label: 'Standard (E A D G B e)', notes: ['E', 'A', 'D', 'G', 'B', 'e'] },
+  { value: 'Drop D', label: 'Drop D (D A D G B e)', notes: ['D', 'A', 'D', 'G', 'B', 'e'] },
+  { value: 'Half-step down', label: 'Half-step down (Eb Ab Db Gb Bb eb)', notes: ['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'eb'] },
+  { value: 'Whole-step down', label: 'Whole-step down (D G C F A d)', notes: ['D', 'G', 'C', 'F', 'A', 'd'] },
+  { value: 'Open G', label: 'Open G (D G D G B d)', notes: ['D', 'G', 'D', 'G', 'B', 'd'] },
+  { value: 'Open D', label: 'Open D (D A D F# A d)', notes: ['D', 'A', 'D', 'F#', 'A', 'd'] },
+  { value: 'DADGAD', label: 'DADGAD (D A D G A d)', notes: ['D', 'A', 'D', 'G', 'A', 'd'] },
 ] as const;
+
+export const TUNING_OPTIONS = TUNING_PRESETS.map((preset) => preset.value);
+
+/** Returns the matching preset tuning value, or null when the tuning is custom. */
+export function findTuningPreset(tuning: string): string | null {
+  const trimmed = tuning.trim();
+  if (!trimmed) return 'Standard';
+  const match = TUNING_PRESETS.find((preset) => preset.value.toLowerCase() === trimmed.toLowerCase());
+  return match ? match.value : null;
+}
 
 export const SIX_STRING_TAB_TEMPLATE = [
   'e|--------------------------------|',
@@ -67,6 +92,14 @@ export const SIX_STRING_TAB_TEMPLATE = [
   'A|--------------------------------|',
   'E|--------------------------------|',
 ].join('\n');
+
+/** Builds an aligned ASCII tab block template with high-to-low string labels for the tuning. */
+export function buildTabBlockTemplate(tuning?: string): string {
+  const resolved = tabLabelsForTuning(tuning);
+  const labels = resolved.length >= 4 ? resolved : ['e', 'B', 'G', 'D', 'A', 'E'];
+  const width = Math.max(1, ...labels.map((label) => label.length));
+  return labels.map((label) => `${label.padEnd(width, ' ')}|--------------------------------|`).join('\n');
+}
 
 export const EXAMPLE_SONG_BODY = `[Intro]
 e|---0-------3-------0------------|
@@ -83,8 +116,10 @@ F               C        G
 Finding a home inside the melody
 
 [Chorus]
-We can write [F]chords right [C]over words
-Or drop them [G]inline as we [Am]play`;
+F          C
+Write the chords right over words
+G               Am
+Aligned cleanly as you play`;
 
 const CHORD_TOKEN_PATTERN =
   /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
@@ -238,27 +273,18 @@ function placeChordOnLine(line: string, column: number, token: string): string {
 }
 
 /**
- * Inserts a chord token at the cursor.
- * - `inline`: inserts `[Chord]` directly at the selection.
- * - `above`: places the chord on the chord line directly above the current lyric column,
- *   or directly at the cursor when already editing a blank or chord-only line.
+ * Inserts a chord token in chord-over-lyrics format at the cursor.
+ * Places the chord on the chord line directly above the current lyric column,
+ * or directly at the cursor when already editing a blank or chord-only line.
  */
 export function insertChordAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   chord: string,
-  mode: ChordInsertMode = 'above',
 ): TextEditResult {
   const token = chord.trim();
   if (!token) return { value, selectionStart, selectionEnd };
-
-  if (mode === 'inline') {
-    const snippet = `[${token}]`;
-    const nextValue = `${value.slice(0, selectionStart)}${snippet}${value.slice(selectionEnd)}`;
-    const caret = selectionStart + snippet.length;
-    return { value: nextValue, selectionStart: caret, selectionEnd: caret };
-  }
 
   const lineStart = value.lastIndexOf('\n', Math.max(0, selectionStart - 1)) + 1;
   const lineEndIndex = value.indexOf('\n', selectionStart);
@@ -302,12 +328,14 @@ export function insertChordAtCursor(
   };
 }
 
-/** Inserts a 6-string guitar tablature block on clean line boundaries and focuses the first string. */
+/** Inserts a tablature block matching the active tuning on clean line boundaries and focuses the first string. */
 export function insertTabBlockAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
+  tuning?: string,
 ): TextEditResult {
+  const template = buildTabBlockTemplate(tuning);
   const before = value.slice(0, selectionStart);
   const after = value.slice(selectionEnd);
   let prefix = '';
@@ -317,9 +345,9 @@ export function insertTabBlockAtCursor(
     else prefix = '\n\n';
   }
   const suffix = after.length === 0 ? '\n' : after.startsWith('\n') ? '' : '\n\n';
-  const nextValue = `${before}${prefix}${SIX_STRING_TAB_TEMPLATE}${suffix}${after}`;
-  // Position cursor right after `e|` on the top string.
-  const caret = before.length + prefix.length + 2;
+  const nextValue = `${before}${prefix}${template}${suffix}${after}`;
+  const firstPipeOffset = template.indexOf('|') + 1;
+  const caret = before.length + prefix.length + firstPipeOffset;
   return { value: nextValue, selectionStart: caret, selectionEnd: caret };
 }
 
@@ -367,16 +395,23 @@ export function applyTabKeyToEditor(
   return { value: nextValue, selectionStart: nextStart, selectionEnd: nextEnd };
 }
 
-/** Validates song draft metadata and parsed body before saving. */
-export function validateSongDraft(draft: SongDraft): DraftValidationErrors {
+/** Validates song draft metadata and parsed body before saving a draft or publishing. */
+export function validateSongDraft(draft: SongDraft, mode: SongStatus = 'published'): DraftValidationErrors {
   const errors: DraftValidationErrors = {};
   const title = draft.title.trim();
-  if (!title) errors.title = 'Enter a song title.';
-  else if (title.length > 200) errors.title = 'Title must be 200 characters or fewer.';
+  if (mode === 'published') {
+    if (!title) errors.title = 'Enter a song title.';
+    else if (title.length > 200) errors.title = 'Title must be 200 characters or fewer.';
 
-  const sections = parseSongEditorBody(draft.body);
-  if (!draft.body.trim() || sections.length === 0) {
-    errors.body = 'Add lyrics, chords, or tabs for your song.';
+    const sections = parseSongEditorBody(draft.body);
+    if (!draft.body.trim() || sections.length === 0) {
+      errors.body = 'Add lyrics, chords, or tabs for your song.';
+    }
+  } else {
+    if (title.length > 200) errors.title = 'Title must be 200 characters or fewer.';
+    if (!title && !draft.body.trim()) {
+      errors.title = 'Add a title or song content before saving a draft.';
+    }
   }
 
   if (draft.bpm.trim()) {
@@ -397,10 +432,11 @@ export function validateSongDraft(draft: SongDraft): DraftValidationErrors {
 }
 
 /** Builds a validated API payload from the current editor draft. */
-export function buildCreateSongInput(draft: SongDraft): CreateSongInput {
+export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'published'): CreateSongInput {
   const sections = parseSongEditorBody(draft.body);
   const title = draft.title.trim();
-  const artist = draft.artist.trim() || 'Original';
+  const rawArtist = draft.artist.trim();
+  const artist = status === 'draft' ? rawArtist : (rawArtist || 'Original');
   const tonality = draft.tonality.trim() || undefined;
   const tuning = draft.tuning.trim() || undefined;
   const parsedCapo = draft.capo.trim() ? Number(draft.capo.trim()) : 0;
@@ -422,8 +458,39 @@ export function buildCreateSongInput(draft: SongDraft): CreateSongInput {
     ...(tuning ? { tuning } : {}),
     type: hasTab && !hasLyricsOrChords ? 'Tab' : 'Chords',
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
+    status,
+    ...(draft.body ? { raw_content: draft.body } : {}),
     sections,
   };
+}
+
+/** Converts a stored user song or draft back into editable form fields. */
+export function draftFromSong(song: Song): SongDraft {
+  const body = typeof song.raw_content === 'string' ? song.raw_content : editableSongText(song);
+  return {
+    ...(song.id ? { id: song.id } : {}),
+    title: song.title ?? '',
+    artist: song.artist ?? '',
+    tonality: song.tonality ?? '',
+    capo: song.capo != null && song.capo > 0 ? String(song.capo) : '',
+    bpm: song.bpm != null ? String(song.bpm) : '',
+    tuning: song.tuning ?? '',
+    body,
+  };
+}
+
+/** Compares two drafts for equality across all persisted fields. */
+export function draftsEqual(left: SongDraft, right: SongDraft): boolean {
+  return (
+    (left.id ?? '') === (right.id ?? '') &&
+    left.title === right.title &&
+    left.artist === right.artist &&
+    left.tonality === right.tonality &&
+    left.capo === right.capo &&
+    left.bpm === right.bpm &&
+    left.tuning === right.tuning &&
+    left.body === right.body
+  );
 }
 
 /** Builds a live preview Song object rendered directly by the shared SongLines reader. */
@@ -478,7 +545,9 @@ export function loadCreateSongDraft(storage: DraftStorage | undefined = defaultS
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SongDraft> | null;
     if (!parsed || typeof parsed !== 'object') return null;
+    const id = typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id.trim() : undefined;
     const draft: SongDraft = {
+      ...(id ? { id } : {}),
       title: typeof parsed.title === 'string' ? parsed.title : '',
       artist: typeof parsed.artist === 'string' ? parsed.artist : '',
       tonality: typeof parsed.tonality === 'string' ? parsed.tonality : '',

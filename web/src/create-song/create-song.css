@@ -65,6 +65,7 @@
 
 .create-song-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -80,9 +81,18 @@
   font-weight: 600;
 }
 
+.create-draft-button {
+  color: var(--ink);
+}
+
 .create-action-secondary:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--ink-bright);
+}
+
+.create-action-secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .create-save-button {
@@ -182,6 +192,10 @@
   border-color: #d96b6b;
 }
 
+.create-custom-tuning-input {
+  margin-top: 2px;
+}
+
 .create-field-error {
   color: #ffb4aa;
   font-size: 11px;
@@ -253,10 +267,15 @@
   font-weight: 600;
 }
 
-.create-tool-btn:hover {
+.create-tool-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--border-strong);
   color: var(--ink-bright);
+}
+
+.create-tool-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .create-tool-btn.is-open {
@@ -279,32 +298,6 @@
   border: 1px solid var(--border-subtle);
   background: var(--surface);
   box-shadow: var(--top-highlight);
-}
-
-.create-chord-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.create-chord-mode button {
-  min-height: 26px;
-  padding: 0 8px;
-  border-radius: var(--radius-token);
-  border: 1px solid var(--border-subtle);
-  background: var(--canvas);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.create-chord-mode button.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-surface);
-  color: var(--amber-bright);
 }
 
 .create-chip-row {

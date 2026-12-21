@@ -21,7 +21,7 @@ import { getPlaylistCover, putPlaylistCover, removePlaylistCover } from "./servi
 import { getPreferences, putPreferences } from "./services/preferences.js";
 import { getSharedPlaylist, playlistAccess, removeSavedPlaylist, saveSharedPlaylist, setPlaylistSharing } from "./services/playlist-sharing.js";
 import { deletePersonalSong, getPersonalSong, putPersonalSong, submitSongCorrection } from "./services/personal-songs.js";
-import { createUserSong, getUserSong } from "./services/user-songs.js";
+import { createUserSong, getUserSong, updateUserSong } from "./services/user-songs.js";
 
 let defaultRepository;
 let defaultHandler;
@@ -270,6 +270,7 @@ export function createHandler(repository = createAwsRepository(), options = {}) 
         return response(200, { song: publicSong(found) });
       }
       if (route === "POST /songs") return response(201, { song: await createUserSong(repository, userId, body.song ?? body) });
+      if (route === "PUT /songs/{songId}") return response(200, { song: await updateUserSong(repository, userId, path.songId, body.song ?? body) });
       if (route === "GET /songs/{songId}") {
         const found = await repository.getById(path.songId);
         if (found) return response(200, { song: publicSong(found) });

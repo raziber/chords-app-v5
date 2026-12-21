@@ -554,6 +554,12 @@ main {
   font-weight: 600;
 }
 
+.meta-badge.is-draft {
+  background: rgba(139, 156, 214, 0.14);
+  color: var(--indigo-label);
+  border: 1px solid rgba(139, 156, 214, 0.28);
+}
+
 .song-card-badges {
   display: flex;
   gap: 6px;

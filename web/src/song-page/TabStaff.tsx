@@ -7,9 +7,38 @@
  * scales down uniformly via SVG viewBox so the staff never overflows.
  */
 import { useEffect, useRef, useState } from "react";
-import { transposeChord } from "../music";
+import { tabLabelsForTuning, transposeChord } from "../music";
 import { embeddedShapesForChord } from "./songPageUtils";
-import type { Chord, ChordShape, Line, TabStaffData } from "../types";
+import type { Chord, ChordShape, Instrument, Line, TabStaffData } from "../types";
+
+const STANDARD_GUITAR_TAB_LABELS = ["e", "B", "G", "D", "A", "E"];
+
+/**
+ * Resolves displayed string labels for a parsed tablature staff.
+ *
+ * When a song tuning resolves to the same string count as the staff, those
+ * tuning notes drive the rail and accessible label so alternate tunings are
+ * reflected accurately. Otherwise preserves the staff's parsed labels, falling
+ * back to standard guitar labels only when a 6-string staff has blank labels.
+ */
+export function resolveTabStaffLabels(
+  staff: TabStaffData,
+  tuning?: string,
+  instrument: Instrument = "guitar",
+): string[] {
+  const fromTuning = tabLabelsForTuning(tuning, instrument);
+  if (fromTuning.length === staff.strings.length) {
+    return fromTuning;
+  }
+  return staff.strings.map((string, index) => {
+    const label = string.label?.trim();
+    if (label) return label;
+    if (staff.strings.length === STANDARD_GUITAR_TAB_LABELS.length) {
+      return STANDARD_GUITAR_TAB_LABELS[index];
+    }
+    return "";
+  });
+}
 
 /**
  * Shifts numeric fret marks and parenthesized numeric marks (such as ghost notes)
@@ -426,6 +455,8 @@ export function TabStaff({
   lyricSize,
   chordSize,
   availableWidth,
+  tuning,
+  instrument,
 }: {
   line: Line;
   steps: number;
@@ -435,6 +466,10 @@ export function TabStaff({
   chordSize: number;
   /** Optional width override in pixels; when omitted, measures the staff container via ResizeObserver. */
   availableWidth?: number;
+  /** Optional song tuning used to derive string labels when matching the staff string count. */
+  tuning?: string;
+  /** Optional instrument for resolving instrument-specific tuning presets. */
+  instrument?: Instrument;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
@@ -463,6 +498,20 @@ export function TabStaff({
     return <pre className="tab">{(line.lines ?? [line.text ?? ""]).join("\n")}</pre>;
   }
 
+  const displayLabels = resolveTabStaffLabels(staff, tuning, instrument);
+  const effectiveStaff: TabStaffData =
+    displayLabels.length === staff.labels.length &&
+    displayLabels.every((label, index) => label === staff.labels[index] && label === staff.strings[index]?.label)
+      ? staff
+      : {
+          ...staff,
+          labels: displayLabels,
+          strings: staff.strings.map((string, index) => ({
+            ...string,
+            label: displayLabels[index] ?? string.label,
+          })),
+        };
+
   const effectiveWidth =
     availableWidth !== undefined && availableWidth > 0
       ? availableWidth
@@ -471,7 +520,7 @@ export function TabStaff({
         : undefined;
 
   const { metrics, rows } = layoutTabStaff({
-    staff,
+    staff: effectiveStaff,
     chords: line.chords,
     lyrics: line.lyrics,
     steps,
@@ -504,8 +553,8 @@ export function TabStaff({
         {rows.map((row, rowIndex) => {
           const ariaLabel =
             rows.length === 1
-              ? `Tablature, ${staff.labels.join(" ")}`
-              : `Tablature, ${staff.labels.join(" ")}, row ${rowIndex + 1} of ${rows.length}`;
+              ? `Tablature, ${effectiveStaff.labels.join(" ")}`
+              : `Tablature, ${effectiveStaff.labels.join(" ")}, row ${rowIndex + 1} of ${rows.length}`;
           const rowChordSize = row.scale < 1 ? Math.max(10, chordSize * row.scale) : chordSize;
           return (
             <div className="tab-layout" key={`${row.startColumn}-${row.endColumn}`}>
@@ -551,7 +600,7 @@ export function TabStaff({
                   }}
                   aria-hidden="true"
                 >
-                  {staff.strings.map((string, index) => (
+                  {effectiveStaff.strings.map((string, index) => (
                     <span key={`${string.label}-${index}`} style={{ height: row.renderedRowHeight }}>
                       {string.label}
                     </span>
@@ -604,7 +653,7 @@ export function TabStaff({
                       x1={barX(bar)}
                       y1={stringY(0)}
                       x2={barX(bar)}
-                      y2={stringY(staff.strings.length - 1)}
+                      y2={stringY(effectiveStaff.strings.length - 1)}
                     />
                   ))}
                 </svg>

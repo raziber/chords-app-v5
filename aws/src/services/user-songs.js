@@ -11,6 +11,7 @@ const MAX_SECTIONS = 200;
 const VALID_LINE_TYPES = new Set(["chords", "lyrics", "tab", "empty"]);
 const VALID_SONG_TYPES = new Set(["Chords", "Tab", "Bass", "Ukulele"]);
 const VALID_SOURCE_FONTS = new Set(["roboto-mono", "cousine"]);
+const VALID_SONG_STATUSES = new Set(["draft", "published"]);
 
 /** DynamoDB sort key for a user-created song inside the user's library partition. */
 export function userSongKey(songId) {
@@ -19,6 +20,14 @@ export function userSongKey(songId) {
 
 function badRequest(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
+}
+
+function parseStatus(rawStatus) {
+  if (rawStatus == null || rawStatus === "") return "published";
+  if (typeof rawStatus !== "string") throw badRequest("status must be draft or published");
+  const normalized = rawStatus.trim();
+  if (!VALID_SONG_STATUSES.has(normalized)) throw badRequest("status must be draft or published");
+  return normalized;
 }
 
 function validateOptionalInteger(value, label, min, max) {
@@ -30,9 +39,10 @@ function validateOptionalInteger(value, label, min, max) {
   return parsed;
 }
 
-function validateSections(rawSections) {
-  if (!Array.isArray(rawSections) || rawSections.length === 0) {
-    throw badRequest("song must include at least one section");
+function validateSections(rawSections, { allowEmpty = false } = {}) {
+  if (allowEmpty && rawSections == null) return [];
+  if (!Array.isArray(rawSections) || (!allowEmpty && rawSections.length === 0)) {
+    throw badRequest(allowEmpty ? "sections must be an array" : "song must include at least one section");
   }
   if (rawSections.length > MAX_SECTIONS) {
     throw badRequest(`song must have at most ${MAX_SECTIONS} sections`);
@@ -62,26 +72,28 @@ function validateSections(rawSections) {
     });
     return { name, lines, ...(section.ltr === true ? { ltr: true } : {}) };
   });
-  if (!hasContent) {
+  if (!allowEmpty && !hasContent) {
     throw badRequest("song content is required");
   }
   return sections;
 }
 
 /** Validates input and builds a user-owned song record scoped to the authenticated caller. */
-function buildUserSong(input) {
+function buildUserSong(input, existing = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw badRequest("song payload must be an object");
   }
+  const status = parseStatus(input.status);
+  const isDraft = status === "draft";
   const title = String(input.title ?? "").trim();
-  if (!title || title.length > MAX_TITLE_LENGTH) {
+  if ((!isDraft && !title) || title.length > MAX_TITLE_LENGTH) {
     throw badRequest(`title is required and must be at most ${MAX_TITLE_LENGTH} characters`);
   }
   const rawArtist = String(input.artist ?? "").trim();
   if (rawArtist.length > MAX_ARTIST_LENGTH) {
     throw badRequest(`artist must be at most ${MAX_ARTIST_LENGTH} characters`);
   }
-  const artist = rawArtist || "Original";
+  const artist = isDraft ? rawArtist : (rawArtist || "Original");
   const tonality = String(input.tonality ?? "").trim();
   if (tonality.length > MAX_TONALITY_LENGTH) {
     throw badRequest(`tonality must be at most ${MAX_TONALITY_LENGTH} characters`);
@@ -92,15 +104,23 @@ function buildUserSong(input) {
   }
   const capo = validateOptionalInteger(input.capo, "capo", 0, 12);
   const bpm = validateOptionalInteger(input.bpm, "bpm", 30, 300);
-  const sections = validateSections(input.sections);
+  if (input.raw_content != null && typeof input.raw_content !== "string") {
+    throw badRequest("raw_content must be text");
+  }
+  const rawContent = input.raw_content == null ? undefined : input.raw_content;
+  const sections = validateSections(input.sections, { allowEmpty: isDraft });
+  if (isDraft && !title && !(rawContent && rawContent.trim()) && sections.length === 0) {
+    throw badRequest("draft must include a title or song content");
+  }
   const hasTab = sections.some((section) => section.lines.some((line) => line.type === "tab"));
   const requestedType = String(input.type ?? "").trim();
   const type = VALID_SONG_TYPES.has(requestedType) ? requestedType : (hasTab ? "Tab" : "Chords");
   const requestedFont = String(input.source_font ?? "").trim();
   const sourceFont = VALID_SOURCE_FONTS.has(requestedFont) ? requestedFont : undefined;
 
-  const id = `user-${randomUUID()}`;
+  const id = existing?.id || `user-${randomUUID()}`;
   const now = new Date().toISOString();
+  const createdAt = existing?.created_at ?? now;
   const song = {
     id,
     title,
@@ -111,9 +131,11 @@ function buildUserSong(input) {
     ...(tuning ? { tuning } : {}),
     type,
     ...(sourceFont ? { source_font: sourceFont } : {}),
+    ...(rawContent !== undefined ? { raw_content: rawContent } : {}),
     sections,
     user_owned: true,
-    created_at: now,
+    status,
+    created_at: createdAt,
     updated_at: now,
   };
   if (Buffer.byteLength(JSON.stringify(song), "utf8") > MAX_SONG_BYTES) {
@@ -122,7 +144,7 @@ function buildUserSong(input) {
   return song;
 }
 
-/** Creates a user-owned song in the authenticated user's private library partition. */
+/** Creates a user-owned song or draft in the authenticated user's private library partition. */
 export async function createUserSong(repository, userId, input) {
   const song = buildUserSong(input);
   await repository.documentClient.send(new PutCommand({
@@ -132,11 +154,50 @@ export async function createUserSong(repository, userId, input) {
       libraryKey: userSongKey(song.id),
       entityType: "USER_SONG",
       songId: song.id,
+      status: song.status,
       song,
       created_at: song.created_at,
       updated_at: song.updated_at,
     },
     ConditionExpression: "attribute_not_exists(libraryKey)",
+  }));
+  return song;
+}
+
+/** Updates an existing user-owned song or draft after verifying partition ownership. */
+export async function updateUserSong(repository, userId, songId, input) {
+  if (typeof songId !== "string" || !songId.trim()) {
+    throw badRequest("song id is required");
+  }
+  const existing = await repository.documentClient.send(new GetCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: userSongKey(songId) },
+    ConsistentRead: true,
+  }));
+  if (!existing.Item || existing.Item.entityType !== "USER_SONG") {
+    throw Object.assign(new Error("song not found"), { statusCode: 404 });
+  }
+  if (existing.Item.userId != null && String(existing.Item.userId) !== String(userId)) {
+    throw Object.assign(new Error("forbidden"), { statusCode: 403 });
+  }
+  const existingSong = existing.Item.song ?? {};
+  const song = buildUserSong(input, {
+    id: existing.Item.songId ?? existingSong.id ?? songId,
+    created_at: existing.Item.created_at ?? existingSong.created_at,
+  });
+  await repository.documentClient.send(new PutCommand({
+    TableName: repository.tables.library,
+    Item: {
+      userId,
+      libraryKey: userSongKey(song.id),
+      entityType: "USER_SONG",
+      songId: song.id,
+      status: song.status,
+      song,
+      created_at: song.created_at,
+      updated_at: song.updated_at,
+    },
+    ConditionExpression: "attribute_exists(libraryKey)",
   }));
   return song;
 }
@@ -155,16 +216,19 @@ export async function getUserSong(repository, userId, songId) {
 /** Projects a stored user-owned song record into a compact summary for GET /library. */
 export function userSongSummaryDto(item) {
   const song = item.song ?? {};
+  const status = (item.status ?? song.status) === "draft" ? "draft" : "published";
   return {
     id: item.songId ?? song.id,
-    title: song.title ?? "Untitled",
-    artist: song.artist ?? "Original",
+    title: song.title || (status === "draft" ? "Untitled draft" : "Untitled"),
+    artist: song.artist || "Original",
     tonality: song.tonality ?? null,
     capo: song.capo ?? null,
     tuning: song.tuning ?? null,
     bpm: song.bpm ?? null,
     type: song.type ?? "Chords",
     user_owned: true,
+    status,
     created_at: item.created_at ?? song.created_at ?? null,
+    updated_at: item.updated_at ?? song.updated_at ?? item.created_at ?? song.created_at ?? null,
   };
 }

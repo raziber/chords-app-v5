@@ -164,19 +164,45 @@ export const api = {
     if (isDemo) {
       const data = getDemoLibrary();
       const now = new Date().toISOString();
+      const status = input.status ?? 'published';
       const song: Song = {
         ...input,
         id: `user-${crypto.randomUUID()}`,
         title: input.title.trim(),
-        artist: input.artist.trim() || 'Original',
+        artist: status === 'draft' ? input.artist.trim() : (input.artist.trim() || 'Original'),
         user_owned: true,
+        status,
         created_at: now,
+        updated_at: now,
       };
       data.songs = [song, ...(data.songs ?? [])];
       saveDemoLibrary(data);
       return song;
     }
     return (await request<{ song: Song }>('/songs', { method: 'POST', body: JSON.stringify({ song: input }) })).song;
+  },
+  async updateSong(id: string, input: CreateSongInput): Promise<Song> {
+    if (isDemo) {
+      const data = getDemoLibrary();
+      const existing: Song | undefined = (data.songs ?? []).find((item: Song) => item.id === id && item.user_owned);
+      if (!existing) throw new Error('Song draft not found.');
+      const now = new Date().toISOString();
+      const status = input.status ?? existing.status ?? 'published';
+      const updated: Song = {
+        ...input,
+        id: existing.id,
+        title: input.title.trim(),
+        artist: status === 'draft' ? input.artist.trim() : (input.artist.trim() || 'Original'),
+        user_owned: true,
+        status,
+        created_at: existing.created_at ?? now,
+        updated_at: now,
+      };
+      data.songs = [updated, ...(data.songs ?? []).filter((item: Song) => item.id !== id)];
+      saveDemoLibrary(data);
+      return updated;
+    }
+    return (await request<{ song: Song }>(`/songs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ song: input }) })).song;
   },
   async personalSong(id: string): Promise<Song | undefined> { if (isDemo) return getDemoPersonalSongs()[id]; return (await request<{song:Song | null}>(`/songs/${encodeURIComponent(id)}/personal`)).song ?? undefined; },
   async savePersonalSong(id: string, song: Song): Promise<Song> { if (isDemo) { const songs = getDemoPersonalSongs(); songs[id] = song; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return song; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}/personal`, { method:'PUT', body:JSON.stringify({song}) })).song; },

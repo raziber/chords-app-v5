@@ -157,3 +157,193 @@ test("getLibrary includes user-owned songs and putPlaylistItem accepts them", as
   const added = await putPlaylistItem(repository, "jwt-user", "liked", "user-abc");
   assert.equal(added.song_id, "user-abc");
 });
+
+test("POST /songs accepts status draft with partial content and validates status values", async () => {
+  const commands = [];
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send(command) { commands.push(command); return {}; } },
+  };
+  const handler = createHandler(repository);
+
+  const created = await handler(request("POST", "/songs", {
+    song: {
+      title: "Midnight Riff",
+      artist: "",
+      tuning: "Open D",
+      status: "draft",
+      raw_content: "[Intro]\nd |---0---|",
+      sections: [],
+    },
+  }));
+  assert.equal(created.statusCode, 201);
+  const { song } = JSON.parse(created.body);
+  assert.equal(song.status, "draft");
+  assert.equal(song.title, "Midnight Riff");
+  assert.equal(song.artist, "");
+  assert.equal(song.tuning, "Open D");
+  assert.equal(song.raw_content, "[Intro]\nd |---0---|");
+  assert.equal(commands[0].input.Item.status, "draft");
+
+  const emptyDraft = await handler(request("POST", "/songs", {
+    song: { title: "   ", artist: "", status: "draft", raw_content: "   ", sections: [] },
+  }));
+  assert.equal(emptyDraft.statusCode, 400);
+
+  const invalidStatus = await handler(request("POST", "/songs", {
+    song: { ...validPayload, status: "archived" },
+  }));
+  assert.equal(invalidStatus.statusCode, 400);
+});
+
+test("PUT /songs/{songId} updates an owned draft and promotes it to published", async () => {
+  const existingItem = {
+    userId: "jwt-user",
+    libraryKey: "USER_SONG#user-draft-1",
+    entityType: "USER_SONG",
+    songId: "user-draft-1",
+    status: "draft",
+    created_at: "2026-12-20T09:00:00.000Z",
+    updated_at: "2026-12-20T09:00:00.000Z",
+    song: {
+      id: "user-draft-1",
+      title: "Rough Idea",
+      artist: "",
+      status: "draft",
+      user_owned: true,
+      sections: [],
+      created_at: "2026-12-20T09:00:00.000Z",
+    },
+  };
+  const commands = [];
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: {
+      async send(command) {
+        commands.push(command);
+        if (command.constructor.name === "GetCommand") {
+          return command.input.Key.userId === "jwt-user" && command.input.Key.libraryKey === "USER_SONG#user-draft-1"
+            ? { Item: existingItem }
+            : {};
+        }
+        return {};
+      },
+    },
+  };
+  const handler = createHandler(repository);
+
+  const resaved = await handler(request(
+    "PUT",
+    "/songs/user-draft-1",
+    { song: { title: "Updated Draft", artist: "", status: "draft", raw_content: "Am\nSketch", sections: [] } },
+    { sub: "jwt-user" },
+    { songId: "user-draft-1" },
+  ));
+  assert.equal(resaved.statusCode, 200);
+  const resavedSong = JSON.parse(resaved.body).song;
+  assert.equal(resavedSong.id, "user-draft-1");
+  assert.equal(resavedSong.status, "draft");
+  assert.equal(resavedSong.created_at, "2026-12-20T09:00:00.000Z");
+  assert.equal(commands[1].input.ConditionExpression, "attribute_exists(libraryKey)");
+
+  const promoted = await handler(request(
+    "PUT",
+    "/songs/user-draft-1",
+    { song: { ...validPayload, status: "published" } },
+    { sub: "jwt-user" },
+    { songId: "user-draft-1" },
+  ));
+  assert.equal(promoted.statusCode, 200);
+  const promotedSong = JSON.parse(promoted.body).song;
+  assert.equal(promotedSong.id, "user-draft-1");
+  assert.equal(promotedSong.status, "published");
+  assert.equal(promotedSong.created_at, "2026-12-20T09:00:00.000Z");
+
+  // Publishing a draft without content is still rejected.
+  const invalidPublish = await handler(request(
+    "PUT",
+    "/songs/user-draft-1",
+    { song: { title: "Empty Publish", status: "published", sections: [] } },
+    { sub: "jwt-user" },
+    { songId: "user-draft-1" },
+  ));
+  assert.equal(invalidPublish.statusCode, 400);
+});
+
+test("PUT /songs/{songId} enforces authentication and partition ownership", async () => {
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: {
+      async send(command) {
+        if (command.constructor.name === "GetCommand") {
+          if (command.input.Key.userId === "owner-user" && command.input.Key.libraryKey === "USER_SONG#user-owned-1") {
+            return { Item: { userId: "owner-user", entityType: "USER_SONG", songId: "user-owned-1", song: { id: "user-owned-1" } } };
+          }
+          return {};
+        }
+        throw new Error("should not write");
+      },
+    },
+  };
+  const handler = createHandler(repository);
+
+  const otherUser = await handler(request(
+    "PUT",
+    "/songs/user-owned-1",
+    { song: { ...validPayload, status: "draft" }, user_id: "owner-user" },
+    { sub: "other-user" },
+    { songId: "user-owned-1" },
+  ));
+  assert.equal(otherUser.statusCode, 404);
+
+  const unauthenticated = await handler(request(
+    "PUT",
+    "/songs/user-owned-1",
+    { song: { ...validPayload, status: "draft" } },
+    {},
+    { songId: "user-owned-1" },
+  ));
+  assert.equal(unauthenticated.statusCode, 401);
+});
+
+test("getLibrary flags draft and published user songs separately with fallback title", async () => {
+  const repository = {
+    tables: { library: "Library", songs: "Songs" },
+    documentClient: {
+      async send(command) {
+        if (command.constructor.name === "QueryCommand") {
+          return {
+            Items: [
+              {
+                entityType: "USER_SONG",
+                songId: "user-pub",
+                status: "published",
+                created_at: "2026-12-20T10:00:00.000Z",
+                updated_at: "2026-12-20T10:00:00.000Z",
+                song: { ...validPayload, id: "user-pub", user_owned: true, status: "published" },
+              },
+              {
+                entityType: "USER_SONG",
+                songId: "user-draft",
+                status: "draft",
+                created_at: "2026-12-21T08:00:00.000Z",
+                updated_at: "2026-12-21T11:00:00.000Z",
+                song: { id: "user-draft", title: "", artist: "", user_owned: true, status: "draft", sections: [] },
+              },
+            ],
+          };
+        }
+        return { Responses: { Songs: [] } };
+      },
+    },
+  };
+
+  const library = await getLibrary(repository, "jwt-user");
+  assert.equal(library.songs.length, 2);
+  assert.equal(library.songs[0].id, "user-draft");
+  assert.equal(library.songs[0].status, "draft");
+  assert.equal(library.songs[0].title, "Untitled draft");
+  assert.equal(library.songs[0].artist, "Original");
+  assert.equal(library.songs[1].id, "user-pub");
+  assert.equal(library.songs[1].status, "published");
+});

@@ -98,7 +98,7 @@ export async function getLibrary(repository, userId) {
   const artists = records.filter((item) => item.entityType === "SAVED_ARTIST").map((item) => ({ key: item.artistKey, name: item.name }));
   const userSongs = records
     .filter((item) => item.entityType === "USER_SONG")
-    .sort((left, right) => String(right.created_at ?? "").localeCompare(String(left.created_at ?? "")) || String(left.songId ?? "").localeCompare(String(right.songId ?? "")))
+    .sort((left, right) => String(right.updated_at ?? right.created_at ?? "").localeCompare(String(left.updated_at ?? left.created_at ?? "")) || String(left.songId ?? "").localeCompare(String(right.songId ?? "")))
     .map(userSongSummaryDto);
   const userSongIds = new Set(userSongs.map((song) => song.id));
   const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), ownedPlaylists);

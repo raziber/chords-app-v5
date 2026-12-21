@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   extractTabMeasures,
   layoutTabStaff,
+  resolveTabStaffLabels,
   TabStaff,
   tabStaffMetrics,
   transposeTabMark,
@@ -286,6 +287,90 @@ describe('TabStaff', () => {
     expect(marks[0].rectX + marks[0].width).toBeLessThanOrEqual(marks[1].rectX);
     expect(marks[1].rectX + marks[1].width).toBeLessThanOrEqual(marks[2].rectX);
     expect(marks[2].rectX + marks[2].width).toBeLessThanOrEqual(marks[3].rectX);
+  });
+
+  it('derives string labels from song tuning while keeping untuned and mismatched staves unchanged', () => {
+    const [standardLine] = prepareReaderLines([{
+      type: 'tab',
+      lines: [
+        'e|---0---2---|',
+        'B|---1---3---|',
+        'G|---0---2---|',
+        'D|---2---0---|',
+        'A|---3-------|',
+        'E|-----------|',
+      ],
+    }]);
+
+    const dropDMarkup = renderToStaticMarkup(createElement(TabStaff, {
+      line: standardLine,
+      steps: 0,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+      tuning: 'Drop D',
+    }));
+    const dropDRail = dropDMarkup.match(/class="tab-label-rail"[^>]*>(.*?)<\/div>/)?.[1] ?? '';
+    expect([...dropDRail.matchAll(/>([^<]+)<\/span>/g)].map((match) => match[1])).toEqual(['e', 'B', 'G', 'D', 'A', 'D']);
+    expect(dropDMarkup).toContain('aria-label="Tablature, e B G D A D"');
+
+    const openDMarkup = renderToStaticMarkup(createElement(TabStaff, {
+      line: standardLine,
+      steps: 0,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+      tuning: 'Open D',
+    }));
+    const openDRail = openDMarkup.match(/class="tab-label-rail"[^>]*>(.*?)<\/div>/)?.[1] ?? '';
+    expect([...openDRail.matchAll(/>([^<]+)<\/span>/g)].map((match) => match[1])).toEqual(['d', 'A', 'F#', 'D', 'A', 'D']);
+    expect(openDMarkup).toContain('aria-label="Tablature, d A F# D A D"');
+
+    const customMarkup = renderToStaticMarkup(createElement(TabStaff, {
+      line: standardLine,
+      steps: 0,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+      tuning: 'C G C G C e',
+    }));
+    const customRail = customMarkup.match(/class="tab-label-rail"[^>]*>(.*?)<\/div>/)?.[1] ?? '';
+    expect([...customRail.matchAll(/>([^<]+)<\/span>/g)].map((match) => match[1])).toEqual(['e', 'C', 'G', 'C', 'G', 'C']);
+
+    // Existing songs without tuning keep parsed labels as-is.
+    const [flatLine] = prepareReaderLines([{
+      type: 'tab',
+      lines: [
+        'eb|---0---|',
+        'Bb|---1---|',
+        'Gb|---0---|',
+        'Db|---2---|',
+        'Ab|---3---|',
+        'Eb|-------|',
+      ],
+    }]);
+    expect(resolveTabStaffLabels(flatLine.staff!)).toEqual(['eb', 'Bb', 'Gb', 'Db', 'Ab', 'Eb']);
+
+    // A 6-string guitar tuning does not overwrite a 4-string bass/ukulele staff.
+    const [fourString] = prepareReaderLines([{
+      type: 'tab',
+      lines: [
+        'G|---0---|',
+        'D|---2---|',
+        'A|---3---|',
+        'E|---0---|',
+      ],
+    }]);
+    expect(resolveTabStaffLabels(fourString.staff!, 'Drop D')).toEqual(['G', 'D', 'A', 'E']);
+
+    // Blank labels on a 6-string staff fall back to standard guitar labels.
+    expect(resolveTabStaffLabels({
+      labels: ['', '', '', '', '', ''],
+      columns: 4,
+      prefix: 2,
+      bars: [],
+      strings: Array.from({ length: 6 }, () => ({ label: '', marks: [] })),
+    })).toEqual(['e', 'B', 'G', 'D', 'A', 'E']);
   });
 });
 

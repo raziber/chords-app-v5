@@ -1,8 +1,19 @@
 /**
- * Monospace song creation screen with insert helpers, local draft autosave,
- * and live WYSIWYG preview rendered with the shared reader components.
+ * Monospace song creation screen with insert helpers, self-contained body
+ * undo/redo history, local draft autosave, and live WYSIWYG preview rendered
+ * with the shared reader components.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
 import { api, isDemo } from '../api';
 import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
@@ -12,13 +23,29 @@ import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
 import type { Song } from '../types';
 import {
+  canRedoHistory,
+  canUndoHistory,
+  createEditorHistory,
+  isOtherEditableTarget,
+  recordHistoryEdit,
+  redoEditorHistory,
+  resolveUndoShortcut,
+  undoEditorHistory,
+  type EditorHistoryState,
+  type EditorSelection,
+} from './editorHistory';
+import {
   applyTabKeyToEditor,
   buildCreateSongInput,
   buildPreviewSong,
   clearCreateSongDraft,
   COMMON_CHORDS,
+  CUSTOM_TUNING_OPTION,
+  draftFromSong,
+  draftsEqual,
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
+  findTuningPreset,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -27,9 +54,8 @@ import {
   loadCreateSongDraft,
   saveCreateSongDraft,
   SECTION_PRESETS,
-  TUNING_OPTIONS,
+  TUNING_PRESETS,
   validateSongDraft,
-  type ChordInsertMode,
   type DraftValidationErrors,
   type SongDraft,
   type TextEditResult,
@@ -38,10 +64,14 @@ import '../song-page/song-page.css';
 import '../song-page/hebrew-font.css';
 import './create-song.css';
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 type CreateSongScreenProps = {
   signedIn: boolean;
   displayPreferences?: ReaderDisplayPreferences;
+  initialSong?: Song;
   onSongCreated: (song: Song) => void | Promise<void>;
+  onDraftSaved?: (song: Song) => void | Promise<void>;
   onSignIn?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 };
@@ -51,29 +81,52 @@ type ActivePanel = 'section' | 'chord' | null;
 export function CreateSongScreen({
   signedIn,
   displayPreferences = DEFAULT_READER_DISPLAY_PREFERENCES,
+  initialSong,
   onSongCreated,
+  onDraftSaved,
   onSignIn,
   onDirtyChange,
 }: CreateSongScreenProps) {
-  const initialDraft = useMemo(() => loadCreateSongDraft(), []);
-  const [draft, setDraft] = useState<SongDraft>(() => initialDraft ?? EMPTY_SONG_DRAFT);
-  const [debouncedDraft, setDebouncedDraft] = useState<SongDraft>(() => initialDraft ?? EMPTY_SONG_DRAFT);
-  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(initialDraft));
-  const [draftStatus, setDraftStatus] = useState<string>(() => (initialDraft ? 'Draft restored' : ''));
+  const initialDraft = useMemo(
+    () => (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft()),
+    [initialSong],
+  );
+  const startingDraft = initialDraft ?? EMPTY_SONG_DRAFT;
+  const startingBody = startingDraft.body;
+  const [draft, setDraft] = useState<SongDraft>(() => startingDraft);
+  const [debouncedDraft, setDebouncedDraft] = useState<SongDraft>(() => startingDraft);
+  const [lastSavedDraft, setLastSavedDraft] = useState<SongDraft | null>(() => (initialSong ? startingDraft : null));
+  const [customTuning, setCustomTuning] = useState<boolean>(
+    () => Boolean(startingDraft.tuning.trim()) && findTuningPreset(startingDraft.tuning) === null,
+  );
+  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && initialDraft));
+  const [draftStatus, setDraftStatus] = useState<string>(() =>
+    initialSong ? 'Editing draft' : initialDraft ? 'Draft restored' : '',
+  );
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [customSection, setCustomSection] = useState('');
   const [customChord, setCustomChord] = useState('');
-  const [chordMode, setChordMode] = useState<ChordInsertMode>('above');
   const [showGuide, setShowGuide] = useState(false);
   const [errors, setErrors] = useState<DraftValidationErrors>({});
   const [saveError, setSaveError] = useState<string>();
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState<'draft' | 'publish' | null>(null);
+  const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
+  const [selectionTick, setSelectionTick] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
-  const dirty = !isDraftEmpty(draft);
+  const lastSavedDraftRef = useRef<SongDraft | null>(initialSong ? startingDraft : null);
+  const historyRef = useRef<EditorHistoryState>(createEditorHistory(startingBody));
+  const lastSelectionRef = useRef<EditorSelection>({
+    selectionStart: startingBody.length,
+    selectionEnd: startingBody.length,
+  });
+  const pendingSelectionRef = useRef<{ start: number; end: number; focus: boolean } | null>(null);
+  const saving = savingAction !== null;
+  const hasContent = !isDraftEmpty(draft) || Boolean(draft.id);
+  const dirty = !isDraftEmpty(draft) && (!lastSavedDraft || !draftsEqual(draft, lastSavedDraft));
   const canSave = isDemo || signedIn;
 
   useEffect(() => {
@@ -106,11 +159,64 @@ export function CreateSongScreen({
     }
     const timer = window.setTimeout(() => {
       saveCreateSongDraft(draft);
+      if (lastSavedDraftRef.current && draftsEqual(draft, lastSavedDraftRef.current)) return;
       setRestoredDraft(false);
       setDraftStatus(isDraftEmpty(draft) ? '' : 'Draft saved locally');
     }, 250);
     return () => window.clearTimeout(timer);
   }, [draft]);
+
+  useIsomorphicLayoutEffect(() => {
+    const pending = pendingSelectionRef.current;
+    const textarea = textareaRef.current;
+    if (!pending || !textarea) return;
+    pendingSelectionRef.current = null;
+    if (pending.focus && document.activeElement !== textarea) {
+      textarea.focus();
+    }
+    textarea.setSelectionRange(pending.start, pending.end);
+    lastSelectionRef.current = {
+      selectionStart: pending.start,
+      selectionEnd: pending.end,
+    };
+  }, [draft.body, selectionTick]);
+
+  const syncHistoryFlags = useCallback((state: EditorHistoryState) => {
+    setHistoryAvailability({
+      canUndo: canUndoHistory(state),
+      canRedo: canRedoHistory(state),
+    });
+  }, []);
+
+  const resetBodyHistory = useCallback((value: string) => {
+    const fresh = createEditorHistory(value);
+    historyRef.current = fresh;
+    setHistoryAvailability({ canUndo: false, canRedo: false });
+    lastSelectionRef.current = { selectionStart: value.length, selectionEnd: value.length };
+    pendingSelectionRef.current = null;
+  }, []);
+
+  const scheduleSelectionRestore = useCallback((start: number, end: number, focus: boolean) => {
+    pendingSelectionRef.current = { start, end, focus };
+    setSelectionTick((tick) => tick + 1);
+  }, []);
+
+  const clearBodyErrors = useCallback(() => {
+    setSaveError(undefined);
+    setErrors((current) => {
+      if (!current.body) return current;
+      const next = { ...current };
+      delete next.body;
+      return next;
+    });
+  }, []);
+
+  const recordTextareaSelection = (target: HTMLTextAreaElement) => {
+    lastSelectionRef.current = {
+      selectionStart: target.selectionStart ?? 0,
+      selectionEnd: target.selectionEnd ?? 0,
+    };
+  };
 
   const updateField = <K extends keyof SongDraft>(field: K, value: SongDraft[K]) => {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -126,77 +232,217 @@ export function CreateSongScreen({
     }
   };
 
-  const applyBodyEdit = useCallback((transform: (value: string, start: number, end: number) => TextEditResult) => {
-    const textarea = textareaRef.current;
-    const start = textarea?.selectionStart ?? draft.body.length;
-    const end = textarea?.selectionEnd ?? draft.body.length;
-    const next = transform(draft.body, start, end);
-    setDraft((current) => ({ ...current, body: next.value }));
-    setSaveError(undefined);
-    setErrors((current) => (current.body ? { ...current, body: undefined } : current));
-    requestAnimationFrame(() => {
-      const target = textareaRef.current;
-      if (!target) return;
-      target.focus();
-      target.setSelectionRange(next.selectionStart, next.selectionEnd);
-    });
-  }, [draft.body]);
+  const handleBodyChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    const target = event.currentTarget;
+    const nextValue = target.value;
+    const selectionStart = target.selectionStart ?? nextValue.length;
+    const selectionEnd = target.selectionEnd ?? selectionStart;
+    const nextHistory = recordHistoryEdit(
+      historyRef.current,
+      { value: nextValue, selectionStart, selectionEnd },
+      {
+        kind: 'typing',
+        now: Date.now(),
+        beforeSelection: lastSelectionRef.current,
+      },
+    );
+    historyRef.current = nextHistory;
+    syncHistoryFlags(nextHistory);
+    lastSelectionRef.current = { selectionStart, selectionEnd };
+    updateField('body', nextValue);
+  };
 
-  const handleSave = useCallback(async () => {
+  const applyBodyEdit = useCallback(
+    (transform: (value: string, start: number, end: number) => TextEditResult) => {
+      const textarea = textareaRef.current;
+      const currentValue = historyRef.current.entries[historyRef.current.index].value;
+      const start = textarea?.selectionStart ?? lastSelectionRef.current.selectionStart;
+      const end = textarea?.selectionEnd ?? lastSelectionRef.current.selectionEnd;
+      const next = transform(currentValue, start, end);
+      if (next.value === currentValue) {
+        scheduleSelectionRestore(next.selectionStart, next.selectionEnd, true);
+        return;
+      }
+      const nextHistory = recordHistoryEdit(
+        historyRef.current,
+        {
+          value: next.value,
+          selectionStart: next.selectionStart,
+          selectionEnd: next.selectionEnd,
+        },
+        {
+          kind: 'discrete',
+          beforeSelection: { selectionStart: start, selectionEnd: end },
+        },
+      );
+      historyRef.current = nextHistory;
+      syncHistoryFlags(nextHistory);
+      setDraft((current) => ({ ...current, body: next.value }));
+      clearBodyErrors();
+      scheduleSelectionRestore(next.selectionStart, next.selectionEnd, true);
+    },
+    [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags],
+  );
+
+  const handleUndo = useCallback(() => {
+    const { state, snapshot } = undoEditorHistory(historyRef.current);
+    if (!snapshot) return;
+    historyRef.current = state;
+    syncHistoryFlags(state);
+    setDraft((current) => ({ ...current, body: snapshot.value }));
+    clearBodyErrors();
+    scheduleSelectionRestore(snapshot.selectionStart, snapshot.selectionEnd, true);
+  }, [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags]);
+
+  const handleRedo = useCallback(() => {
+    const { state, snapshot } = redoEditorHistory(historyRef.current);
+    if (!snapshot) return;
+    historyRef.current = state;
+    syncHistoryFlags(state);
+    setDraft((current) => ({ ...current, body: snapshot.value }));
+    clearBodyErrors();
+    scheduleSelectionRestore(snapshot.selectionStart, snapshot.selectionEnd, true);
+  }, [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags]);
+
+  const handleSaveDraft = useCallback(async () => {
     if (savingRef.current) return;
-    if (!canSave) {
-      setSaveError('Sign in to save songs to your library. Your draft is saved locally on this device.');
+    const nextErrors = validateSongDraft(draft, 'draft');
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setMobilePane('edit');
       return;
     }
-    const nextErrors = validateSongDraft(draft);
+    if (!canSave) {
+      saveCreateSongDraft(draft);
+      lastSavedDraftRef.current = draft;
+      setLastSavedDraft(draft);
+      setRestoredDraft(false);
+      setDraftStatus('Draft saved on this device');
+      setSaveError(undefined);
+      onDirtyChange?.(false);
+      return;
+    }
+    savingRef.current = true;
+    setSavingAction('draft');
+    setSaveError(undefined);
+    try {
+      const payload = buildCreateSongInput(draft, 'draft');
+      const saved = draft.id
+        ? await api.updateSong(draft.id, payload)
+        : await api.createSong(payload);
+      const syncedDraft: SongDraft = { ...draft, id: saved.id };
+      lastSavedDraftRef.current = syncedDraft;
+      setDraft(syncedDraft);
+      setDebouncedDraft(syncedDraft);
+      setLastSavedDraft(syncedDraft);
+      saveCreateSongDraft(syncedDraft);
+      setRestoredDraft(false);
+      setDraftStatus(isDemo ? 'Draft saved locally' : 'Draft saved');
+      onDirtyChange?.(false);
+      await onDraftSaved?.(saved);
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not save your draft. Your changes stay saved on this device.');
+    } finally {
+      savingRef.current = false;
+      setSavingAction(null);
+    }
+  }, [canSave, draft, onDirtyChange, onDraftSaved]);
+
+  const handlePublish = useCallback(async () => {
+    if (savingRef.current) return;
+    if (!canSave) {
+      setSaveError('Sign in to publish songs to your library. Your draft stays saved locally on this device.');
+      return;
+    }
+    const nextErrors = validateSongDraft(draft, 'published');
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setMobilePane('edit');
       return;
     }
     savingRef.current = true;
-    setSaving(true);
+    setSavingAction('publish');
     setSaveError(undefined);
     try {
-      const payload = buildCreateSongInput(draft);
-      const created = await api.createSong(payload);
+      const payload = buildCreateSongInput(draft, 'published');
+      const created = draft.id
+        ? await api.updateSong(draft.id, payload)
+        : await api.createSong(payload);
       clearCreateSongDraft();
+      resetBodyHistory(EMPTY_SONG_DRAFT.body);
+      lastSavedDraftRef.current = null;
       setDraft(EMPTY_SONG_DRAFT);
       setDebouncedDraft(EMPTY_SONG_DRAFT);
+      setLastSavedDraft(null);
+      setCustomTuning(false);
       setDraftStatus('');
       setRestoredDraft(false);
       onDirtyChange?.(false);
       await onSongCreated(created);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : 'Could not save your song. Your draft is still here.');
+      setSaveError(cause instanceof Error ? cause.message : 'Could not publish your song. Your draft is still here.');
     } finally {
       savingRef.current = false;
-      setSaving(false);
+      setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onSongCreated]);
+  }, [canSave, draft, onDirtyChange, onSongCreated, resetBodyHistory]);
 
-  // Keyboard shortcut: Ctrl/Cmd+S saves the song.
+  // Intercept browser Edit-menu and OS undo/redo events on the controlled textarea.
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const onBeforeInput = (event: Event) => {
+      const inputType = (event as InputEvent).inputType;
+      if (inputType === 'historyUndo') {
+        event.preventDefault();
+        handleUndo();
+      } else if (inputType === 'historyRedo') {
+        event.preventDefault();
+        handleRedo();
+      }
+    };
+    textarea.addEventListener('beforeinput', onBeforeInput);
+    return () => textarea.removeEventListener('beforeinput', onBeforeInput);
+  }, [handleRedo, handleUndo]);
+
+  // Keyboard shortcuts: Ctrl/Cmd+S saves draft; Ctrl/Cmd+Z and Ctrl/Cmd+Y / Shift+Z undo/redo body.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        void handleSave();
+        void handleSaveDraft();
+        return;
+      }
+      if (event.defaultPrevented) return;
+      const shortcut = resolveUndoShortcut(event);
+      if (!shortcut) return;
+      const target = event.target as HTMLElement | null;
+      if (target === textareaRef.current || isOtherEditableTarget(target, textareaRef.current)) return;
+      if (shortcut === 'undo' && canUndoHistory(historyRef.current)) {
+        event.preventDefault();
+        handleUndo();
+      } else if (shortcut === 'redo' && canRedoHistory(historyRef.current)) {
+        event.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSave]);
+  }, [handleRedo, handleSaveDraft, handleUndo]);
 
   const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    recordTextareaSelection(event.currentTarget);
+    const shortcut = resolveUndoShortcut(event);
+    if (shortcut) {
+      event.preventDefault();
+      if (shortcut === 'undo') handleUndo();
+      else handleRedo();
+      return;
+    }
     if (event.key === 'Tab') {
       event.preventDefault();
-      const target = event.currentTarget;
-      const next = applyTabKeyToEditor(target.value, target.selectionStart, target.selectionEnd, event.shiftKey);
-      setDraft((current) => ({ ...current, body: next.value }));
-      requestAnimationFrame(() => {
-        if (!textareaRef.current) return;
-        textareaRef.current.setSelectionRange(next.selectionStart, next.selectionEnd);
-      });
+      const shiftKey = event.shiftKey;
+      applyBodyEdit((value, start, end) => applyTabKeyToEditor(value, start, end, shiftKey));
       return;
     }
     if (event.key === 'Escape') {
@@ -213,8 +459,12 @@ export function CreateSongScreen({
   const handleClearDraft = () => {
     if (dirty && !window.confirm('Clear this draft?')) return;
     clearCreateSongDraft();
+    resetBodyHistory(EMPTY_SONG_DRAFT.body);
+    lastSavedDraftRef.current = null;
     setDraft(EMPTY_SONG_DRAFT);
     setDebouncedDraft(EMPTY_SONG_DRAFT);
+    setLastSavedDraft(null);
+    setCustomTuning(false);
     setErrors({});
     setSaveError(undefined);
     setDraftStatus('');
@@ -230,17 +480,34 @@ export function CreateSongScreen({
   const handleInsertChord = (chord: string) => {
     const clean = chord.trim();
     if (!clean) return;
-    applyBodyEdit((value, start, end) => insertChordAtCursor(value, start, end, clean, chordMode));
+    applyBodyEdit((value, start, end) => insertChordAtCursor(value, start, end, clean));
     setCustomChord('');
   };
 
   const handleInsertTab = () => {
-    applyBodyEdit((value, start, end) => insertTabBlockAtCursor(value, start, end));
+    applyBodyEdit((value, start, end) => insertTabBlockAtCursor(value, start, end, draft.tuning));
     setActivePanel(null);
   };
 
   const handleLoadExample = () => {
     if (draft.body.trim() && !window.confirm('Replace the current song body with the format example?')) return;
+    const textarea = textareaRef.current;
+    const beforeStart = textarea?.selectionStart ?? lastSelectionRef.current.selectionStart;
+    const beforeEnd = textarea?.selectionEnd ?? lastSelectionRef.current.selectionEnd;
+    const nextHistory = recordHistoryEdit(
+      historyRef.current,
+      {
+        value: EXAMPLE_SONG_BODY,
+        selectionStart: EXAMPLE_SONG_BODY.length,
+        selectionEnd: EXAMPLE_SONG_BODY.length,
+      },
+      {
+        kind: 'discrete',
+        beforeSelection: { selectionStart: beforeStart, selectionEnd: beforeEnd },
+      },
+    );
+    historyRef.current = nextHistory;
+    syncHistoryFlags(nextHistory);
     setDraft((current) => ({
       ...current,
       title: current.title.trim() ? current.title : 'Campfire Sketch',
@@ -249,8 +516,14 @@ export function CreateSongScreen({
       body: EXAMPLE_SONG_BODY,
     }));
     setErrors({});
+    setSaveError(undefined);
     setShowGuide(false);
+    scheduleSelectionRestore(EXAMPLE_SONG_BODY.length, EXAMPLE_SONG_BODY.length, false);
   };
+
+  const tuningSelectValue = customTuning
+    ? CUSTOM_TUNING_OPTION
+    : (findTuningPreset(draft.tuning) ?? 'Standard');
 
   const previewSong = useMemo(() => buildPreviewSong(debouncedDraft), [debouncedDraft]);
   const previewDirection = songDirection(previewSong);
@@ -263,7 +536,7 @@ export function CreateSongScreen({
     <div className="create-song-page">
       <div className="create-song-header">
         <div className="create-song-heading">
-          <h1>Create song</h1>
+          <h1>{draft.id ? 'Edit draft' : 'Create song'}</h1>
           {draftStatus && (
             <span className={`create-draft-status${restoredDraft ? ' is-restored' : ''}`} role="status">
               {draftStatus}
@@ -271,31 +544,39 @@ export function CreateSongScreen({
           )}
         </div>
         <div className="create-song-header-actions">
-          {dirty && (
+          {hasContent && (
             <button type="button" className="create-action-secondary" onClick={handleClearDraft} disabled={saving}>
               Clear
             </button>
           )}
           <button
             type="button"
-            className="primary create-save-button"
-            onClick={() => void handleSave()}
-            disabled={saving || !canSave}
-            title="Save song (Ctrl+S)"
+            className="create-action-secondary create-draft-button"
+            onClick={() => void handleSaveDraft()}
+            disabled={saving}
+            title="Save draft (Ctrl+S)"
           >
-            {saving ? 'Saving...' : canSave ? 'Save song' : 'Sign in to save'}
+            {savingAction === 'draft' ? 'Saving draft...' : 'Save draft'}
+          </button>
+          <button
+            type="button"
+            className="primary create-save-button"
+            onClick={() => void handlePublish()}
+            disabled={saving || !canSave}
+          >
+            {savingAction === 'publish' ? 'Publishing...' : canSave ? 'Publish' : 'Sign in to publish'}
           </button>
         </div>
       </div>
 
       {isDemo && (
         <p className="create-mode-banner" role="status">
-          Demo mode · Created songs are saved only in this browser.
+          Demo mode · Drafts and published songs are saved only in this browser.
         </p>
       )}
       {!isDemo && !signedIn && (
         <div className="create-mode-banner is-auth-notice" role="status">
-          <span>Sign in to save songs to your library. Your draft stays saved on this device.</span>
+          <span>Sign in to sync drafts and publish songs to your library. Drafts stay saved on this device.</span>
           {onSignIn && (
             <button type="button" className="create-inline-link" onClick={onSignIn}>
               Sign in
@@ -384,20 +665,41 @@ export function CreateSongScreen({
             {errors.bpm && <small id="create-bpm-error" className="create-field-error" role="alert">{errors.bpm}</small>}
           </div>
 
-          <div className="create-field create-field-tuning">
+          <div className={`create-field create-field-tuning${customTuning ? ' has-custom-tuning' : ''}`}>
             <label htmlFor="create-song-tuning">Tuning</label>
-            <input
+            <select
               id="create-song-tuning"
-              type="text"
-              list="create-song-tuning-list"
-              value={draft.tuning}
-              maxLength={60}
-              placeholder="Standard"
-              onChange={(event) => updateField('tuning', event.target.value)}
-            />
-            <datalist id="create-song-tuning-list">
-              {TUNING_OPTIONS.map((tuningName) => <option key={tuningName} value={tuningName} />)}
-            </datalist>
+              value={tuningSelectValue}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next === CUSTOM_TUNING_OPTION) {
+                  setCustomTuning(true);
+                  if (findTuningPreset(draft.tuning) !== null) {
+                    updateField('tuning', '');
+                  }
+                } else {
+                  setCustomTuning(false);
+                  updateField('tuning', next);
+                }
+              }}
+            >
+              {TUNING_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>{preset.label}</option>
+              ))}
+              <option value={CUSTOM_TUNING_OPTION}>Custom...</option>
+            </select>
+            {customTuning && (
+              <input
+                id="create-song-tuning-custom"
+                className="create-custom-tuning-input"
+                type="text"
+                aria-label="Custom tuning notes"
+                value={draft.tuning}
+                maxLength={60}
+                placeholder="e.g. C G C G C e"
+                onChange={(event) => updateField('tuning', event.target.value)}
+              />
+            )}
           </div>
         </div>
       </section>
@@ -425,7 +727,7 @@ export function CreateSongScreen({
 
       <div className={`create-workspace is-mobile-${mobilePane}`}>
         <section className="create-editor-pane" aria-label="Song editor">
-          <div className="create-toolbar" role="toolbar" aria-label="Insert helpers">
+          <div className="create-toolbar" role="toolbar" aria-label="Editor tools">
             <button
               type="button"
               className={`create-tool-btn${activePanel === 'section' ? ' is-open' : ''}`}
@@ -444,6 +746,26 @@ export function CreateSongScreen({
             </button>
             <button type="button" className="create-tool-btn" onClick={handleInsertTab}>
               + Tab
+            </button>
+            <button
+              type="button"
+              className="create-tool-btn"
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+              disabled={!historyAvailability.canUndo}
+              onClick={handleUndo}
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="create-tool-btn"
+              aria-label="Redo"
+              title="Redo (Ctrl+Y)"
+              disabled={!historyAvailability.canRedo}
+              onClick={handleRedo}
+            >
+              Redo
             </button>
             <button
               type="button"
@@ -491,25 +813,6 @@ export function CreateSongScreen({
 
           {activePanel === 'chord' && (
             <div className="create-insert-panel" role="group" aria-label="Insert chord">
-              <div className="create-chord-mode">
-                <span>Placement:</span>
-                <button
-                  type="button"
-                  className={chordMode === 'above' ? 'is-active' : ''}
-                  aria-pressed={chordMode === 'above'}
-                  onClick={() => setChordMode('above')}
-                >
-                  Above line
-                </button>
-                <button
-                  type="button"
-                  className={chordMode === 'inline' ? 'is-active' : ''}
-                  aria-pressed={chordMode === 'inline'}
-                  onClick={() => setChordMode('inline')}
-                >
-                  Inline [C]
-                </button>
-              </div>
               <div className="create-chip-row">
                 {COMMON_CHORDS.map((chord) => (
                   <button
@@ -556,15 +859,12 @@ export function CreateSongScreen({
                   <pre>{`[Verse]\nAm       G\nQuiet strings before the rain`}</pre>
                 </div>
                 <div>
-                  <span>Inline bracket chords</span>
-                  <pre>{`We play [F]chords [C]inline [G]too`}</pre>
-                </div>
-                <div>
                   <span>Guitar tablature</span>
                   <pre>{`e|---0---3---|\nB|---1---0---|\nG|---2---0---|\nD|---2---0---|\nA|---0---2---|\nE|-------3---| (x2)`}</pre>
                 </div>
               </div>
-              <small>Tab inserts 2 spaces · Shift+Tab unindents · Esc leaves editor · Ctrl/Cmd+S saves</small>
+              <small>Pasted ChordPro-style [C] chords are also accepted and converted to aligned chord rows.</small>
+              <small>Tab inserts 2 spaces · Shift+Tab unindents · Ctrl/Cmd+Z undo · Ctrl/Cmd+Y redo · Ctrl/Cmd+S saves draft</small>
             </div>
           )}
 
@@ -581,22 +881,23 @@ export function CreateSongScreen({
               aria-label="Song chords, lyrics, and tabs"
               aria-invalid={Boolean(errors.body)}
               aria-describedby={errors.body ? 'create-body-error' : 'create-editor-hint'}
-              placeholder={`[Verse]\nAm          G\nWrite chords on the line above lyrics\nF           C        G\nOr use [C] inline brackets and + Tab`}
+              placeholder={`[Verse]\nAm          G\nWrite chords on the line above lyrics\nF           C        G\nUse + Section, + Chord, or + Tab to build faster`}
               value={draft.body}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
               wrap="off"
               onScroll={syncGutterScroll}
+              onSelect={(event) => recordTextareaSelection(event.currentTarget)}
               onKeyDown={handleTextareaKeyDown}
-              onChange={(event) => updateField('body', event.target.value)}
+              onChange={handleBodyChange}
             />
           </div>
           {errors.body ? (
             <small id="create-body-error" className="create-field-error" role="alert">{errors.body}</small>
           ) : (
             <small id="create-editor-hint" className="create-editor-hint">
-              Monospace alignment preserved · Tab inserts spaces · Ctrl/Cmd+S to save
+              Monospace alignment preserved · Tab inserts spaces · Ctrl/Cmd+Z undo · Ctrl/Cmd+S saves draft
             </small>
           )}
         </section>
@@ -659,6 +960,7 @@ export function CreateSongScreen({
                       sourceFont={previewFont}
                       lyricSize={displayPreferences.lyrics}
                       chordSize={displayPreferences.chords}
+                      tuning={previewSong.tuning}
                     />
                   </section>
                 ))}
