@@ -38,6 +38,7 @@
 }
 
 .strumming-pattern-card {
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -51,52 +52,72 @@
   color: inherit;
   text-align: left;
   direction: ltr;
-}
-
-.strumming-pattern-card.is-interactive {
-  cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .strumming-pattern-card.is-interactive:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-strong);
-  }
-
-  .strumming-pattern-card.is-interactive:hover .strumming-play-icon,
-  .strumming-pattern-card.is-interactive:hover .strumming-bpm {
-    color: var(--amber-bright);
-  }
-}
-
-.strumming-pattern-card.is-active {
+.strumming-pattern-card.is-playing {
   border-color: var(--accent-border);
-  background: color-mix(in srgb, var(--amber-accent) 7%, var(--surface));
+  background: color-mix(in srgb, var(--amber-accent) 6%, var(--surface));
 }
 
-.strumming-pattern-card.is-active .strumming-play-icon,
-.strumming-pattern-card.is-active .strumming-bpm {
+.strumming-pattern-card.is-playing .strumming-bpm {
   color: var(--amber-bright);
 }
 
 .strumming-pattern-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   width: 100%;
   font-size: 12px;
   line-height: 1.25;
 }
 
-.strumming-play-icon {
+.strumming-play-button {
   flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--amber-accent) 12%, var(--surface-hover));
+  color: var(--amber-bright);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .strumming-play-button:hover {
+    background: color-mix(in srgb, var(--amber-accent) 22%, var(--surface-hover));
+    border-color: var(--accent-border);
+  }
+}
+
+.strumming-play-button.is-playing {
+  background: var(--amber-accent);
+  border-color: var(--amber-accent);
+  color: var(--canvas);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .strumming-play-button.is-playing:hover {
+    background: var(--amber-bright);
+    border-color: var(--amber-bright);
+  }
+}
+
+.strumming-play-icon,
+.strumming-stop-icon {
   display: block;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   fill: currentColor;
-  color: var(--amber-accent);
 }
 
 .strumming-part {
@@ -168,6 +189,13 @@
   align-items: center;
   gap: 3px;
   min-width: 0;
+  padding: 2px 0;
+  border-radius: var(--radius-token);
+  transition: background-color 60ms ease;
+}
+
+.strumming-slot.is-current {
+  background: color-mix(in srgb, var(--amber-accent) 18%, transparent);
 }
 
 .strumming-arrow {
@@ -186,6 +214,7 @@
   stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition: transform 60ms ease;
 }
 
 .strumming-slot--down .strumming-arrow {
@@ -196,6 +225,11 @@
   color: var(--ink-bright);
 }
 
+.strumming-slot.is-current .strumming-arrow-svg {
+  transform: scale(1.14);
+  stroke-width: 2.25;
+}
+
 .strumming-rest-mark {
   display: block;
   width: 6px;
@@ -204,12 +238,20 @@
   background: rgba(142, 150, 168, 0.35);
 }
 
+.strumming-slot--rest.is-current .strumming-rest-mark {
+  background: var(--amber-bright);
+}
+
 .strumming-unknown-mark {
   display: block;
   width: 4px;
   height: 4px;
   border-radius: 50%;
   background: var(--subtle);
+}
+
+.strumming-slot--unknown.is-current .strumming-unknown-mark {
+  background: var(--amber-bright);
 }
 
 .strumming-count {
@@ -227,6 +269,11 @@
   font-weight: 600;
 }
 
+.strumming-slot.is-current .strumming-count {
+  color: var(--amber-bright);
+  font-weight: 700;
+}
+
 .strumming-beat-bracket {
   display: block;
   height: 4px;
@@ -235,6 +282,19 @@
   border-right: 1px solid rgba(255, 255, 255, 0.16);
   border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 0 0 2px 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strumming-pattern-card,
+  .strumming-play-button,
+  .strumming-slot,
+  .strumming-arrow-svg {
+    transition: none;
+  }
+
+  .strumming-slot.is-current .strumming-arrow-svg {
+    transform: none;
+  }
 }
 
 @media (min-width: 640px) and (max-width: 1023px) {

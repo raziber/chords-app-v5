@@ -146,4 +146,20 @@ describe('Metronome presentation', () => {
     expect(isMetronomeActive(true, false)).toBe(false);
     expect(isMetronomeActive(false, false)).toBe(false);
   });
+
+  it('accepts optional playback coordination props without changing rendered controls', () => {
+    const markup = renderToStaticMarkup(createElement(Metronome, {
+      songId: 'song-1',
+      songBpm: 92,
+      bpm: 120,
+      setBpm: () => undefined,
+      open: true,
+      onClose: () => undefined,
+      presentation: 'rail',
+      stopSignal: 1,
+      onPlayStart: () => undefined,
+    }));
+    expect(markup).toContain('<h2>120 BPM</h2>');
+    expect(markup).toContain('aria-pressed="false">Start</button>');
+  });
 });

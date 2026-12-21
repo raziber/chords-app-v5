@@ -5,7 +5,7 @@ import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
 import { RailChordDiagrams } from "./RailChordDiagrams";
-import { applyStrummingPatternBpm, StrummingPatterns } from "./StrummingPatterns";
+import { StrummingPatterns } from "./StrummingPatterns";
 import {
   createRailExpandedChordsController,
   shouldExpandChordInRail,
@@ -117,6 +117,8 @@ export function SongPage({
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [metronomeStopSignal, setMetronomeStopSignal] = useState(0);
+  const [strummingStopSignal, setStrummingStopSignal] = useState(0);
   const metronomePresentation = useMetronomePresentation();
   const metronomePanelOpen = showMetronome && metronomePresentation === "panel";
   const railLayout = shouldExpandChordInRail(metronomePresentation);
@@ -383,11 +385,9 @@ export function SongPage({
           )}
           <StrummingPatterns
             strummings={activeSong.strummings}
-            activeBpm={bpm}
-            metronomeOpen={showMetronome}
-            onSelectBpm={(patternBpm) =>
-              applyStrummingPatternBpm(patternBpm, { setBpm, setShowMetronome })
-            }
+            songKey={`${activeSong.id}\0${activeSong.source_url ?? ""}\0${viewingOriginal ? "original" : "current"}`}
+            stopSignal={strummingStopSignal}
+            onPlayStart={() => setMetronomeStopSignal((current) => current + 1)}
           />
           <Metronome
             songId={activeSong.id}
@@ -397,6 +397,8 @@ export function SongPage({
             open={showMetronome}
             onClose={() => setShowMetronome(false)}
             presentation={metronomePresentation}
+            stopSignal={metronomeStopSignal}
+            onPlayStart={() => setStrummingStopSignal((current) => current + 1)}
           />
         </aside>
         <div className="song-page-body">

@@ -1,5 +1,5 @@
 /**
- * Song-page strumming pattern display and defensive UG strumming payload normalization.
+ * Song-page strumming pattern display, UG payload normalization, and audio preview controls.
  *
  * Responsibilities and invariants:
  * - Renders only when at least one valid strumming pattern with numeric measure slots exists.
@@ -8,17 +8,25 @@
  *   Other numeric codes observed in the wild (e.g. 2, 3, 201, 203, 1101) have unverified
  *   mute/accent semantics and are rendered as generic muted marks without failing.
  * - Count labels and beat groupings are derived from `denominator` (slots per bar) and
- *   `is_triplet`:
+ *   `is_triplet` via `strummingSlotsPerBeat`:
  *     - `is_triplet` with multiple of 3 (6, 12, 9, 3): `1 & a 2 & a ...` (`beatSize = 3`)
  *     - `denominator = 16` (or non-triplet multiples of 4 other than 4/8, e.g. 12): `1 e & a ...` (`beatSize = 4`)
  *     - `denominator = 8` (or non-triplet even >= 6, e.g. 6): `1 & 2 & ...` (`beatSize = 2`)
  *     - `denominator = 4` (or <= 4 / odd fallback): `1 2 3 4 ...` (`beatSize = 1`)
- * - Clicking a pattern with a usable BPM sets the shared song-page metronome tempo and opens
- *   the metronome panel/section/modal so the header BPM chip stays synchronized.
+ * - Pattern cards are non-interactive `<figure>` elements with an accessible `role="img"`
+ *   description on the pattern diagram. Patterns with a valid positive BPM expose an
+ *   independent play/stop button that loops synthesized guitar strumming audio and highlights
+ *   the active slot without changing the song-page metronome BPM.
  */
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { songBpm } from "../tempo";
 import type { StrummingPattern } from "../types";
+import {
+  createStrummingPlaybackController,
+  strummingSlotsPerBeat,
+  type StrummingPlaybackController,
+  type StrummingPlaybackState,
+} from "./strummingPlayback";
 import "./strumming-patterns.css";
 
 /** Known Ultimate Guitar strumming stroke codes. */
@@ -38,6 +46,8 @@ export type BarCountSpec = {
 };
 
 export type StrummingSlot = {
+  /** Flat 0-based slot index across all bars of the pattern. */
+  index: number;
   code: number | null;
   stroke: StrumStroke;
   label: string;
@@ -64,6 +74,10 @@ export type NormalizedStrummingPattern = {
 
 const MAX_SLOTS_PER_BAR = 32;
 const STANDARD_DENOMINATORS = new Set([4, 6, 8, 12, 16]);
+const IDLE_PLAYBACK_STATE: StrummingPlaybackState = {
+  playingIndex: null,
+  activeSlotIndex: null,
+};
 
 /** Maps a raw UG strumming code onto a verified stroke or generic unknown mark. */
 export function decodeStrumStroke(code: unknown): StrumStroke {
@@ -79,32 +93,33 @@ export function decodeStrumStroke(code: unknown): StrumStroke {
  */
 export function deriveCountLabels(slotsPerBar: number, isTriplet = false): BarCountSpec {
   const count = Number.isInteger(slotsPerBar) && slotsPerBar > 0 ? slotsPerBar : 8;
+  const beatSize = strummingSlotsPerBeat(count, isTriplet);
 
-  if (isTriplet && count >= 3 && count % 3 === 0) {
+  if (beatSize === 3) {
     const beats = count / 3;
     const labels: string[] = [];
     for (let beat = 1; beat <= beats; beat += 1) {
       labels.push(String(beat), "&", "a");
     }
-    return { labels, beatSize: 3 };
+    return { labels, beatSize };
   }
 
-  if (count === 16 || (count >= 12 && count % 4 === 0)) {
+  if (beatSize === 4) {
     const beats = count / 4;
     const labels: string[] = [];
     for (let beat = 1; beat <= beats; beat += 1) {
       labels.push(String(beat), "e", "&", "a");
     }
-    return { labels, beatSize: 4 };
+    return { labels, beatSize };
   }
 
-  if (count >= 6 && count % 2 === 0) {
+  if (beatSize === 2) {
     const beats = count / 2;
     const labels: string[] = [];
     for (let beat = 1; beat <= beats; beat += 1) {
       labels.push(String(beat), "&");
     }
-    return { labels, beatSize: 2 };
+    return { labels, beatSize };
   }
 
   const labels: string[] = [];
@@ -164,6 +179,7 @@ export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPatt
         const slotIndex = beatStart + offset;
         const code = typeof entry === "number" && Number.isFinite(entry) ? entry : null;
         return {
+          index: barStart + slotIndex,
           code,
           stroke: decodeStrumStroke(code),
           label: labels[slotIndex] ?? String(slotIndex + 1),
@@ -223,40 +239,78 @@ export function describeStrummingPattern(pattern: NormalizedStrummingPattern): s
   return `${prefix}: ${barDescriptions.join("; ")}`;
 }
 
-/**
- * Applies a clicked strumming pattern's tempo to the song page's shared metronome state
- * and opens the metronome so the header BPM chip and metronome remain in sync.
- */
-export function applyStrummingPatternBpm(
-  patternBpm: number | undefined,
-  actions: {
-    setBpm: (value: number) => void;
-    setShowMetronome: (open: boolean) => void;
-  },
-): boolean {
-  const usable = songBpm(patternBpm);
-  if (usable === undefined) return false;
-  actions.setBpm(usable);
-  actions.setShowMetronome(true);
-  return true;
+/** Builds the accessible label for a strumming pattern's play/stop toggle button. */
+export function strummingPlayButtonLabel(
+  pattern: NormalizedStrummingPattern,
+  playing: boolean,
+): string {
+  const action = playing ? "Stop" : "Play";
+  const subject = pattern.part ? `${pattern.part} strumming pattern` : "strumming pattern";
+  return pattern.bpm !== undefined ? `${action} ${subject}, ${pattern.bpm} bpm` : `${action} ${subject}`;
 }
 
 type Props = {
   strummings?: StrummingPattern[] | unknown;
-  activeBpm?: number;
-  metronomeOpen?: boolean;
-  onSelectBpm?: (bpm: number) => void;
+  /** Changes when the active song or version changes so active playback stops cleanly. */
+  songKey?: string;
+  /** Incremented by the parent when another audio source (such as the metronome) starts playing. */
+  stopSignal?: number;
+  /** Notifies the parent when strumming playback starts so competing audio can stop. */
+  onPlayStart?: () => void;
+  /** Optional playback state override used by deterministic markup tests. */
+  playbackState?: StrummingPlaybackState;
 };
 
 /** Displays valid strumming patterns for the active song, hidden when none are usable. */
 export function StrummingPatterns({
   strummings,
-  activeBpm,
-  metronomeOpen = false,
-  onSelectBpm,
+  songKey,
+  stopSignal = 0,
+  onPlayStart,
+  playbackState,
 }: Props) {
   const patterns = normalizeStrummingPatterns(strummings);
+  const [internalPlayback, setInternalPlayback] =
+    useState<StrummingPlaybackState>(IDLE_PLAYBACK_STATE);
+  const mountedRef = useRef(true);
+  const onPlayStartRef = useRef(onPlayStart);
+  onPlayStartRef.current = onPlayStart;
+  const controllerRef = useRef<StrummingPlaybackController | null>(null);
+
+  const getController = (): StrummingPlaybackController => {
+    if (!controllerRef.current) {
+      controllerRef.current = createStrummingPlaybackController(
+        (next) => {
+          if (mountedRef.current) setInternalPlayback(next);
+        },
+        {
+          onPlayStart: () => onPlayStartRef.current?.(),
+        },
+      );
+    }
+    return controllerRef.current;
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    controllerRef.current?.stop();
+  }, [songKey, strummings]);
+
+  useEffect(() => {
+    if (stopSignal > 0) controllerRef.current?.stop();
+  }, [stopSignal]);
+
   if (patterns.length === 0) return null;
+
+  const activePlayback = playbackState ?? internalPlayback;
 
   return (
     <section
@@ -270,86 +324,87 @@ export function StrummingPatterns({
       <ul className="strumming-list">
         {patterns.map((pattern, index) => {
           const description = describeStrummingPattern(pattern);
-          const interactive = pattern.bpm !== undefined && Boolean(onSelectBpm);
-          const active = interactive && metronomeOpen && activeBpm === pattern.bpm;
+          const playable = pattern.bpm !== undefined;
+          const isPlaying = playable && activePlayback.playingIndex === index;
           const showHead = Boolean(pattern.part || pattern.bpm !== undefined);
 
-          const body = (
-            <>
-              {showHead && (
-                <span className="strumming-pattern-head" aria-hidden="true">
-                  {interactive && <PlayTempoIcon />}
-                  {pattern.part && <span className="strumming-part">{pattern.part}</span>}
-                  {pattern.bpm !== undefined && (
-                    <span className="strumming-bpm">{pattern.bpm} bpm</span>
-                  )}
-                </span>
-              )}
-              <span className="strumming-bars" aria-hidden="true">
-                {pattern.bars.map((bar, barIndex) => (
-                  <span
-                    key={barIndex}
-                    className={`strumming-bar${bar.slotCount > 8 ? " is-dense" : ""}${bar.beatSize > 1 ? " has-brackets" : ""}`}
-                  >
-                    {bar.beats.map((beat, beatIndex) => (
-                      <span
-                        key={beatIndex}
-                        className="strumming-beat"
-                        style={{ "--beat-slots": beat.slots.length } as CSSProperties}
-                      >
-                        <span className="strumming-beat-slots">
-                          {beat.slots.map((slot, slotIndex) => (
-                            <span
-                              key={slotIndex}
-                              className={`strumming-slot strumming-slot--${slot.stroke}`}
-                            >
-                              <span className="strumming-arrow">
-                                {slot.stroke === "down" ? (
-                                  <StrumDownArrow />
-                                ) : slot.stroke === "up" ? (
-                                  <StrumUpArrow />
-                                ) : slot.stroke === "rest" ? (
-                                  <span className="strumming-rest-mark" />
-                                ) : (
-                                  <span className="strumming-unknown-mark" />
-                                )}
-                              </span>
-                              <span
-                                className={`strumming-count${slot.isDownbeat ? " is-downbeat" : ""}`}
-                              >
-                                {slot.label}
-                              </span>
-                            </span>
-                          ))}
-                        </span>
-                        {bar.beatSize > 1 && beat.slots.length > 1 && (
-                          <span className="strumming-beat-bracket" />
-                        )}
-                      </span>
-                    ))}
-                  </span>
-                ))}
-              </span>
-            </>
-          );
-
           return (
-            <li key={`${pattern.part || "pattern"}-${pattern.bpm ?? "none"}-${index}`} className="strumming-pattern">
-              {interactive ? (
-                <button
-                  type="button"
-                  className={`strumming-pattern-card is-interactive${active ? " is-active" : ""}`}
-                  aria-label={`${description}. Set metronome to ${pattern.bpm} bpm`}
-                  title={`Set metronome to ${pattern.bpm} BPM`}
-                  onClick={() => onSelectBpm?.(pattern.bpm!)}
-                >
-                  {body}
-                </button>
-              ) : (
-                <div className="strumming-pattern-card" role="img" aria-label={description}>
-                  {body}
+            <li
+              key={`${pattern.part || "pattern"}-${pattern.bpm ?? "none"}-${index}`}
+              className="strumming-pattern"
+            >
+              <figure className={`strumming-pattern-card${isPlaying ? " is-playing" : ""}`}>
+                {showHead && (
+                  <div className="strumming-pattern-head">
+                    {playable && (
+                      <button
+                        type="button"
+                        className={`strumming-play-button${isPlaying ? " is-playing" : ""}`}
+                        aria-pressed={isPlaying}
+                        aria-label={strummingPlayButtonLabel(pattern, isPlaying)}
+                        title={isPlaying ? "Stop strumming pattern" : `Play at ${pattern.bpm} BPM`}
+                        onClick={() => getController().toggle(index, pattern)}
+                      >
+                        {isPlaying ? <StopStrumIcon /> : <PlayStrumIcon />}
+                      </button>
+                    )}
+                    {pattern.part && <span className="strumming-part">{pattern.part}</span>}
+                    {pattern.bpm !== undefined && (
+                      <span className="strumming-bpm">{pattern.bpm} bpm</span>
+                    )}
+                  </div>
+                )}
+                <div className="strumming-bars" role="img" aria-label={description}>
+                  {pattern.bars.map((bar, barIndex) => (
+                    <span
+                      key={barIndex}
+                      className={`strumming-bar${bar.slotCount > 8 ? " is-dense" : ""}${bar.beatSize > 1 ? " has-brackets" : ""}`}
+                      aria-hidden="true"
+                    >
+                      {bar.beats.map((beat, beatIndex) => (
+                        <span
+                          key={beatIndex}
+                          className="strumming-beat"
+                          style={{ "--beat-slots": beat.slots.length } as CSSProperties}
+                        >
+                          <span className="strumming-beat-slots">
+                            {beat.slots.map((slot, slotIndex) => {
+                              const isCurrent =
+                                isPlaying && activePlayback.activeSlotIndex === slot.index;
+                              return (
+                                <span
+                                  key={slotIndex}
+                                  className={`strumming-slot strumming-slot--${slot.stroke}${isCurrent ? " is-current" : ""}`}
+                                >
+                                  <span className="strumming-arrow">
+                                    {slot.stroke === "down" ? (
+                                      <StrumDownArrow />
+                                    ) : slot.stroke === "up" ? (
+                                      <StrumUpArrow />
+                                    ) : slot.stroke === "rest" ? (
+                                      <span className="strumming-rest-mark" />
+                                    ) : (
+                                      <span className="strumming-unknown-mark" />
+                                    )}
+                                  </span>
+                                  <span
+                                    className={`strumming-count${slot.isDownbeat ? " is-downbeat" : ""}`}
+                                  >
+                                    {slot.label}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </span>
+                          {bar.beatSize > 1 && beat.slots.length > 1 && (
+                            <span className="strumming-beat-bracket" />
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  ))}
                 </div>
-              )}
+              </figure>
             </li>
           );
         })}
@@ -374,10 +429,18 @@ function StrumUpArrow() {
   );
 }
 
-function PlayTempoIcon() {
+function PlayStrumIcon() {
   return (
     <svg className="strumming-play-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-      <path d="M3 2.2 10 6 3 9.8Z" />
+      <path d="M3.2 2 10.2 6 3.2 10Z" />
+    </svg>
+  );
+}
+
+function StopStrumIcon() {
+  return (
+    <svg className="strumming-stop-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <rect x="2.5" y="2.5" width="7" height="7" rx="1.2" />
     </svg>
   );
 }

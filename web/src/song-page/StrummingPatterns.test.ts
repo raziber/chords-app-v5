@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Metronome } from "../Metronome";
-import { SongHeader } from "./SongHeader";
 import {
-  applyStrummingPatternBpm,
   decodeStrumStroke,
   deriveCountLabels,
   describeStrummingPattern,
   normalizeStrummingPattern,
   normalizeStrummingPatterns,
   STRUM_CODE,
+  strummingPlayButtonLabel,
   StrummingPatterns,
 } from "./StrummingPatterns";
 import type { StrummingPattern } from "../types";
@@ -22,17 +20,6 @@ const chorusEighths: StrummingPattern = {
   is_triplet: false,
   measures: [1, 202, 1, 101, 202, 101, 1, 101],
 };
-
-function collectElements(node: ReactNode, found: ReactElement[] = []): ReactElement[] {
-  if (Array.isArray(node)) {
-    for (const child of node) collectElements(child, found);
-  } else if (isValidElement(node)) {
-    found.push(node);
-    const props = node.props as { children?: ReactNode };
-    if (props.children !== undefined) collectElements(props.children, found);
-  }
-  return found;
-}
 
 describe("deriveCountLabels", () => {
   it("derives standard 4/4 quarter, eighth, and sixteenth count labels and beat groups", () => {
@@ -143,7 +130,7 @@ describe("normalizeStrummingPatterns", () => {
     expect(clamped!.bpm).toBe(300);
   });
 
-  it("splits multi-bar measures into separate bars including partial trailing bars", () => {
+  it("splits multi-bar measures into separate bars with sequential flat slot indices", () => {
     const multiBar = normalizeStrummingPattern({
       part: "Verse",
       denominator: 4,
@@ -159,10 +146,13 @@ describe("normalizeStrummingPatterns", () => {
       "1",
       "2",
     ]);
+    expect(
+      multiBar!.bars.flatMap((bar) => bar.beats.flatMap((beat) => beat.slots.map((slot) => slot.index))),
+    ).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });
 
-describe("describeStrummingPattern", () => {
+describe("describeStrummingPattern and play labels", () => {
   it("produces readable screen-reader descriptions for single-bar, multi-bar, and unknown strokes", () => {
     const single = normalizeStrummingPattern(chorusEighths)!;
     expect(describeStrummingPattern(single)).toBe(
@@ -191,9 +181,25 @@ describe("describeStrummingPattern", () => {
       "Strumming pattern, 84 bpm: bar 1: down, rest, down, up; bar 2: rest, up, down, up",
     );
   });
+
+  it("formats play and stop button aria-labels for named and unnamed patterns", () => {
+    const named = normalizeStrummingPattern(chorusEighths)!;
+    expect(strummingPlayButtonLabel(named, false)).toBe("Play Chorus strumming pattern, 70 bpm");
+    expect(strummingPlayButtonLabel(named, true)).toBe("Stop Chorus strumming pattern, 70 bpm");
+
+    const unnamed = normalizeStrummingPattern({
+      part: "",
+      denominator: 8,
+      bpm: 84,
+      is_triplet: false,
+      measures: [1, 101, 1, 101, 1, 101, 1, 101],
+    })!;
+    expect(strummingPlayButtonLabel(unnamed, false)).toBe("Play strumming pattern, 84 bpm");
+    expect(strummingPlayButtonLabel(unnamed, true)).toBe("Stop strumming pattern, 84 bpm");
+  });
 });
 
-describe("StrummingPatterns markup and accessibility", () => {
+describe("StrummingPatterns markup, non-clickable cards, and play controls", () => {
   it("renders nothing when strummings are missing, empty, or all invalid", () => {
     for (const input of [
       undefined,
@@ -208,24 +214,29 @@ describe("StrummingPatterns markup and accessibility", () => {
     }
   });
 
-  it("renders LTR section, arrows with aria-hidden, counts, beat brackets, and descriptive aria-label", () => {
+  it("renders a non-clickable figure card with role=img bars and an independent play button", () => {
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
         strummings: [chorusEighths],
-        activeBpm: 70,
-        metronomeOpen: true,
-        onSelectBpm: () => undefined,
       }),
     );
 
-    expect(markup).toContain('<section class="song-strumming-section" dir="ltr" aria-label="Strumming pattern">');
-    expect(markup).toContain("<span>STRUMMING PATTERN</span>");
     expect(markup).toContain(
-      'aria-label="Chorus strumming, 70 bpm: down, rest, down, up, rest, up, down, up. Set metronome to 70 bpm"',
+      '<section class="song-strumming-section" dir="ltr" aria-label="Strumming pattern">',
     );
-    expect(markup).toContain('class="strumming-pattern-card is-interactive is-active"');
+    expect(markup).toContain("<span>STRUMMING PATTERN</span>");
+    expect(markup).toContain('<figure class="strumming-pattern-card">');
+    expect(markup).not.toContain('<button type="button" class="strumming-pattern-card');
+    expect(markup).not.toContain("Set metronome");
+    expect(markup).toContain(
+      '<button type="button" class="strumming-play-button" aria-pressed="false" aria-label="Play Chorus strumming pattern, 70 bpm" title="Play at 70 BPM">',
+    );
+    expect(markup).toContain('class="strumming-play-icon"');
     expect(markup).toContain('<span class="strumming-part">Chorus</span>');
     expect(markup).toContain('<span class="strumming-bpm">70 bpm</span>');
+    expect(markup).toContain(
+      '<div class="strumming-bars" role="img" aria-label="Chorus strumming, 70 bpm: down, rest, down, up, rest, up, down, up">',
+    );
     expect(markup).toContain('class="strumming-arrow-svg" viewBox="0 0 12 18" aria-hidden="true"');
     expect(markup).toContain('class="strumming-rest-mark"');
     expect(markup).toContain('<span class="strumming-count is-downbeat">1</span>');
@@ -233,7 +244,7 @@ describe("StrummingPatterns markup and accessibility", () => {
     expect(markup).toContain('<span class="strumming-beat-bracket"></span>');
   });
 
-  it("renders unknown codes as muted marks, dense 16-slot bars, and multi-bar rows without crashing", () => {
+  it("omits the play button for patterns with zero or invalid bpm while keeping display semantics", () => {
     const markup = renderToStaticMarkup(
       createElement(StrummingPatterns, {
         strummings: [
@@ -252,7 +263,6 @@ describe("StrummingPatterns markup and accessibility", () => {
             measures: [1, 202, 1, 101, 1, 101, 202, 1],
           },
         ],
-        onSelectBpm: () => undefined,
       }),
     );
 
@@ -261,102 +271,56 @@ describe("StrummingPatterns markup and accessibility", () => {
     expect(markup).toContain('class="strumming-unknown-mark"');
     expect(markup).not.toContain("0 bpm");
     expect(markup).toContain('role="img" aria-label="Verse strumming:');
+    expect(markup.match(/<button\b/g)?.length).toBe(1);
+    expect(markup).toContain('aria-label="Play Outro strumming pattern, 88 bpm"');
     expect(markup.match(/class="strumming-bar"/g)?.length).toBe(2);
   });
-});
 
-describe("StrummingPatterns BPM click wiring", () => {
-  it("invokes onSelectBpm when clicking an interactive pattern and omits button when bpm is zero", () => {
-    const selected: number[] = [];
-    const tree = StrummingPatterns({
-      strummings: [
-        chorusEighths,
-        {
-          part: "Free time",
-          denominator: 4,
-          bpm: 0,
-          is_triplet: false,
-          measures: [1, 202, 1, 101],
-        },
-        {
-          part: "Bridge",
-          denominator: 8,
-          bpm: 112,
-          is_triplet: false,
-          measures: [1, 101, 1, 101, 1, 101, 1, 101],
-        },
-      ],
-      onSelectBpm: (value) => selected.push(value),
-    });
-
-    const buttons = collectElements(tree).filter((el) => el.type === "button");
-    expect(buttons).toHaveLength(2);
-
-    (buttons[0].props as { onClick?: () => void }).onClick?.();
-    (buttons[1].props as { onClick?: () => void }).onClick?.();
-    expect(selected).toEqual([70, 112]);
-  });
-
-  it("updates shared bpm and opens metronome so SongHeader and Metronome stay in sync", () => {
-    let bpm = 100;
-    let showMetronome = false;
-    const actions = {
-      setBpm: (value: number) => {
-        bpm = value;
-      },
-      setShowMetronome: (open: boolean) => {
-        showMetronome = open;
-      },
-    };
-
-    expect(applyStrummingPatternBpm(0, actions)).toBe(false);
-    expect(bpm).toBe(100);
-    expect(showMetronome).toBe(false);
-
-    expect(applyStrummingPatternBpm(70, actions)).toBe(true);
-    expect(bpm).toBe(70);
-    expect(showMetronome).toBe(true);
-
-    const headerMarkup = renderToStaticMarkup(
-      createElement(SongHeader, {
-        actions: null,
-        activeSong: { id: "s1", title: "Test Song", artist: "Test Artist", bpm: 92 },
-        onBack: () => undefined,
-        onArtist: () => undefined,
-        bpm,
-        showMetronome,
-        setShowMetronome: () => undefined,
-        metronomePresentation: "rail",
-        showKeyNotes: false,
-        showTuningNotes: false,
-        setShowKeyNotes: () => undefined,
-        setShowTuningNotes: () => undefined,
-        liked: false,
-        onToggleLike: () => undefined,
-        steps: 0,
-        onTranspose: () => undefined,
-        lyricsSize: 16,
-        onLyricsSize: () => undefined,
-        lyricsRange: { min: 12, max: 24 },
-        mobileToolsOpen: false,
-        setMobileToolsOpen: () => undefined,
+  it("marks only the active pattern as playing with stop control and highlights only its current slot", () => {
+    const markup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [
+          chorusEighths,
+          {
+            part: "Outro",
+            denominator: 4,
+            bpm: 88,
+            is_triplet: false,
+            measures: [1, 202, 1, 101, 1, 101, 202, 1],
+          },
+        ],
+        playbackState: { playingIndex: 0, activeSlotIndex: 2 },
       }),
     );
-    expect(headerMarkup).toContain('aria-expanded="true" aria-controls="song-metronome">70 BPM</button>');
 
-    const metronomeMarkup = renderToStaticMarkup(
-      createElement(Metronome, {
-        songId: "s1",
-        songBpm: 92,
-        bpm,
-        setBpm: () => undefined,
-        open: showMetronome,
-        onClose: () => undefined,
-        presentation: "rail",
+    expect(markup.match(/class="strumming-pattern-card is-playing"/g)?.length).toBe(1);
+    expect(markup).toContain(
+      '<button type="button" class="strumming-play-button is-playing" aria-pressed="true" aria-label="Stop Chorus strumming pattern, 70 bpm" title="Stop strumming pattern">',
+    );
+    expect(markup).toContain('class="strumming-stop-icon"');
+    expect(markup).toContain(
+      '<button type="button" class="strumming-play-button" aria-pressed="false" aria-label="Play Outro strumming pattern, 88 bpm" title="Play at 88 BPM">',
+    );
+    expect(markup.match(/strumming-slot--[a-z]+ is-current/g)).toEqual([
+      "strumming-slot--down is-current",
+    ]);
+
+    const multiBarPlaying = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [
+          {
+            part: "Outro",
+            denominator: 4,
+            bpm: 88,
+            is_triplet: false,
+            measures: [1, 202, 1, 101, 1, 101, 202, 1],
+          },
+        ],
+        playbackState: { playingIndex: 0, activeSlotIndex: 5 },
       }),
     );
-    expect(metronomeMarkup).toContain("<h2>70 BPM</h2>");
-    expect(metronomeMarkup).toContain('value="70"');
-    expect(metronomeMarkup).toContain(">Original 92 BPM</button>");
+    expect(multiBarPlaying.match(/strumming-slot--[a-z]+ is-current/g)).toEqual([
+      "strumming-slot--up is-current",
+    ]);
   });
 });
