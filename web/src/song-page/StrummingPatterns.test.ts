@@ -585,7 +585,8 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     expect(markup).toContain(
       'role="img" aria-label="Verse strumming: down, rest, muted down, up, rest, rest, accented down, up, down, rest, rest, up, accented up, rest, pause, up"',
     );
-    expect(markup.match(/<button\b/g)?.length).toBe(1);
+    expect(markup.match(/<button\b/g)?.length).toBe(2);
+    expect(markup).toContain('aria-label="Show strumming patterns"');
     expect(markup).toContain('aria-label="Play Outro strumming pattern, 88 bpm"');
     expect(markup.match(/class="strumming-bar"/g)?.length).toBe(2);
   });
