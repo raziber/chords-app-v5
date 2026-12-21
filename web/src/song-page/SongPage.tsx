@@ -1,10 +1,13 @@
 import { PlusIcon, PreviousIcon, QueueFilledIcon, NextIcon } from '../icons';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api } from "../api";
+import { api, getToken, isDemo } from "../api";
+import { DRAFT_PREVIEW_SONG_ID } from "../create-song/songEditorModel";
+import { chordShapeCache, prefetchSongChordShapes } from "./chordShapeCache";
 import { useCoverColor } from "./coverColor";
 import { QueueSheet } from "./QueueSheet";
 import { ShapeModal } from "./ChordShapeModal";
 import { RailChordDiagrams } from "./RailChordDiagrams";
+import { StrummingPatterns } from "./StrummingPatterns";
 import {
   createRailExpandedChordsController,
   shouldExpandChordInRail,
@@ -21,12 +24,13 @@ import {
 } from "./songPageUtils";
 
 import { ArtistScreen } from "../ArtistScreen";
+import { SongCover } from "../SongCover";
 import { SongRecommendations } from "../SongRecommendations";
 import { SongHeader } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
-import { songSectionClass } from "./sectionStyle";
+import { isInfoSection, songSectionClass } from "./sectionStyle";
 import { uniqueSongChordEntries } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
@@ -73,6 +77,11 @@ type Props = {
   onRestoreOriginal: () => Promise<void>;
   onSubmitCorrection: (song: Song) => Promise<void>;
   onLyricsSize?: (value: number) => void;
+  /** Marks the reader as showing a saved draft or an unsaved editor preview. */
+  draftMode?: "preview" | "draft";
+  /** Returns to the editor (preview) or opens the saved draft for editing. */
+  onEditDraft?: () => void;
+  onEditPersonalVersion?: (song: Song) => void;
 };
 
 export function SongPage({
@@ -101,6 +110,9 @@ export function SongPage({
   onRestoreOriginal,
   onSubmitCorrection,
   onLyricsSize,
+  draftMode,
+  onEditDraft,
+  onEditPersonalVersion,
 }: Props) {
   const [steps, setSteps] = useState(0),
     [queueOpen, setQueueOpen] = useState(false),
@@ -116,11 +128,18 @@ export function SongPage({
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [metronomeStopSignal, setMetronomeStopSignal] = useState(0);
+  const [strummingStopSignal, setStrummingStopSignal] = useState(0);
   const metronomePresentation = useMetronomePresentation();
   const metronomePanelOpen = showMetronome && metronomePresentation === "panel";
   const railLayout = shouldExpandChordInRail(metronomePresentation);
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
+  const isDraft = activeSong.status === "draft" || Boolean(draftMode);
+  const isDraftPreview = draftMode === "preview";
+  const isUnsavedDraft = isDraft && activeSong.id === DRAFT_PREVIEW_SONG_ID;
+  const draftLabel = isDraft ? (isDraftPreview ? "Draft preview" : "Draft") : undefined;
+  const canQueryRemote = isDemo || Boolean(getToken());
   const sourceLink = safeSourceLink(activeSong.source_url);
   const coverColor = useCoverColor(activeSong.album_cover_url);
   const serverLiked = likedSongIds(library.playlists, library.items).has(activeSong.id);
@@ -182,10 +201,36 @@ export function SongPage({
   const instrument = instrumentForSong(activeSong);
   const tuning = activeSong.tuning || (instrument === "ukulele" ? "Standard" : undefined);
   const songTuningNotes = tuning ? tuningNotes(tuning, instrument) : [];
+  const fetchChordShapes = (name: string): Promise<ChordShape[]> => {
+    if (!isDemo && !getToken()) return Promise.resolve([]);
+    return chordShapeCache.load(
+      { chord: name, tuning, instrument },
+      () => api.shapes(name, tuning, activeSong.source_url, instrument) as Promise<ChordShape[]>,
+    );
+  };
+  const chordNamesKey = chordStrip.map((entry) => entry.name).join("\0");
+  useEffect(() => {
+    if (!sheetReady || isDemo || !getToken() || !chordNamesKey) return;
+    const chordNames = chordNamesKey.split("\0");
+    return prefetchSongChordShapes({
+      chords: chordNames,
+      embeddedShapes: activeSong.chord_shapes,
+      tuning,
+      instrument,
+      fetchShapes: (name) =>
+        api.shapes(name, tuning, activeSong.source_url, instrument) as Promise<ChordShape[]>,
+    });
+  }, [
+    sheetReady,
+    chordNamesKey,
+    activeSong.chord_shapes,
+    activeSong.source_url,
+    tuning,
+    instrument,
+  ]);
   const railChordLookup = (): RailChordLookup => ({
     embeddedFor: (name) => activeSong.chord_shapes?.[name] ?? [],
-    fetchShapes: async (name) =>
-      (await api.shapes(name, tuning, activeSong.source_url, instrument)) as ChordShape[],
+    fetchShapes: (name) => fetchChordShapes(name),
   });
   const handleTranspose = (nextSteps: number) => {
     if (nextSteps === steps) return;
@@ -193,6 +238,7 @@ export function SongPage({
     railChordsControllerRef.current?.transpose(nextSteps, railChordLookup());
   };
   const changeLike = () => {
+    if (isUnsavedDraft) return;
     const controller = likeControllerRef.current;
     if (!controller) return;
     const targetSong = activeSong;
@@ -215,27 +261,51 @@ export function SongPage({
       onError: (message) => latestLikeContext.current.onError(message),
     });
   };
-  const chooseShape = async (name: string, embedded: ChordShape[]) => {
+  const chooseShape = (name: string, embedded: ChordShape[]) => {
     const lookupId = ++shapeLookupId.current;
-    setShape({ name, data: mergeChordShapes(embedded, []), index: 0, loading: true });
-    try {
-      const catalog = (await api.shapes(
-        name,
-        tuning,
-        activeSong.source_url,
-        instrument,
-      )) as ChordShape[];
-      if (lookupId === shapeLookupId.current)
-        setShape((current) =>
-          current
-            ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false }
-            : current,
-        );
-    } catch {
-      if (lookupId === shapeLookupId.current)
-        setShape((current) => (current ? { ...current, loading: false } : current));
-    }
+    const resolved = chordShapeCache.resolveImmediate(
+      { chord: name, tuning, instrument },
+      embedded,
+    );
+    setShape({
+      name,
+      data: resolved.shapes,
+      index: 0,
+      loading: resolved.needsFetch,
+    });
+    if (!resolved.needsFetch) return;
+    void fetchChordShapes(name).then(
+      (catalog) => {
+        if (mountedRef.current && lookupId === shapeLookupId.current) {
+          setShape((current) =>
+            current
+              ? { ...current, data: mergeChordShapes(embedded, catalog), loading: false }
+              : current,
+          );
+        }
+      },
+      () => {
+        if (mountedRef.current && lookupId === shapeLookupId.current) {
+          setShape((current) => (current ? { ...current, loading: false } : current));
+        }
+      },
+    );
   };
+  const renderHero = (className: string) => (
+    <div className={className}>
+      <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
+      <div className="song-page-hero-text">
+        <h1>{activeSong.title}</h1>
+        <button
+          type="button"
+          className="song-page-artist"
+          onClick={() => onArtist(activeSong.artist)}
+        >
+          {activeSong.artist}
+        </button>
+      </div>
+    </div>
+  );
   return (
     <>
       <div
@@ -244,8 +314,11 @@ export function SongPage({
       >
         <aside className="song-page-rail" role="complementary" aria-label="Song tools">
           <SongHeader
-          liked={liked}
+          liked={isUnsavedDraft ? false : liked}
           onToggleLike={changeLike}
+          likeDisabled={isUnsavedDraft}
+          likeDisabledLabel="Save draft to like"
+          draftLabel={draftLabel}
           steps={steps}
           onTranspose={handleTranspose}
           lyricsSize={displayPreferences.lyrics}
@@ -271,6 +344,40 @@ export function SongPage({
             </div>
           ) : undefined}
           actions={
+            isDraft ? (
+              <SongActionsMenu
+                song={activeSong}
+                playlists={library.playlists}
+                refreshLibrary={onRefresh}
+                onError={onError}
+                addToQueue={onAddToQueue}
+                liked={isUnsavedDraft ? false : liked}
+                onToggleLike={isUnsavedDraft ? undefined : changeLike}
+                disableLibraryActions={isUnsavedDraft}
+                disableQueueAction={isUnsavedDraft}
+                onViewArtist={
+                  activeSong.artist.trim().toLowerCase() === "original"
+                    ? undefined
+                    : () => onArtist(activeSong.artist)
+                }
+                className="song-page-song-menu"
+              >
+                {(close) =>
+                  onEditDraft ? (
+                    <button
+                      type="button"
+                      className="song-action-version"
+                      onClick={() => {
+                        close();
+                        onEditDraft();
+                      }}
+                    >
+                      {isDraftPreview ? "Back to editor" : "Edit draft"}
+                    </button>
+                  ) : null
+                }
+              </SongActionsMenu>
+            ) : (
               <PersonalVersionTools
                 song={song}
                 originalSong={originalSong}
@@ -279,6 +386,7 @@ export function SongPage({
                 onSavePersonal={onSavePersonal}
                 onRestoreOriginal={onRestoreOriginal}
                 onSubmitCorrection={onSubmitCorrection}
+                onEditPersonalVersion={onEditPersonalVersion}
                 renderMenu={(actions) => (
                   <SongActionsMenu
                     song={activeSong}
@@ -315,10 +423,10 @@ export function SongPage({
                   </>}</SongActionsMenu>
                 )}
               />
+            )
           }
           activeSong={activeSong}
           onBack={onBack}
-          onArtist={onArtist}
           displayedKey={displayedKey}
           keyNotes={keyNotes}
           tuning={tuning}
@@ -331,6 +439,7 @@ export function SongPage({
           setShowKeyNotes={setShowKeyNotes}
           setShowTuningNotes={setShowTuningNotes}
           />
+          {!railLayout && renderHero("song-page-hero")}
           {showTuningNotes && tuning && (
             <div className="key-notes song-header-key-notes" aria-label={`Notes in ${tuning} tuning`}>
               <small>{tuning}</small>
@@ -359,7 +468,7 @@ export function SongPage({
                             railChordLookup(),
                           );
                         } else {
-                          void chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
+                          chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
                         }
                       }}
                     >
@@ -380,6 +489,12 @@ export function SongPage({
               onCollapse={(name) => railChordsControllerRef.current?.collapse(name)}
             />
           )}
+          <StrummingPatterns
+            strummings={activeSong.strummings}
+            songKey={`${activeSong.id}\0${activeSong.source_url ?? ""}\0${viewingOriginal ? "original" : "current"}`}
+            stopSignal={strummingStopSignal}
+            onPlayStart={() => setMetronomeStopSignal((current) => current + 1)}
+          />
           <Metronome
             songId={activeSong.id}
             songBpm={activeSong.bpm}
@@ -388,9 +503,31 @@ export function SongPage({
             open={showMetronome}
             onClose={() => setShowMetronome(false)}
             presentation={metronomePresentation}
+            stopSignal={metronomeStopSignal}
+            onPlayStart={() => setStrummingStopSignal((current) => current + 1)}
           />
         </aside>
         <div className="song-page-body">
+          {renderHero("song-page-hero song-page-hero--body")}
+          {isDraft && (
+            <div className="song-page-draft-banner" role="status">
+              <div className="song-page-draft-banner-text">
+                <span className="meta-badge is-draft">{draftLabel}</span>
+                <span>
+                  {isUnsavedDraft
+                    ? "Unsaved draft · Save in the editor to like or add to playlists."
+                    : isDraftPreview
+                      ? "Previewing draft · Save in the editor to keep changes."
+                      : "Saved draft · Save to library in the editor when ready."}
+                </span>
+              </div>
+              {onEditDraft && (
+                <button type="button" className="song-page-draft-action" onClick={onEditDraft}>
+                  {isDraftPreview ? "Back to editor" : "Edit draft"}
+                </button>
+              )}
+            </div>
+          )}
           <div className="song-page-content-grid">
             <div
               className={`sheet hebrew-font-${songFont} song-font-${songFont}`}
@@ -409,25 +546,37 @@ export function SongPage({
               }
             >
               {sheetReady && activeSong.sections?.length ? (
-                activeSong.sections.map((section, index) => (
-                  <section key={`${section.name}-${index}`} className={songSectionClass(section.name)}>
-                    <h3 className="song-section-label">
-                      <span>{section.name}</span>
-                      {section.ltr && <LeftToRightArrow />}
-                    </h3>
-                    <SongLines
-                      lines={section.lines}
-                      steps={steps}
-                      shapes={activeSong.chord_shapes}
-                      choose={chooseShape}
-                      rtl={direction === "rtl"}
-                      songFont={songFont}
-                      sourceFont={sourceFontForSong(activeSong)}
-                      lyricSize={displayPreferences.lyrics}
-                      chordSize={displayPreferences.chords}
-                    />
-                  </section>
-                ))
+                activeSong.sections.map((section, index) => {
+                  const info = isInfoSection(section, index, activeSong.sections!);
+                  const label = section.name.trim();
+                  return (
+                    <section
+                      key={`${section.name}-${index}`}
+                      className={songSectionClass(section.name, info ? "info" : undefined)}
+                      aria-label={info ? "Song info" : undefined}
+                    >
+                      {!info && label && (
+                        <h3 className="song-section-label">
+                          <span>{section.name}</span>
+                          {section.ltr && <LeftToRightArrow />}
+                        </h3>
+                      )}
+                      <SongLines
+                        lines={section.lines}
+                        steps={steps}
+                        shapes={activeSong.chord_shapes}
+                        choose={chooseShape}
+                        rtl={direction === "rtl"}
+                        songFont={songFont}
+                        sourceFont={sourceFontForSong(activeSong)}
+                        lyricSize={displayPreferences.lyrics}
+                        chordSize={displayPreferences.chords}
+                        tuning={activeSong.tuning}
+                        instrument={instrument}
+                      />
+                    </section>
+                  );
+                })
               ) : sheetReady ? (
                 <RawFallback raw={activeSong.raw_content} />
               ) : (
@@ -448,19 +597,21 @@ export function SongPage({
               </span>
             </button>
           </div>
-          {sheetReady && <div className="song-page-recommendations">
-            <ArtistScreen
-              artist={activeSong.artist}
-              currentSong={activeSong}
-              compact
-              openSong={onSong}
-              openArtist={onArtist}
-              addToQueue={onAddToQueue}
-              playlists={library.playlists}
-              savedArtists={library.artists ?? []}
-              refreshLibrary={onRefresh}
-              onError={onError}
-            />
+          {sheetReady && (!isDraft || canQueryRemote) && <div className="song-page-recommendations">
+            {!(isDraft && activeSong.artist.trim().toLowerCase() === "original") && (
+              <ArtistScreen
+                artist={activeSong.artist}
+                currentSong={activeSong}
+                compact
+                openSong={onSong}
+                openArtist={onArtist}
+                addToQueue={onAddToQueue}
+                playlists={library.playlists}
+                savedArtists={library.artists ?? []}
+                refreshLibrary={onRefresh}
+                onError={onError}
+              />
+            )}
             <SongRecommendations
               song={activeSong}
               librarySongs={library.songs ?? []}
@@ -475,17 +626,19 @@ export function SongPage({
               onError={onError}
             />
           </div>}
-          <section className="song-page-controls" aria-label="Song controls">
-            <div className="song-page-actions">
-              <PlaylistPicker
-                trigger={<PlusIcon />}
-                song={activeSong}
-                playlists={library.playlists}
-                onRefresh={onRefresh}
-                onError={onError}
-              />
-            </div>
-          </section>
+          {!isUnsavedDraft && (
+            <section className="song-page-controls" aria-label="Song controls">
+              <div className="song-page-actions">
+                <PlaylistPicker
+                  trigger={<PlusIcon />}
+                  song={activeSong}
+                  playlists={library.playlists}
+                  onRefresh={onRefresh}
+                  onError={onError}
+                />
+              </div>
+            </section>
+          )}
         </div>
       </div>
       {shape && (

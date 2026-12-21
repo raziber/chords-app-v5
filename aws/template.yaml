@@ -123,6 +123,7 @@ Resources:
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, PATCH, PUT, DELETE, OPTIONS]
         AllowOrigins: ['*']
+        MaxAge: 86400
       Auth:
         DefaultAuthorizer: GoogleJwt
         Authorizers:
@@ -158,6 +159,8 @@ Resources:
                 - !Sub 'arn:${AWS::Partition}:s3:::${ContentBucket}/*'
       Events:
         SearchSongs: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/search } }
+        CreateSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs } }
+        UpdateSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: '/songs/{songId}' } }
         IngestSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/ingest } }
         UpsertStub: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /songs/stubs } }
         GetSong: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: '/songs/{songId}' } }

@@ -1,0 +1,477 @@
+/* Strumming pattern section for SongPage.
+   Below 1024px this flows directly beneath the chord strip via `.song-page-rail { display: contents; }`.
+   At >=1024px it docks inside the right rail below CHORDS and above the metronome.
+   Patterns always render left-to-right regardless of song lyric direction. */
+
+.song-strumming-section {
+  --strumming-beam-color: rgba(255, 255, 255, 0.36);
+  margin: 0 16px 12px;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.song-strumming-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.song-strumming-heading > span {
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.strumming-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.strumming-pattern {
+  min-width: 0;
+}
+
+.strumming-pattern-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--top-highlight);
+  color: inherit;
+  text-align: left;
+  direction: ltr;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.strumming-pattern-card.is-playing {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--amber-accent) 6%, var(--surface));
+}
+
+.strumming-pattern-card.is-playing .strumming-bpm {
+  color: var(--amber-bright);
+}
+
+.strumming-pattern-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.strumming-play-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--amber-accent) 12%, var(--surface-hover));
+  color: var(--amber-bright);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .strumming-play-button:hover {
+    background: color-mix(in srgb, var(--amber-accent) 22%, var(--surface-hover));
+    border-color: var(--accent-border);
+  }
+}
+
+.strumming-play-button.is-playing {
+  background: var(--amber-accent);
+  border-color: var(--amber-accent);
+  color: var(--canvas);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .strumming-play-button.is-playing:hover {
+    background: var(--amber-bright);
+    border-color: var(--amber-bright);
+  }
+}
+
+.strumming-play-icon,
+.strumming-stop-icon {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.strumming-part {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.strumming-bpm {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.strumming-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-bar + .strumming-bar {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.strumming-bar.is-dense {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-items: start;
+}
+
+.strumming-bar.is-dense.is-quad {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
+}
+
+.strumming-bar.is-dense.is-quad .strumming-beat-slots,
+.strumming-bar.is-dense.is-quad .strumming-beat-brackets {
+  gap: 1px;
+}
+
+.strumming-bar.is-dense.is-quad .strumming-arrow {
+  height: 20px;
+  padding-top: 5px;
+}
+
+.strumming-bar.is-dense.is-quad .strumming-arrow-svg,
+.strumming-bar.is-dense.is-quad .strumming-pause-mark {
+  width: 10px;
+  height: 15px;
+}
+
+.strumming-bar.is-dense.is-quad .strumming-muted-down-svg,
+.strumming-bar.is-dense.is-quad .strumming-accented-down-svg,
+.strumming-bar.is-dense.is-quad .strumming-accented-up-svg {
+  width: 10px;
+  height: 20px;
+  margin-top: -5px;
+}
+
+.strumming-bar.is-dense.is-quad .strumming-beat-bracket--triplet {
+  gap: 2px;
+  margin-inline: 3px;
+}
+
+.strumming-beat {
+  display: flex;
+  flex-direction: column;
+  flex: var(--beat-slots, 1) 1 0;
+  min-width: 0;
+}
+
+.strumming-beat-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--beat-slots, 1), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 0;
+  border-radius: var(--radius-token);
+  transition: background-color 60ms ease;
+}
+
+.strumming-slot.is-current {
+  background: color-mix(in srgb, var(--amber-accent) 18%, transparent);
+}
+
+.strumming-arrow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 22px;
+  padding-top: 6px;
+}
+
+.strumming-arrow-svg {
+  display: block;
+  width: 11px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 60ms ease;
+}
+
+.strumming-muted-down-svg,
+.strumming-accented-down-svg,
+.strumming-accented-up-svg {
+  height: 22px;
+  margin-top: -6px;
+}
+
+.strumming-mute-x,
+.strumming-accent-mark {
+  stroke: var(--ink-bright);
+  stroke-width: 1.7;
+  transition: stroke 60ms ease;
+}
+
+.strumming-slot--down .strumming-arrow,
+.strumming-slot--accented-down .strumming-arrow,
+.strumming-slot--muted-down .strumming-arrow,
+.strumming-slot--unknown .strumming-arrow {
+  color: var(--amber-bright);
+}
+
+.strumming-slot--up .strumming-arrow,
+.strumming-slot--accented-up .strumming-arrow {
+  color: var(--ink-bright);
+}
+
+.strumming-slot.is-current .strumming-arrow-svg {
+  transform: scale(1.14);
+  stroke-width: 2.25;
+}
+
+.strumming-slot--muted-down.is-current .strumming-mute-x,
+.strumming-slot--unknown.is-current .strumming-mute-x,
+.strumming-slot--accented-down.is-current .strumming-accent-mark,
+.strumming-slot--accented-up.is-current .strumming-accent-mark {
+  stroke: var(--amber-bright);
+}
+
+.strumming-rest-mark {
+  display: block;
+  width: 6px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: rgba(142, 150, 168, 0.35);
+}
+
+.strumming-slot--rest.is-current .strumming-rest-mark {
+  background: var(--amber-bright);
+}
+
+.strumming-pause-mark {
+  display: block;
+  width: 11px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  transition: transform 60ms ease, stroke 60ms ease;
+}
+
+.strumming-slot--pause.is-current .strumming-pause-mark {
+  stroke: var(--amber-bright);
+  transform: scale(1.14);
+  stroke-width: 2.25;
+}
+
+.strumming-count {
+  min-height: 1.1em;
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.strumming-count.is-downbeat {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.strumming-slot.is-current .strumming-count {
+  color: var(--amber-bright);
+  font-weight: 700;
+}
+
+.strumming-beat-brackets {
+  display: grid;
+  grid-template-columns: repeat(var(--beat-slots, 1), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.strumming-beat-brackets > .strumming-beat-bracket {
+  grid-column: span var(--bracket-slots, 2);
+  min-width: 0;
+}
+
+.strumming-beat-bracket {
+  box-sizing: border-box;
+  display: block;
+  height: 6px;
+  margin: 2px 0 0;
+  margin-inline: calc(50% / var(--bracket-slots, var(--beat-slots, 2)) - 1px);
+  border-left: 1.25px solid var(--strumming-beam-color);
+  border-right: 1.25px solid var(--strumming-beam-color);
+  border-bottom: 2px solid var(--strumming-beam-color);
+  border-radius: 0 0 1px 1px;
+}
+
+.strumming-beat-bracket--single {
+  height: 6px;
+}
+
+.strumming-beat-bracket--double {
+  height: 9px;
+  border-bottom-width: 1.75px;
+  background: linear-gradient(
+    to top,
+    transparent 0,
+    transparent 2.5px,
+    var(--strumming-beam-color) 2.5px,
+    var(--strumming-beam-color) 4.25px,
+    transparent 4.25px
+  );
+}
+
+.strumming-beat-bracket--triplet {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 10px;
+  margin: 1px 0 0;
+  margin-inline: calc(50% / var(--bracket-slots, var(--beat-slots, 3)) - 3px);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.strumming-beat-bracket--triplet::before,
+.strumming-beat-bracket--triplet::after {
+  content: "";
+  flex: 1 1 0;
+  height: 5px;
+  margin-bottom: 3px;
+  border-bottom: 1.5px solid var(--strumming-beam-color);
+}
+
+.strumming-beat-bracket--triplet::before {
+  border-left: 1.25px solid var(--strumming-beam-color);
+  border-bottom-left-radius: 1px;
+}
+
+.strumming-beat-bracket--triplet::after {
+  border-right: 1.25px solid var(--strumming-beam-color);
+  border-bottom-right-radius: 1px;
+}
+
+.strumming-triplet-num {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strumming-pattern-card,
+  .strumming-play-button,
+  .strumming-slot,
+  .strumming-arrow-svg,
+  .strumming-mute-x,
+  .strumming-accent-mark,
+  .strumming-pause-mark {
+    transition: none;
+  }
+
+  .strumming-slot.is-current .strumming-arrow-svg,
+  .strumming-slot--pause.is-current .strumming-pause-mark {
+    transform: none;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .strumming-list {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .song-page-rail .song-strumming-section {
+    flex: none;
+    margin: 0;
+    padding: 14px 16px 16px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .song-page-rail .song-page-header + .song-strumming-section {
+    border-top: 0;
+  }
+
+  .song-page-rail .strumming-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* Small screens: song space wins — patterns collapse behind Show/Hide.
+   Wide screens (>=1024px rail) always show them. */
+.song-strumming-toggle{display:none}
+@media(max-width:1023px){
+  .song-strumming-section{margin-bottom:4px}
+  .song-strumming-heading{margin-bottom:4px}
+  .song-strumming-toggle{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border:1px solid var(--border,#3a4033);border-radius:999px;color:var(--accent);font-size:12px;font-weight:600}
+  .song-strumming-section:not(.is-open) .strumming-list{display:none}
+}

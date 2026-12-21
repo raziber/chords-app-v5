@@ -56,8 +56,8 @@ export function RailChordDiagrams({
             <div className="rail-chord-picker">
               <button
                 type="button"
-                onClick={() => onSelectVariant(entry.name, Math.max(0, activeIndex - 1))}
-                disabled={activeIndex === 0}
+                onClick={() => onSelectVariant(entry.name, (activeIndex - 1 + entry.data.length) % entry.data.length)}
+                disabled={entry.data.length <= 1}
                 aria-label={`Previous ${entry.name} shape`}
               >
                 ‹
@@ -68,9 +68,9 @@ export function RailChordDiagrams({
               <button
                 type="button"
                 onClick={() =>
-                  onSelectVariant(entry.name, Math.min(entry.data.length - 1, activeIndex + 1))
+                  onSelectVariant(entry.name, (activeIndex + 1) % entry.data.length)
                 }
-                disabled={activeIndex >= entry.data.length - 1}
+                disabled={entry.data.length <= 1}
                 aria-label={`Next ${entry.name} shape`}
               >
                 ›

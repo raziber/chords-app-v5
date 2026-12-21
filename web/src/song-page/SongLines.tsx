@@ -7,7 +7,7 @@ import { displayFont, loadReaderFonts, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
 import { TabStaff } from "./TabStaff";
 import { prepareReaderLines } from "./tabParse";
-import type { ChordShape, Line } from "../types";
+import type { ChordShape, Instrument, Line } from "../types";
 
 export function SongLines({
   lines,
@@ -19,6 +19,8 @@ export function SongLines({
   sourceFont,
   lyricSize,
   chordSize,
+  tuning,
+  instrument,
 }: {
   lines: Line[];
   steps: number;
@@ -29,6 +31,8 @@ export function SongLines({
   sourceFont: SongFont;
   lyricSize: number;
   chordSize: number;
+  tuning?: string;
+  instrument?: Instrument;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(48);
@@ -120,6 +124,8 @@ export function SongLines({
             rtl={rtl}
             lyricSize={lyricSize}
             chordSize={chordSize}
+            tuning={tuning}
+            instrument={instrument}
           />
         ),
       );
@@ -279,6 +285,8 @@ function SongLine({
   rtl,
   lyricSize,
   chordSize,
+  tuning,
+  instrument,
 }: {
   line: Line;
   steps: number;
@@ -287,10 +295,12 @@ function SongLine({
   rtl: boolean;
   lyricSize: number;
   chordSize: number;
+  tuning?: string;
+  instrument?: Instrument;
 }) {
   if (line.type === "empty" || (line.type === "lyrics" && !(line.text ?? "").trim())) return null;
   if (line.type === "tab")
-    return <TabStaff line={line} steps={steps} shapes={shapes} choose={choose} lyricSize={lyricSize} chordSize={chordSize} />;
+    return <TabStaff line={line} steps={steps} shapes={shapes} choose={choose} lyricSize={lyricSize} chordSize={chordSize} tuning={tuning} instrument={instrument} />;
   if (line.type === "lyrics") return <pre>{line.text}</pre>;
   const chords = line.chords ?? [];
   const names = chords.map((chord) => transposeChord(chord.chord, steps));

@@ -27,7 +27,7 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [identity, song.artist, retry]);
-  const candidates = mergeUniqueSongs(librarySongs, pool.songs);
+  const candidates = mergeUniqueSongs(librarySongs.filter(item => item.status !== 'draft'), pool.songs);
   const ranked = recommendSimilarSongs(song, candidates, { history, playlistItems: [...libraryItems, ...pool.items], discovery, discoverySongIds: pool.songs.map(item => item.id) }).slice(0, 12);
   const groups = groupSongResults(ranked);
   const list = useSongListView(groups.map(group => group.primary), identity, 'Recommended');

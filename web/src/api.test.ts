@@ -209,6 +209,29 @@ describe('AWS API contracts', () => {
   it('unwraps GET song envelope', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ song: { id: 'abc', title: 'Song', artist: 'Artist' } }))); expect(await api.song('abc')).toMatchObject({ id: 'abc', title: 'Song' }); });
   it('loads, saves, and restores the signed-in personal song version', async () => { const song = { id: 'abc', title: 'My title', artist: 'Artist', raw_content: 'C' }; const fetchMock = vi.fn().mockResolvedValueOnce(response({ song })).mockResolvedValueOnce(response({ song })).mockResolvedValueOnce(new Response(null, { status: 204 })); vi.stubGlobal('fetch', fetchMock); await expect(api.personalSong('abc')).resolves.toEqual(song); await expect(api.savePersonalSong('abc', song)).resolves.toEqual(song); await api.restoreOriginalSong('abc'); expect(fetchMock.mock.calls.map(call => call[1]?.method ?? 'GET')).toEqual(['GET', 'PUT', 'DELETE']); });
   it('submits a personal song version as a correction proposal', async () => { const song = { id: 'abc', title: 'Song', artist: 'Artist' }; const fetchMock = vi.fn().mockResolvedValue(response({ correction_id: 'proposal', status: 'PENDING' })); vi.stubGlobal('fetch', fetchMock); await expect(api.submitSongCorrection('abc', song)).resolves.toMatchObject({ status: 'PENDING' }); expect(fetchMock).toHaveBeenCalledWith('https://api.example/songs/abc/corrections', expect.objectContaining({ method: 'POST', body: JSON.stringify({ song }) })); });
+  it('creates a user-owned song through POST /songs', async () => {
+    const input = { title: 'New Song', artist: 'Me', tonality: 'Am', sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'Hello' }] }] };
+    const created = { ...input, id: 'user-1', user_owned: true };
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ song: created }, 201));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.createSong(input)).resolves.toEqual(created);
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example/songs', expect.objectContaining({ method: 'POST', body: JSON.stringify({ song: input }) }));
+  });
+  it('saves created demo songs locally in the demo library and opens them without network calls', async () => {
+    const values = new Map<string, string>();
+    vi.unstubAllEnvs();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) });
+    vi.resetModules();
+    const demo = (await import('./api')).api;
+    const created = await demo.createSong({ title: 'Local Song', artist: 'Me', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'Demo line' }] }] });
+    expect(created.id).toMatch(/^user-/);
+    expect(created.user_owned).toBe(true);
+    expect((await demo.library()).songs.some((song: { id: string }) => song.id === created.id)).toBe(true);
+    expect((await demo.song(created.id)).title).toBe('Local Song');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('keeps personal song edits and restoration in demo browser storage', async () => { const values = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) }); vi.unstubAllEnvs(); vi.resetModules(); const demo = (await import('./api')).api; const song = { id: 'mine', title: 'My version', artist: 'Artist' }; await demo.savePersonalSong(song.id, song); await expect(demo.personalSong(song.id)).resolves.toEqual(song); await demo.restoreOriginalSong(song.id); await expect(demo.personalSong(song.id)).resolves.toBeUndefined(); expect(values.has('chords.demo.personalSongs')).toBe(true); });
   it('reads curated playlists without using personal library routes', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ playlists: [{ id: 'decades', name: 'Decades' }] })); vi.stubGlobal('fetch', fetchMock); await expect(api.catalogPlaylists()).resolves.toEqual({ playlists: [{ id: 'decades', name: 'Decades' }] }); expect(fetchMock).toHaveBeenCalledWith('https://api.example/catalog/playlists', expect.any(Object)); });
   it('encodes curated playlist ids in detail query parameters', async () => { const fetchMock = vi.fn().mockResolvedValue(response({ playlist: { id: 'Top / songs', name: 'Top songs' }, songs: [] })); vi.stubGlobal('fetch', fetchMock); await api.catalogPlaylist('Top / songs'); expect(fetchMock).toHaveBeenCalledWith('https://api.example/catalog/playlist?playlist_id=Top+%2F+songs', expect.any(Object)); });

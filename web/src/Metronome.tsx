@@ -70,6 +70,8 @@ export function Metronome({
   open,
   onClose,
   presentation,
+  stopSignal = 0,
+  onPlayStart,
 }: {
   songId: string;
   songBpm?: number;
@@ -78,6 +80,10 @@ export function Metronome({
   open: boolean;
   onClose: () => void;
   presentation?: MetronomePresentation;
+  /** Incremented by the parent when competing audio (such as a strumming pattern) starts playing. */
+  stopSignal?: number;
+  /** Notifies the parent when metronome playback starts so competing audio can stop. */
+  onPlayStart?: () => void;
 }) {
   const activePresentation = useMetronomePresentation(presentation);
   const originalBpm = usableSongBpm(songBpm);
@@ -88,6 +94,10 @@ export function Metronome({
   openRef.current = open;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onPlayStartRef = useRef(onPlayStart);
+  onPlayStartRef.current = onPlayStart;
+  const stopSignalRef = useRef(stopSignal);
+  stopSignalRef.current = stopSignal;
   const active = isMetronomeActive(open, playing);
 
   useEffect(() => {
@@ -95,6 +105,10 @@ export function Metronome({
     setBpm(originalBpm ?? normalizeBpm(undefined));
     taps.current = [];
   }, [originalBpm, songId, setBpm]);
+
+  useEffect(() => {
+    if (stopSignal > 0) setPlaying(false);
+  }, [stopSignal]);
 
   useEffect(() => {
     if (!open) {
@@ -151,9 +165,11 @@ export function Metronome({
   const toggle = async () => {
     if (!open) return;
     if (playing) { setPlaying(false); return; }
+    const startStopSignal = stopSignalRef.current;
+    onPlayStartRef.current?.();
     audioContext.current ??= new AudioContext();
     await audioContext.current.resume();
-    if (!openRef.current) return;
+    if (!openRef.current || stopSignalRef.current !== startStopSignal) return;
     setPlaying(true);
   };
   const close = () => {
