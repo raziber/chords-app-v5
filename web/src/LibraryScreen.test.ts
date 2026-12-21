@@ -1,14 +1,21 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
 
-vi.mock('./api', () => ({ api: {} }));
+vi.mock('./api', () => ({ api: {}, isDemo: false }));
 vi.mock('./SongActionsMenu', async importOriginal => {
   const actual = await importOriginal<typeof import('./SongActionsMenu')>();
   return { ...actual, ActionMenu: ({ label, children }: { label: string; children: (close: () => void) => import('react').ReactNode }) => createElement('div', { className: 'playlist-detail-menu', 'aria-label': label }, children(() => undefined)) };
 });
 
+import { CatalogPlaylists } from './CatalogPlaylists';
 import { LibraryScreen, playlistManagementAccess } from './LibraryScreen';
+
+const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
+const playlistBulkCss: string = readFileSync(new URL('./playlist-bulk.css', import.meta.url), 'utf8');
+const playlistDescriptionCss: string = readFileSync(new URL('./playlist-description.css', import.meta.url), 'utf8');
 
 describe('playlist management controls', () => {
   it('limits shared playlist controls to the permissions returned by the API', () => {
@@ -22,7 +29,7 @@ describe('playlist management controls', () => {
     expect(playlistManagementAccess({ id: 'set', name: 'Set list', kind: 'user' }, false)).toEqual({ canEdit: true, isOwner: true });
   });
 
-  it('offers duplication and bulk selection for a populated owned playlist', () => {
+  it('offers duplication and bulk selection in the composed header for a populated owned playlist', () => {
     const markup = renderToStaticMarkup(createElement(LibraryScreen, {
       data: {
         playlists: [{ id: 'set', name: 'Set list', description: 'A focused rehearsal set.', kind: 'user' as const }],
@@ -38,16 +45,139 @@ describe('playlist management controls', () => {
       closePlaylist: () => undefined,
     }));
 
-    expect(markup).toMatch(/class="playlist-detail-top"[^>]*>.*aria-label="Playlist actions"/);
+    expect(markup).toMatch(/class="playlist-detail-header"[^>]*>[\s\S]*aria-label="Playlist actions"[\s\S]*class="song-list-controls"/);
     expect(markup).toContain('aria-label="Playlist actions"');
     expect(markup).toMatch(/class="playlist-detail-menu"[^>]*[\s\S]*>Duplicate<\/button>/);
     expect(markup).toContain('>Duplicate</button>');
-    expect(markup).toContain('>Select songs</button>');
+    expect(markup).not.toContain('Select songs');
     expect(markup).toContain('A focused rehearsal set.');
     expect(markup).toContain('>Edit playlist</button>');
     expect(markup).toContain('>Sharing</button>');
     expect(markup).toContain('>Delete</button>');
     expect(markup).toContain('Change cover');
+    expect(markup).not.toContain('class="playlist-detail-top"');
+    expect(markup).not.toContain('class="section-head"');
+
+    const order = [
+      markup.indexOf('class="playlist-detail-nav"'),
+      markup.indexOf('class="playlist-detail-header"'),
+      markup.indexOf('playlist-cover-large'),
+      markup.indexOf('class="playlist-detail-info"'),
+      markup.indexOf('<h1>Set list</h1>'),
+      markup.indexOf('class="playlist-detail-description"'),
+      markup.indexOf('class="playlist-detail-meta"'),
+      markup.indexOf('class="playlist-detail-count">2 songs</span>'),
+      markup.indexOf('aria-label="Playlist actions"'),
+      markup.indexOf('class="song-list-controls"'),
+      markup.indexOf('class="song-list"'),
+    ];
+    expect(order[0]).toBeGreaterThan(-1);
+    for (let index = 1; index < order.length; index += 1) {
+      expect(order[index]).toBeGreaterThan(order[index - 1]);
+    }
+  });
+
+  it('keeps the Liked Songs detail variant coherent without user-only management actions', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: {
+        playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' as const }],
+        items: [{ playlist_id: 'liked', song_id: 'one' }, { playlist_id: 'liked', song_id: 'two' }],
+        songs: [{ id: 'one', title: 'One', artist: 'Artist A' }, { id: 'two', title: 'Two', artist: 'Artist B' }],
+      },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      selectedPlaylistId: 'liked',
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+
+    expect(markup).toContain('class="playlist-detail-header"');
+    expect(markup).toContain('playlist-cover-liked');
+    expect(markup).toContain('<h1>Liked Songs</h1>');
+    expect(markup).toContain('class="playlist-detail-count">2 songs</span>');
+    expect(markup).not.toContain('Select songs');
+    expect(markup).toContain('>Duplicate</button>');
+    expect(markup).not.toContain('class="playlist-detail-description"');
+    expect(markup).not.toContain('>Edit playlist</button>');
+    expect(markup).not.toContain('>Delete</button>');
+  });
+
+  it('uses the same composed header layout for curated catalog playlists', () => {
+    const markup = renderToStaticMarkup(createElement(CatalogPlaylists, {
+      selectedPlaylistId: 'beach-vibes',
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+    }));
+
+    expect(markup).toContain('class="playlist-detail catalog-playlist-detail"');
+    expect(markup).toContain('<span>Home</span>');
+    expect(markup).toContain('class="playlist-detail-count">Curated playlist</span>');
+    expect(markup).not.toContain('class="playlist-detail-title"');
+
+    const order = [
+      markup.indexOf('class="playlist-detail-nav"'),
+      markup.indexOf('class="playlist-detail-header"'),
+      markup.indexOf('playlist-cover-large'),
+      markup.indexOf('class="playlist-detail-info"'),
+      markup.indexOf('<h1>beach-vibes</h1>'),
+      markup.indexOf('class="playlist-detail-meta"'),
+    ];
+    expect(order[0]).toBeGreaterThan(-1);
+    for (let index = 1; index < order.length; index += 1) {
+      expect(order[index]).toBeGreaterThan(order[index - 1]);
+    }
+  });
+
+  it('styles the composed playlist header and full-width responsive controls row', () => {
+    expect(emberCss).toMatch(
+      /\.playlist-detail-header\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-start;[^}]*gap:\s*16px;/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail-header \.playlist-cover-large\s*\{[^}]*width:\s*80px;[^}]*height:\s*80px;[^}]*flex:\s*none;/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail-header h1\s*\{[^}]*font-size:\s*clamp\(22px,\s*3vw,\s*30px\);[^}]*unicode-bidi:\s*plaintext;/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail-meta \.playlist-action-button\s*\{[^}]*border:\s*1px solid var\(--border-strong\);[^}]*border-radius:\s*var\(--radius-control\);[^}]*background:\s*var\(--surface\);/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail-header \.playlist-detail-menu\s*\{[^}]*position:\s*relative;[^}]*align-self:\s*flex-start;/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail \.song-list-controls\s*\{[^}]*width:\s*100%;[^}]*border-top:\s*1px solid var\(--border-subtle\);/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail \.song-list-search-label\s*\{[^}]*flex:\s*1 1 180px;[^}]*max-width:\s*400px;/,
+    );
+    expect(emberCss).toMatch(
+      /\.playlist-detail \.song-list-search-label \+ \.song-list-sort\s*\{[^}]*margin-left:\s*auto;/,
+    );
+
+    const mobileHeaderBlock = emberCss.match(/@media \(max-width: 639px\)\s*\{\s*\.playlist-detail-nav[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(mobileHeaderBlock).not.toBe('');
+    expect(mobileHeaderBlock).toMatch(
+      /\.playlist-detail \.song-list-search-label\s*\{[^}]*flex:\s*1 0 100%;[^}]*max-width:\s*none;/,
+    );
+    expect(mobileHeaderBlock).toMatch(
+      /\.playlist-detail \.song-list-search-label \+ \.song-list-sort\s*\{[^}]*margin-left:\s*0;/,
+    );
+    expect(mobileHeaderBlock).toMatch(
+      /\.playlist-detail \.song-list-filter-trigger\s*\{[^}]*margin-left:\s*auto;/,
+    );
+
+    expect(playlistBulkCss).toContain('.playlist-detail-header .playlist-detail-menu{');
+    expect(playlistBulkCss).not.toContain('.playlist-detail-top');
+    expect(playlistDescriptionCss).toMatch(/\.playlist-detail-description\{[^}]*margin:0;/);
+    expect(playlistDescriptionCss).not.toContain('!important');
   });
 
   it('uses the shared actions menu for owned playlist cards', () => {

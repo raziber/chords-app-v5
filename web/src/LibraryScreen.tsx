@@ -17,7 +17,7 @@ import './playlist-bulk.css';
 import './playlist-description.css';
 
 type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openDraft?: (song: Song) => void; openDraftInReader?: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
 /** Resolves which playlist management controls are available in a personal or shared view. */
@@ -28,7 +28,7 @@ export function playlistManagementAccess(playlist: Playlist, shared: boolean) {
   };
 }
 
-export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
+export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, openDraftInReader = openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; playlist: Playlist }>();
   const [sharing, setSharing] = useState<Playlist>();
   const [sharedData, setSharedData] = useState<LibraryData>();
@@ -63,6 +63,9 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     return data.songs.filter((song) => ids.has(song.id)).sort((left, right) => (order.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.id) ?? Number.MAX_SAFE_INTEGER) || left.id.localeCompare(right.id));
   };
   const selectedSongs = useMemo(() => sharedPlaylistId ? (sharedData?.songs ?? []) : selected ? songsFor(selected.id) : [], [data, selected, sharedData, sharedPlaylistId]);
+  const publishedUserSongs = useMemo(() => data.songs.filter((song) => song.user_owned && song.status !== 'draft'), [data.songs]);
+  const draftUserSongs = useMemo(() => data.songs.filter((song) => song.user_owned && song.status === 'draft'), [data.songs]);
+  const createdSongCount = publishedUserSongs.length + draftUserSongs.length;
 
   const run = async (action: () => Promise<void>): Promise<boolean> => {
     setPending(true);
@@ -141,6 +144,32 @@ export function LibraryScreen({ data, refresh, openSong, openArtist, addToQueue,
     <div className="page-title"><h1>Library</h1><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <ErrorMessage message={error} />}
     {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
+    {createdSongCount > 0 && <section aria-labelledby="library-created-songs-title">
+      <div className="section-head"><h2 id="library-created-songs-title">My songs</h2><i>{createdSongCount}</i></div>
+      {draftUserSongs.length > 0 && <div className="library-song-group" aria-labelledby="library-drafts-title">
+        <div className="library-subhead"><h3 id="library-drafts-title">Drafts</h3><i>{draftUserSongs.length}</i></div>
+        <div className="song-list">{draftUserSongs.map((song) => {
+          const displaySong = { ...song, title: song.title || 'Untitled draft', artist: song.artist || 'Original' };
+          return (
+            <div key={song.id} className="library-song is-draft">
+              <SongCard song={displaySong} openSong={() => openDraftInReader(song)} openArtist={openArtist} />
+              <button
+                type="button"
+                className="library-draft-edit"
+                aria-label={`Edit ${displaySong.title}`}
+                onClick={() => openDraft(song)}
+              >
+                Edit
+              </button>
+            </div>
+          );
+        })}</div>
+      </div>}
+      {publishedUserSongs.length > 0 && <div className="library-song-group">
+        {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Saved</h3><i>{publishedUserSongs.length}</i></div>}
+        <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu" /></div>)}</div>
+      </div>}
+    </section>}
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
     {!playlists.some(playlist => playlist.kind === 'user' || playlist.kind === 'saved') && <p className="library-hint">Create a playlist to collect songs for later.</p>}
     <div className="playlist-grid">
@@ -200,6 +229,9 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   };
   const saveReordering = async () => { if (await reorder(serializePlaylistGroupOrder(songs, draftGroupKeys))) cancelReordering(); };
   const countLabel = narrowed ? `${groups.length} of ${queue.length} songs` : `${queue.length} ${queue.length === 1 ? 'song' : 'songs'}`;
+  const showSaveShared = shared && !isOwner;
+  const showSelectSongs = queue.length > 0 && canEdit;
+  const showHeaderActions = !reordering && (showSaveShared || showSelectSongs);
   const toggleSong = (songId: string) => setSelectedIds(current => { const next = new Set(current); if (next.has(songId)) next.delete(songId); else next.add(songId); return next; });
   const stopSelecting = () => { setSelecting(false); setSelectedIds(new Set()); };
   const applyBulk = async (mode: 'remove' | 'copy' | 'move') => {
@@ -211,8 +243,21 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
   const allShownSelected = shownIds.length > 0 && shownIds.every(id => selectedIds.has(id));
 
   return <div className="playlist-detail">
-    <div className="playlist-detail-top">
+    <div className="playlist-detail-nav">
       <BackButton onClick={close}>Library</BackButton>
+    </div>
+    <div className="playlist-detail-header">
+      <PlaylistCover playlist={playlist} songs={songs} size="large" />
+      <div className="playlist-detail-info">
+        <h1>{playlist.name}</h1>
+        {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
+        <div className="playlist-detail-meta">
+          <span className="playlist-detail-count">{countLabel}</span>
+          {showHeaderActions && <div className="playlist-detail-actions">
+            {showSaveShared && <button type="button" className="playlist-action-button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
+          </div>}
+        </div>
+      </div>
       {!reordering && !selecting && <ActionMenu label="Playlist actions" className="playlist-detail-menu" heading={<><PlaylistCover playlist={playlist} songs={songs} /><div><strong>{playlist.name}</strong><small>Playlist</small></div></>}>
         {closeMenu => <>
           {groups.length > 1 && reorderEnabled && <button type="button" className="song-action-version" onClick={() => { closeMenu(); startReordering(); }}>Reorder songs</button>}
@@ -221,19 +266,11 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
           {playlist.kind === 'user' && isOwner && <><button type="button" className="song-action-version" disabled={pending} onClick={() => { closeMenu(); share(); }}>Sharing</button><button type="button" className="song-action-remove" disabled={pending} onClick={() => { closeMenu(); deletePlaylist(playlist); }}>Delete</button></>}
         </>}
       </ActionMenu>}
-
     </div>
-    <div className="playlist-detail-title"><PlaylistCover playlist={playlist} songs={songs} size="large" /><h1>{playlist.name}</h1></div>
-    {!reordering && <div className="playlist-detail-actions">
-      {shared && !isOwner && <button type="button" disabled={pending || alreadySaved} onClick={saveShared}>{alreadySaved ? 'Saved to library' : 'Save to library'}</button>}
-      {queue.length > 0 && canEdit && <button type="button" disabled={pending} onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? 'Done' : 'Select songs'}</button>}
-
-    </div>}
     {reordering && <div className="playlist-reorder-session"><div className="playlist-reorder-instructions"><div><strong>Reorder songs</strong><small>Drag songs or use the arrows, then save.</small></div></div><div className="playlist-reorder-actions"><button type="button" className="playlist-reorder-cancel" disabled={pending} onClick={cancelReordering}>Cancel</button><button type="button" className="pill playlist-reorder-save" disabled={pending || draftGroupKeys.every((key, index) => key === groupKeys[index])} onClick={() => void saveReordering()}>{pending ? 'Saving...' : 'Save order'}</button></div></div>}
-    {playlist.description && <p className="playlist-detail-description">{playlist.description}</p>}
     {!reordering && songList.controls}
     {selecting && canEdit && <div className="bulk-playlist-actions" aria-label="Bulk playlist actions"><div><strong>{selectedIds.size} selected</strong><button type="button" onClick={() => setSelectedIds(current => { const next = new Set(current); shownIds.forEach(id => allShownSelected ? next.delete(id) : next.add(id)); return next; })}>{allShownSelected ? 'Clear shown' : 'Select all shown'}</button></div>{targets.length > 0 && <label><span>Destination</span><select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>{targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}</select></label>}<div><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('copy')}>Copy</button><button type="button" disabled={pending || !selectedSongs.length || !targetId} onClick={() => void applyBulk('move')}>Move</button><button type="button" className="danger" disabled={pending || !selectedSongs.length} onClick={() => void applyBulk('remove')}>Remove</button></div></div>}
-    <div className="section-head"><h2>{countLabel}</h2></div>{error && <ErrorMessage message={error} />}
+    {error && <ErrorMessage message={error} />}
     <div className="song-list">{displayedGroups.map(({ primary, variants }, index) => {
       const groupKey = songGroupKey(primary);
       return <PlaylistSong key={primary.id} playlist={playlist} song={primary} groupKey={groupKey} queue={queue} otherVersions={variants.slice(1)} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} removeSong={removeSong} pending={pending} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} selecting={selecting} selected={selectedIds.has(primary.id)} toggleSelected={() => toggleSong(primary.id)} reorderEnabled={reordering} dragSource={draggedGroupKey === groupKey} dragTarget={dragTargetKey === groupKey && draggedGroupKey !== groupKey} dragTargetAfter={dragTargetAfter} onDragStart={() => { setDraggedGroupKey(groupKey); setDragTargetKey(undefined); setDragTargetAfter(false); }} onDragEnd={() => { setDraggedGroupKey(undefined); setDragTargetKey(undefined); }} onDragOver={(after) => { setDragTargetKey(groupKey); setDragTargetAfter(after); moveDraggedGroup(groupKey, after); }} index={index} count={displayedGroups.length} moveGroup={moveGroup} />;

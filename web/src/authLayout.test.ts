@@ -23,5 +23,6 @@ describe('sign-in gate', () => {
     expect(showSignInGate({ demo: false, signedIn: false, sessionPending: false, view: 'home' })).toBe(true);
     expect(showSignInGate({ demo: true, signedIn: false, sessionPending: false, view: 'home' })).toBe(false);
     expect(showSignInGate({ demo: false, signedIn: false, sessionPending: false, view: 'settings' })).toBe(false);
+    expect(showSignInGate({ demo: false, signedIn: false, sessionPending: false, view: 'create' })).toBe(false);
   });
 });

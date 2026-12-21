@@ -1,5 +1,6 @@
 /** Song page transformations, parsing, and display helpers. */
 import { transposeChord } from "../music";
+import { isInfoSection } from "./sectionStyle";
 import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Instrument, Line, Song } from "../types";
 
@@ -72,26 +73,28 @@ export function songDirection(song: Song): "rtl" | "ltr" {
 
 export function editableSongText(song: Song): string {
   if (song.raw_content) return song.raw_content;
-  return (song.sections ?? [])
-    .flatMap((section) =>
-      [
-        `[${section.name}]`,
-        ...section.lines.map((line) => {
-          if (line.type === "chords" && line.chords?.length) {
-            const chars = [
-              ..." ".repeat(
-                Math.max(0, ...line.chords.map((chord) => chord.position + chord.chord.length)),
-              ),
-            ];
-            for (const chord of line.chords)
-              for (let index = 0; index < chord.chord.length; index += 1)
-                chars[chord.position + index] = chord.chord[index];
-            return chars.join("");
-          }
-          return line.text ?? (line.type === "empty" ? "" : (line.lines ?? []).join("\n"));
-        }),
-      ].join("\n"),
-    )
+  const sections = song.sections ?? [];
+  return sections
+    .flatMap((section, index) => {
+      const renderedLines = section.lines.map((line) => {
+        if (line.type === "chords" && line.chords?.length) {
+          const chars = [
+            ..." ".repeat(
+              Math.max(0, ...line.chords.map((chord) => chord.position + chord.chord.length)),
+            ),
+          ];
+          for (const chord of line.chords)
+            for (let chordIndex = 0; chordIndex < chord.chord.length; chordIndex += 1)
+              chars[chord.position + chordIndex] = chord.chord[chordIndex];
+          return chars.join("");
+        }
+        return line.text ?? (line.type === "empty" ? "" : (line.lines ?? []).join("\n"));
+      });
+      if (isInfoSection(section, index, sections) || !section.name.trim()) {
+        return renderedLines.join("\n");
+      }
+      return [`[${section.name}]`, ...renderedLines].join("\n");
+    })
     .join("\n");
 }
 
@@ -101,15 +104,32 @@ const personalChordPattern =
 /** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
 export function sectionsFromPersonalText(value: string): NonNullable<Song["sections"]> {
   const sections: NonNullable<Song["sections"]> = [];
-  let section = { name: "Verse", lines: [] as Line[] };
-  const flush = () => {
-    if (section.lines.length) sections.push(section);
+  let section: { name: string; lines: Line[]; kind?: "info" } = { name: "Verse", lines: [] };
+  let explicitSection = false;
+  const flush = (asInfo = false) => {
+    const lines = asInfo
+      ? (() => {
+          let start = 0;
+          let end = section.lines.length;
+          while (start < end && section.lines[start].type === "empty") start += 1;
+          while (end > start && section.lines[end - 1].type === "empty") end -= 1;
+          return section.lines.slice(start, end);
+        })()
+      : section.lines;
+    if (lines.length) {
+      sections.push({
+        name: asInfo ? "" : section.name,
+        ...(asInfo ? { kind: "info" as const } : {}),
+        lines,
+      });
+    }
   };
   for (const text of value.replaceAll("\r", "").split("\n")) {
-    const heading = text.match(/^\[(.{1,80})\]$/);
-    if (heading) {
-      flush();
-      section = { name: heading[1], lines: [] };
+    const heading = text.trim().match(/^\[([^\[\]]{1,80})\]$/);
+    if (heading && !personalChordPattern.test(heading[1].trim())) {
+      flush(!explicitSection);
+      section = { name: heading[1].trim(), lines: [] };
+      explicitSection = true;
       continue;
     }
     if (!text.trim()) {
@@ -124,8 +144,8 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       });
     } else section.lines.push({ type: "lyrics", text });
   }
-  flush();
-  if (!sections.length) sections.push(section);
+  flush(false);
+  if (!sections.length) sections.push({ name: "Verse", lines: [] });
   return sections.map((entry) => ({ ...entry, lines: prepareReaderLines(entry.lines) }));
 }
 

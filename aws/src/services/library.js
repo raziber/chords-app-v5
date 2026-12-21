@@ -3,6 +3,7 @@ import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand,
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { batchGetSongs, songDto } from "../adapters/aws-repository.js";
 import { getSharedPlaylist } from "./playlist-sharing.js";
+import { userSongKey, userSongSummaryDto } from "./user-songs.js";
 
 const playlistKey = (id) => `PLAYLIST#${id}`;
 const itemPrefix = (playlistId) => `ITEM#${playlistId}#`;
@@ -95,8 +96,17 @@ export async function getLibrary(repository, userId) {
   const ownedPlaylists = records.filter((item) => item.entityType === "PLAYLIST");
   const playlists = ownedPlaylists.map(playlistDto);
   const artists = records.filter((item) => item.entityType === "SAVED_ARTIST").map((item) => ({ key: item.artistKey, name: item.name }));
+  const userSongs = records
+    .filter((item) => item.entityType === "USER_SONG")
+    .sort((left, right) => String(right.updated_at ?? right.created_at ?? "").localeCompare(String(left.updated_at ?? left.created_at ?? "")) || String(left.songId ?? "").localeCompare(String(right.songId ?? "")))
+    .map(userSongSummaryDto);
+  const userSongIds = new Set(userSongs.map((song) => song.id));
   const items = itemOrder(records.filter((item) => item.entityType === "ITEM").map(libraryItemDto), ownedPlaylists);
-  const songs = (await batchGetSongs(repository, items.map((item) => item.song_id))).map(songDto);
+  const catalogSongIds = items.map((item) => item.song_id).filter((songId) => !userSongIds.has(songId));
+  const songs = (await batchGetSongs(repository, catalogSongIds)).map(songDto);
+  for (const song of userSongs) {
+    if (!songs.some((existing) => existing.id === song.id)) songs.push(song);
+  }
   const saved = records.filter((item) => item.entityType === "SAVED_PLAYLIST");
   for (const reference of saved) {
     try {
@@ -224,7 +234,14 @@ export async function deletePlaylist(repository, userId, playlistId) {
 export async function putPlaylistItem(repository, userId, playlistId, songId) {
   const playlist = await requirePlaylist(repository, userId, playlistId);
   const song = await repository.documentClient.send(new GetCommand({ TableName: repository.tables.songs, Key: { songId } }));
-  if (!song.Item) throw Object.assign(new Error("song not found"), { statusCode: 404 });
+  if (!song.Item) {
+    const userSong = await repository.documentClient.send(new GetCommand({
+      TableName: repository.tables.library,
+      Key: { userId, libraryKey: userSongKey(songId) },
+      ConsistentRead: true,
+    }));
+    if (!userSong.Item) throw Object.assign(new Error("song not found"), { statusCode: 404 });
+  }
   const now = new Date().toISOString();
   const item = { userId, libraryKey: itemKey(playlistId, songId), entityType: "ITEM", playlistId, songId, added_at: now };
   const revision = playlist.revision ?? 0;

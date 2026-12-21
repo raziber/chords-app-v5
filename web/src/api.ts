@@ -1,4 +1,4 @@
-import type { AccountPreferences, ArtistSongsResponse, CatalogPlaylist, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
+import type { AccountPreferences, ArtistSongsResponse, CatalogPlaylist, CreateSongInput, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || (import.meta.env.VITE_COGNITO_ISSUER && import.meta.env.VITE_COGNITO_CLIENT_ID));
 const key = 'chords.id-token';
@@ -111,10 +111,11 @@ const demoSongs: Song[] = [demoSong, ...[
   { id: 'demo-maps', title: 'Maps of Home', artist: 'Northbound Lights', tonality: 'D', tuning: 'Drop D', bpm: 76, type: 'Chords' },
   { id: 'demo-garden', title: 'After the Rain', artist: 'The Paper Moons', tonality: 'Em', tuning: 'Standard', bpm: 132, type: 'Tab' },
 ].map(song => song.sections ? song : { ...song, raw_content: '[Verse]\nC       G\nA little light along the way\nAm      F\nA melody for another day' })];
-const getDemoLibrary = () => JSON.parse(localStorage.getItem('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[],"artists":[]}');
+const readDemoStorage = (storageKey: string) => typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey);
+const getDemoLibrary = () => JSON.parse(readDemoStorage('chords.demo.library') || '{"playlists":[{"id":"liked","name":"Liked Songs","description":"","kind":"liked"}],"items":[],"songs":[],"artists":[]}');
 const ownerQuery = (ownerId?: string, shareId?: string) => { const query = new URLSearchParams(); if (ownerId) query.set('owner_id', ownerId); if (shareId) query.set('share_id', shareId); const value = query.toString(); return value ? `?${value}` : ''; };
-const saveDemoLibrary = (value: unknown) => localStorage.setItem('chords.demo.library', JSON.stringify(value));
-const getDemoPersonalSongs = (): Record<string, Song> => JSON.parse(localStorage.getItem('chords.demo.personalSongs') || '{}');
+const saveDemoLibrary = (value: unknown) => { if (typeof localStorage !== 'undefined') localStorage.setItem('chords.demo.library', JSON.stringify(value)); };
+const getDemoPersonalSongs = (): Record<string, Song> => JSON.parse(readDemoStorage('chords.demo.personalSongs') || '{}');
 const searchResult = (song: Song, source: Song['search_source']): Song => ({ ...song, id: String(song.id), search_source: source });
 export const api = {
   async preferences() { return request<{ preferences: AccountPreferences | null }>('/preferences'); },
@@ -158,7 +159,51 @@ export const api = {
     if (response.source !== 'tab4u') throw new Error('Tab4U song parsing is temporarily unavailable.');
     return searchResult(response.song, 'tab4u');
   },
-  async song(id: string) { if(isDemo) return demoSongs.find(song => song.id === id) ?? demoSong; return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
+  async song(id: string) { if (isDemo) { const localSongs: Song[] = getDemoLibrary().songs ?? []; return localSongs.find(song => song.id === id) ?? demoSongs.find(song => song.id === id) ?? demoSong; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}`)).song; },
+  async createSong(input: CreateSongInput): Promise<Song> {
+    if (isDemo) {
+      const data = getDemoLibrary();
+      const now = new Date().toISOString();
+      const status = input.status ?? 'published';
+      const song: Song = {
+        ...input,
+        id: `user-${crypto.randomUUID()}`,
+        title: input.title.trim(),
+        artist: status === 'draft' ? input.artist.trim() : (input.artist.trim() || 'Original'),
+        user_owned: true,
+        status,
+        created_at: now,
+        updated_at: now,
+      };
+      data.songs = [song, ...(data.songs ?? [])];
+      saveDemoLibrary(data);
+      return song;
+    }
+    return (await request<{ song: Song }>('/songs', { method: 'POST', body: JSON.stringify({ song: input }) })).song;
+  },
+  async updateSong(id: string, input: CreateSongInput): Promise<Song> {
+    if (isDemo) {
+      const data = getDemoLibrary();
+      const existing: Song | undefined = (data.songs ?? []).find((item: Song) => item.id === id && item.user_owned);
+      if (!existing) throw new Error('Song draft not found.');
+      const now = new Date().toISOString();
+      const status = input.status ?? existing.status ?? 'published';
+      const updated: Song = {
+        ...input,
+        id: existing.id,
+        title: input.title.trim(),
+        artist: status === 'draft' ? input.artist.trim() : (input.artist.trim() || 'Original'),
+        user_owned: true,
+        status,
+        created_at: existing.created_at ?? now,
+        updated_at: now,
+      };
+      data.songs = [updated, ...(data.songs ?? []).filter((item: Song) => item.id !== id)];
+      saveDemoLibrary(data);
+      return updated;
+    }
+    return (await request<{ song: Song }>(`/songs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ song: input }) })).song;
+  },
   async personalSong(id: string): Promise<Song | undefined> { if (isDemo) return getDemoPersonalSongs()[id]; return (await request<{song:Song | null}>(`/songs/${encodeURIComponent(id)}/personal`)).song ?? undefined; },
   async savePersonalSong(id: string, song: Song): Promise<Song> { if (isDemo) { const songs = getDemoPersonalSongs(); songs[id] = song; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return song; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}/personal`, { method:'PUT', body:JSON.stringify({song}) })).song; },
   async restoreOriginalSong(id: string): Promise<void> { if (isDemo) { const songs = getDemoPersonalSongs(); delete songs[id]; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return; } await request<void>(`/songs/${encodeURIComponent(id)}/personal`, { method:'DELETE' }); },

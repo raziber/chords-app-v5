@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
 const emberCss = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
+const personalToolsSource = readFileSync(new URL('./PersonalVersionTools.tsx', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
 describe('safeUltimateGuitarUrl', () => {
@@ -256,6 +257,12 @@ describe('personal version menu actions', () => {
     const edited = render({ ...original }, true);
     expect(edited).toContain('Show my version');
     expect(edited).toContain('Restore original');
+    // Edit my version delegates to the full editor when the parent provides it.
+    expect(personalToolsSource).toContain('onEditPersonalVersion(song)');
+    // Non-sticky title hero: rail copy for small screens, body-column copy for wide.
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*none;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-rail \.song-page-hero\s*\{\s*display:\s*none;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*flex;/);
   });
 });
 
@@ -313,7 +320,6 @@ function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
     actions: null,
     activeSong: { id: '1', title: 'Song', artist: 'Artist' },
     onBack: () => undefined,
-    onArtist: () => undefined,
     displayedKey: 'D',
     bpm: 100,
     showMetronome: false,
@@ -770,5 +776,218 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-rail \.key-notes\.song-header-key-notes\s*\{[^}]*position:\s*static;/);
     expect(emberCss).toMatch(/\.song-page-rail \.metronome-panel\s*\{[^}]*position:\s*relative;[^}]*border-left:\s*0;/);
     expect(emberCss).not.toContain('.has-metronome-panel');
+  });
+
+  it('omits song title, artist, and cover from the wide-desktop rail header while keeping controls and compact mobile scroll title', () => {
+    const activeSong = {
+      id: 'rail-id-1',
+      title: 'Hotel California',
+      artist: 'Eagles',
+      capo: 2,
+      album_cover_url: 'https://example.com/cover.jpg',
+    };
+    const railMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+      activeSong,
+      metronomePresentation: 'rail',
+      tuning: 'Standard',
+      actions: createElement('button', { type: 'button', 'aria-label': 'Song menu' }, '...'),
+      queueControls: createElement('div', { className: 'queue-controls' }, 'Q'),
+      mobileToolsOpen: false,
+    })));
+
+    expect(railMarkup).not.toContain('Hotel California');
+    expect(railMarkup).not.toContain('Eagles');
+    expect(railMarkup).not.toContain('song-page-header-id');
+    expect(railMarkup).not.toContain('class="cover');
+    expect(railMarkup).not.toContain('<h1');
+    expect(railMarkup).toContain('aria-label="Back"');
+    expect(railMarkup).toContain('class="app-version"');
+    expect(railMarkup).toContain('aria-label="Song menu"');
+    expect(railMarkup).toContain('class="queue-controls"');
+    expect(railMarkup).toContain('aria-label="Transpose"');
+    expect(railMarkup).toContain('aria-label="Capo 2"');
+    expect(railMarkup).toContain('aria-label="Lyric size"');
+    expect(railMarkup).toContain('aria-label="Like song"');
+    expect(railMarkup).toContain('>100 BPM</button>');
+    expect(railMarkup).toContain('>Standard</button>');
+
+    const mobileMarkup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
+      activeSong,
+      metronomePresentation: 'modal',
+      draftLabel: 'Draft',
+      mobileToolsOpen: false,
+    })));
+
+    expect(mobileMarkup).toContain('<span class="song-page-header-title">Hotel California</span>');
+    expect(mobileMarkup).toContain('song-page-draft-badge">Draft<');
+    expect(mobileMarkup).not.toContain('class="cover');
+    expect(mobileMarkup).not.toContain('Eagles');
+    expect(mobileMarkup).not.toContain('<h1');
+  });
+
+  it('keeps the song hero compact without duplicating identity in the wide-desktop rail', () => {
+    const song = {
+      id: 'hero-1',
+      title: 'Hotel California',
+      artist: 'Eagles',
+      album_cover_url: 'https://example.com/cover.jpg',
+      sections: [{ name: 'Intro', lines: [{ type: 'chords' as const, chords: [{ chord: 'Bm', position: 0 }] }] }],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song,
+      originalSong: song,
+    }));
+
+    const bodyStart = markup.indexOf('<div class="song-page-body">');
+    const bodyMarkup = markup.slice(bodyStart);
+    expect(bodyMarkup).toContain('class="song-page-hero song-page-hero--body"');
+    expect(bodyMarkup).toContain('<img src="https://example.com/cover.jpg"');
+    expect(bodyMarkup).toContain('<h1>Hotel California</h1>');
+    expect(bodyMarkup).toContain('class="song-page-artist">Eagles</button>');
+
+    expect(songPageCss).not.toContain('min-height:285px');
+    expect(songPageCss).toMatch(/\.song-page-hero\{[^}]*min-height:0;padding:0/);
+    expect(emberCss).toMatch(
+      /\.song-page-rail \.song-page-header\s*\{[^}]*grid-template-areas:\s*"back version actions"\s*"controls controls controls";/,
+    );
+    expect(emberCss).not.toContain('"cover identity identity"');
+    expect(emberCss).toMatch(
+      /\.song-page-rail \.song-page-header \.cover,\s*\.song-page-rail \.song-page-header-id\s*\{\s*display:\s*none;\s*\}/,
+    );
+    expect(emberCss).toMatch(/\.song-page-hero\s*\{[^}]*min-height:\s*0;[^}]*padding:\s*0;[^}]*margin:\s*8px 16px 4px;/);
+    expect(emberCss).toMatch(/\.song-page-hero > \.cover\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;/);
+    expect(emberCss).toMatch(/\.song-page-hero h1\s*\{[^}]*font-size:\s*19px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body\s*\{[^}]*display:\s*flex;[^}]*margin:\s*0 auto 10px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body > \.cover\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/);
+    expect(emberCss).toMatch(/\.song-page-hero--body h1\s*\{\s*font-size:\s*20px;\s*\}/);
+    expect(emberCss).toMatch(/\.song-page-body\s*\{[^}]*padding:\s*12px 24px 40px 0;/);
+  });
+});
+
+describe('draft and unsaved preview reader mode', () => {
+  const baseSongPageProps = {
+    library: { playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' as const }], items: [] },
+    songFont: 'roboto-mono' as const,
+    headingFont: 'inter' as const,
+    displayPreferences: { lyrics: 16, chords: 16, heading: 12, chordGap: 6, lineGap: 14, headingGap: 12, sectionEnd: 26 },
+    queue: { songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] },
+    onBack: () => undefined,
+    onSong: () => undefined,
+    onArtist: () => undefined,
+    onAddToQueue: () => undefined,
+    onQueueMove: () => undefined,
+    onQueueHistory: () => undefined,
+    onQueueRemove: () => undefined,
+    onQueueReorder: () => undefined,
+    onQueueClear: () => undefined,
+    onRefresh: () => undefined,
+    onError: () => undefined,
+    onSavePersonal: async () => undefined,
+    onRestoreOriginal: async () => undefined,
+    onSubmitCorrection: async () => undefined,
+  };
+
+  it('renders unsaved editor draft preview with full rail tools, Draft preview badge, Back to editor, and disabled like/playlist actions', () => {
+    const previewSong = {
+      id: 'draft-preview',
+      title: 'Unsaved Sketch',
+      artist: 'Daft Punk',
+      tonality: 'Am',
+      capo: 2,
+      bpm: 112,
+      tuning: 'Drop D',
+      user_owned: true,
+      status: 'draft' as const,
+      strummings: [{ part: 'Verse', denominator: 8, bpm: 112, is_triplet: false, measures: [1, 202, 1, 101, 202, 101, 1, 101] }],
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 8 }] },
+            { type: 'lyrics' as const, text: 'Testing full reader preview' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: previewSong,
+      originalSong: previewSong,
+      draftMode: 'preview',
+      onEditDraft: () => undefined,
+    }));
+
+    expect(markup).toContain('<aside class="song-page-rail" role="complementary" aria-label="Song tools">');
+    expect(markup).toContain('aria-label="Transpose"');
+    expect(markup).toContain('>112 BPM</button>');
+    expect(markup).toContain('>Drop D</button>');
+    expect(markup).toContain('class="song-chord-strip" aria-label="Song chords"');
+    expect(markup).toContain('STRUMMING PATTERN');
+    expect(markup).toContain('meta-badge is-draft song-page-draft-badge">Draft preview<');
+    expect(markup).toContain('class="song-page-draft-banner"');
+    expect(markup).toContain('>Back to editor</button>');
+    expect(markup).toContain('disabled=""');
+    expect(markup).toContain('aria-label="Save draft to like"');
+    expect(markup).not.toContain('class="song-page-controls"');
+    expect(markup).not.toContain('Edit my version');
+    expect(markup).not.toContain('Submit as correction');
+  });
+
+  it('renders a saved draft in the full reader with Draft badge, Edit draft action, and working like/playlist controls', () => {
+    const savedDraft = {
+      id: 'user-draft-9',
+      title: 'Saved Work',
+      artist: 'The Paper Moons',
+      tonality: 'G',
+      bpm: 96,
+      user_owned: true,
+      status: 'draft' as const,
+      sections: [
+        {
+          name: 'Chorus',
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'G', position: 0 }, { chord: 'D', position: 6 }] },
+            { type: 'lyrics' as const, text: 'Play saved draft directly' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: savedDraft,
+      originalSong: savedDraft,
+      draftMode: 'draft',
+      onEditDraft: () => undefined,
+    }));
+
+    expect(markup).toContain('meta-badge is-draft song-page-draft-badge">Draft<');
+    expect(markup).toContain('>Edit draft</button>');
+    expect(markup).toContain('aria-label="Like song"');
+    expect(markup).not.toContain('aria-label="Save draft to like"');
+    expect(markup).toContain('class="song-page-controls"');
+  });
+
+  it('keeps published songs free of draft badges and draft banners', () => {
+    const published = {
+      id: 'pub-1',
+      title: 'Published Song',
+      artist: 'Artist',
+      status: 'published' as const,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'Hello' }] }],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: published,
+      originalSong: published,
+    }));
+
+    expect(markup).not.toContain('song-page-draft-badge');
+    expect(markup).not.toContain('song-page-draft-banner');
+    expect(markup).toContain('aria-label="Like song"');
+    expect(markup).toContain('class="song-page-controls"');
   });
 });

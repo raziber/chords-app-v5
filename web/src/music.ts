@@ -29,6 +29,7 @@ export function notesInKey(key: string): string[] {
 const TUNING_NOTES: Record<string, string[]> = {
   standard: ['E', 'A', 'D', 'G', 'B', 'E'],
   'half-step down': ['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'Eb'],
+  'whole-step down': ['D', 'G', 'C', 'F', 'A', 'D'],
   'd tuning': ['D', 'G', 'C', 'F', 'A', 'D'],
   'c# tuning': ['C#', 'F#', 'B', 'E', 'G#', 'C#'],
   'c tuning': ['C', 'F', 'Bb', 'Eb', 'G', 'C'],
@@ -44,6 +45,7 @@ const TUNING_NOTES: Record<string, string[]> = {
   'open e': ['E', 'B', 'E', 'G#', 'B', 'E'],
   'open g': ['D', 'G', 'D', 'G', 'B', 'D'],
   'open c': ['C', 'G', 'C', 'G', 'C', 'E'],
+  dadgad: ['D', 'A', 'D', 'G', 'A', 'D'],
   celtic: ['D', 'A', 'D', 'G', 'A', 'D'],
 };
 
@@ -60,14 +62,63 @@ const UKULELE_TUNINGS: Record<string, string[]> = {
   dgbe: ['D', 'G', 'B', 'E'],
 };
 
-/** Resolves notes for catalog tuning labels, including labels that are already note sequences. */
+const NOTE_TOKEN_PATTERN = /^[A-Ga-g](?:#|b|♯|♭)?$/;
+
+function normalizePitchToken(token: string): string {
+  const clean = token.replace('♯', '#').replace('♭', 'b');
+  return `${clean[0].toUpperCase()}${clean.slice(1)}`;
+}
+
+function parseDirectTuningTokens(label: string): string[] {
+  const tokens = label.trim().split(/[\s,]+/).filter(Boolean);
+  if (tokens.length < 4 || tokens.length > 8) return [];
+  if (!tokens.every(token => NOTE_TOKEN_PATTERN.test(token))) return [];
+  return tokens.map(token => token.replace('♯', '#').replace('♭', 'b'));
+}
+
+/** Resolves notes low-to-high for catalog tuning labels, presets, or explicit note sequences. */
 export function tuningNotes(tuning: string, instrument: Instrument = 'guitar'): string[] {
   const label = tuning.trim();
+  if (!label) return [];
   const normalized = label.toLowerCase().replace(/[^a-z# ]/g, '').replace(/\s+/g, ' ').trim();
   if (instrument === 'ukulele' && UKULELE_TUNINGS[normalized]) return UKULELE_TUNINGS[normalized];
-  const direct = label.match(/(?:^|\s)([A-G](?:#|b)?)(?=\s|$)/g)?.map(note => note.trim()) ?? [];
-  if (direct.length >= 4) return direct;
+  const direct = parseDirectTuningTokens(label);
+  if (direct.length >= 4) return direct.map(normalizePitchToken);
   return TUNING_NOTES[label.toLowerCase()] ?? [];
+}
+
+/**
+ * Resolves tablature string labels high-to-low (top staff line to bottom) for a tuning
+ * preset or explicit note list. Returns an empty array when the tuning cannot be resolved.
+ */
+export function tabLabelsForTuning(tuning?: string, instrument: Instrument = 'guitar'): string[] {
+  const label = tuning?.trim();
+  if (!label) return [];
+
+  const direct = parseDirectTuningTokens(label);
+  if (direct.length >= 4) {
+    const highToLow = direct.slice().reverse();
+    const hasLowercaseTop = /^[a-g]/.test(highToLow[0]);
+    const sameEdgeLetter =
+      highToLow.length >= 6 &&
+      highToLow[0][0].toLowerCase() === highToLow[highToLow.length - 1][0].toLowerCase();
+    return highToLow.map((token, index) => {
+      if (index === 0 && (hasLowercaseTop || sameEdgeLetter)) {
+        return `${token[0].toLowerCase()}${token.slice(1)}`;
+      }
+      return normalizePitchToken(token);
+    });
+  }
+
+  const notes = tuningNotes(label, instrument);
+  if (!notes.length) return [];
+  const highToLow = notes.slice().reverse();
+  if (instrument === 'guitar' && highToLow.length === 6) {
+    return highToLow.map((note, index) =>
+      index === 0 ? `${note[0].toLowerCase()}${note.slice(1)}` : note,
+    );
+  }
+  return highToLow;
 }
 export function transposePart(part: string, steps: number) {
   return part.replace(/^([A-G](?:#|b)?)/, (_, root: string) => {
