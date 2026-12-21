@@ -123,6 +123,7 @@ Resources:
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, PATCH, PUT, DELETE, OPTIONS]
         AllowOrigins: ['*']
+        MaxAge: 86400
       Auth:
         DefaultAuthorizer: GoogleJwt
         Authorizers:
