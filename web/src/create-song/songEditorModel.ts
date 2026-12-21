@@ -6,7 +6,7 @@
  * deterministic and testable.
  */
 import { tabLabelsForTuning } from '../music';
-import { isInfoSection } from '../song-page/sectionStyle';
+import { isInfoSection, resolveSongSections } from '../song-page/sectionStyle';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
 import { editableSongText, songDirection } from '../song-page/songPageUtils';
 import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
@@ -683,8 +683,8 @@ function editorLineText(line: Line): string[] {
 export function editorBodyFromSong(song: Song): string {
   const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
   if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) return raw;
-  if (song.sections?.length) {
-    const sections = song.sections;
+  const sections = resolveSongSections(song);
+  if (sections.length) {
     return sections
       .map((section, index) => {
         const bodyLines = section.lines.flatMap(editorLineText);

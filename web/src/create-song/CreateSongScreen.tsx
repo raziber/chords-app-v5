@@ -1056,7 +1056,7 @@ export function CreateSongScreen({
                     '--heading-gap': `${displayPreferences.headingGap}px`,
                     '--section-end-gap': `${displayPreferences.sectionEnd}px`,
                     '--heading-font-size': `${displayPreferences.heading}px`,
-                    '--heading-font-family': 'var(--font-mono)',
+                    '--heading-font-family': previewDirection === 'rtl' ? "'Assistant', Arial, sans-serif" : 'var(--font-mono)',
                   } as CSSProperties
                 }
               >

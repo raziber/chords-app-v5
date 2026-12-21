@@ -20,13 +20,13 @@
  * - Downstrokes (`1`) combine a warm low-mid body thump, 6 staggered low-to-high damped
  *   string plucks, and a bandpass-filtered noise sweep rising low-to-high; accented downstrokes
  *   (`3`) boost gain (`1.9x`).
- * - Upstrokes (`101`) use shorter, brighter, reverse-staggered upper-string plucks and a
+ * - Upstrokes (`101`, `103`) use shorter, brighter, reverse-staggered upper-string plucks and a
  *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.9x`) and
  *   top-end presence.
- * - Rests (`202`, `201`, `203`) and pauses (`2`) schedule silence (no audio nodes).
- * - Muted downstrokes (`muted-down`) and unrecognized stroke codes (`unknown`) synthesize a
- *   percussive guitar chuck (damped palm thump plus a snappy mid-high muted-string noise burst,
- *   with no ringing string oscillators).
+ * - Rests (`202`, `201`, `203`), pauses (`pause`), and unrecognized codes (`unknown`) schedule
+ *   silence (no audio nodes).
+ * - Muted downstrokes (`2`, `muted-down`) synthesize a percussive guitar chuck (damped palm
+ *   thump plus a snappy mid-high muted-string noise burst, with no ringing string oscillators).
  * - Beat 1 of each bar receives a subtle accent (`1.1x`).
  * - Master gain (`MASTER_GAIN_LEVEL = 1.15`) and a protective soft-knee dynamics compressor
  *   (`COMPRESSOR_CONFIG`) keep loudness balanced with the metronome while preventing clipping.

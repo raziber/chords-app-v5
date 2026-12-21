@@ -52,9 +52,9 @@ describe('wide-screen content constraints and responsive grids', () => {
     );
   });
 
-  it('uses a responsive two-column ceiling for home quick-access and artist song lists without changing playlist detail rows', () => {
+  it('uses a responsive two-column ceiling for home suggested and artist song lists without changing playlist detail rows', () => {
     expect(wideScreenBlock).toMatch(
-      /\.jump-back-in \.song-list,\s*\.home-song-list \.song-list,\s*\.artist-page \.song-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*420px\),\s*1fr\)\);[^}]*column-gap:\s*16px;/,
+      /\.home-song-list \.song-list,\s*\.artist-page \.song-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*420px\),\s*1fr\)\);[^}]*column-gap:\s*16px;/,
     );
     expect(wideScreenBlock).not.toContain('.playlist-detail .song-list');
   });

@@ -1340,6 +1340,63 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     // Shared Ember CSS styles .song-section--info distinctly with muted text.
     expect(emberCssSource).toContain('.song-section--info');
     expect(emberCssSource).toContain('color: var(--muted)');
+
+    // Cached catalog song whose stored sections started at [Intro] still renders leading info muted and keeps it in editor reconstruction.
+    const cachedCatalogWithLeadingRawInfo: Song = {
+      id: 'catalog-intro-preamble-1',
+      title: 'Hallelujah',
+      artist: 'Jeff Buckley',
+      raw_content: [
+        'Capo 5th fret',
+        'Fingerpick softly through the verses',
+        '',
+        '[Intro]',
+        '[ch]C[/ch] [ch]Am[/ch]',
+        '',
+        '[Verse 1]',
+        '[ch]C[/ch]                [ch]Am[/ch]',
+        'Now I heard there was a secret chord',
+      ].join('\n'),
+      sections: [
+        {
+          name: 'Intro',
+          lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'Am', position: 2 }] }],
+        },
+        {
+          name: 'Verse 1',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'Am', position: 17 }] },
+            { type: 'lyrics', text: 'Now I heard there was a secret chord' },
+          ],
+        },
+      ],
+    };
+    const recoveredCatalogMarkup = renderSongPageMarkup(cachedCatalogWithLeadingRawInfo);
+    expect(recoveredCatalogMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(recoveredCatalogMarkup).toContain('Capo 5th fret');
+    expect(recoveredCatalogMarkup).toContain('Fingerpick softly through the verses');
+    expect(recoveredCatalogMarkup).toContain('<span>Intro</span>');
+    expect(editorBodyFromSong(cachedCatalogWithLeadingRawInfo)).toContain(
+      'Capo 5th fret\nFingerpick softly through the verses\n\n[Intro]',
+    );
+
+    // Saved editor song whose leading info section was previously coerced to Verse still renders muted info.
+    const coercedSavedEditorSong: Song = {
+      id: 'user-leading-info-1',
+      title: 'Leading Note Song',
+      artist: 'Original',
+      user_owned: true,
+      raw_content: 'Strum gently in 6/8\n\n[Intro]\nAm  G',
+      sections: [
+        { name: 'Verse', lines: [{ type: 'lyrics', text: 'Strum gently in 6/8' }] },
+        { name: 'Intro', lines: [{ type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] }] },
+      ],
+    };
+    const coercedEditorMarkup = renderSongPageMarkup(coercedSavedEditorSong);
+    expect(coercedEditorMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(coercedEditorMarkup).toContain('Strum gently in 6/8');
+    expect(coercedEditorMarkup).not.toContain('<span>Verse</span>');
+    expect(coercedEditorMarkup).toContain('<span>Intro</span>');
   });
 
   it('persists, updates, and promotes drafts locally in demo mode', async () => {

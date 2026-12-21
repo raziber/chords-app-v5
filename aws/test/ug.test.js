@@ -2,15 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseContent, parsePageData, parseStrummings } from "../src/domain/ug.js";
 
-test("parser discards preamble and keeps markup-free chord positions", () => {
-  const sections = parseContent("ignored\r\n[Intro]\r\n  [ch]Am[/ch] [ch]G[/ch]\r\n[Verse 1]\r\nHello");
-  assert.equal(sections[0].name, "Intro");
-  assert.deepEqual(sections[0].lines[0], {
+test("parser preserves leading info before Intro and keeps markup-free chord positions", () => {
+  const sections = parseContent("Capo 5\r\n[ch]Cadd9[/ch] = x32033\r\n\r\n[Intro]\r\n  [ch]Am[/ch] [ch]G[/ch]\r\n[Verse 1]\r\nHello");
+  assert.deepEqual(sections[0], {
+    name: "",
+    kind: "info",
+    lines: [
+      { type: "lyrics", text: "Capo 5" },
+      { type: "lyrics", text: "Cadd9 = x32033" },
+    ],
+  });
+  assert.equal(sections[1].name, "Intro");
+  assert.deepEqual(sections[1].lines[0], {
     type: "chords",
     chords: [{ chord: "Am", position: 2 }, { chord: "G", position: 5 }],
   });
-  assert.equal(sections[1].name, "Verse 1");
-  assert.equal(sections[1].lines.at(-1).text, "Hello");
+  assert.equal(sections[2].name, "Verse 1");
+  assert.equal(sections[2].lines.at(-1).text, "Hello");
+
+  const blankPreamble = parseContent("\r\n\r\n[Intro]\r\n[ch]C[/ch]");
+  assert.equal(blankPreamble.length, 1);
+  assert.equal(blankPreamble[0].name, "Intro");
 });
 
 test("chord-bearing tab blocks are parsed as normal song lines", () => {

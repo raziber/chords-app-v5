@@ -1,6 +1,6 @@
 import { structureTabLines } from "./tab.js";
 
-export const CONTENT_VERSION = 4;
+export const CONTENT_VERSION = 5;
 
 export function decodeHtmlEntities(value) {
   return String(value ?? "")
@@ -45,19 +45,36 @@ function parseChordLine(line) {
 function classifyLine(line, lines) {
   if (sectionName(line) !== null) return;
   if (line.trim() === "") lines.push({ type: "empty" });
-  else if (/\[ch\]/.test(line)) lines.push({ type: "chords", chords: parseChordLine(line) });
-  else lines.push({ type: "lyrics", text: line });
+  else if (/\[ch\]/.test(line)) {
+    const outside = line.replace(/\[ch\][\s\S]*?\[\/ch\]/g, "");
+    if (/[A-Za-z]{2,}|[\u0590-\u05ff]|=/.test(outside)) {
+      lines.push({ type: "lyrics", text: line.replace(/\[\/?ch\]/g, "") });
+    } else {
+      lines.push({ type: "chords", chords: parseChordLine(line) });
+    }
+  } else lines.push({ type: "lyrics", text: line });
+}
+
+function trimEmptyEdges(lines) {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && lines[start].type === "empty") start += 1;
+  while (end > start && lines[end - 1].type === "empty") end -= 1;
+  return lines.slice(start, end);
 }
 
 export function parseContent(rawContent) {
-  const normalized = String(rawContent ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const introIndex = normalized.indexOf("[Intro]");
-  const body = introIndex >= 0 ? normalized.slice(introIndex) : normalized;
+  const body = String(rawContent ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const sections = [];
   let name = "";
   let lines = [];
   const flush = () => {
-    if (name || lines.length > 0) sections.push({ name, lines });
+    if (name) {
+      sections.push({ name, lines });
+    } else {
+      const trimmed = trimEmptyEdges(lines);
+      if (trimmed.length > 0) sections.push({ name: "", lines: trimmed });
+    }
     name = "";
     lines = [];
   };
@@ -84,7 +101,12 @@ export function parseContent(rawContent) {
   }
   regularLines(body.slice(lastIndex));
   flush();
-  return sections.map((section) => ({ ...section, lines: structureTabLines(section.lines) }));
+  const hasNamedSection = sections.some((section, index) => index > 0 && Boolean(section.name.trim()));
+  return sections.map((section, index) => ({
+    ...section,
+    ...(index === 0 && !section.name.trim() && hasNamedSection ? { kind: "info" } : {}),
+    lines: structureTabLines(section.lines),
+  }));
 }
 
 export function parseChordShapes(applicature) {

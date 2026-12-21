@@ -26,11 +26,11 @@ import {
 import { ArtistScreen } from "../ArtistScreen";
 import { SongCover } from "../SongCover";
 import { SongRecommendations } from "../SongRecommendations";
-import { SongHeader } from "./SongHeader";
+import { SongHeader, SongFontSizeControl } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
-import { isInfoSection, songSectionClass } from "./sectionStyle";
+import { isInfoSection, resolveSongSections, songSectionClass } from "./sectionStyle";
 import { uniqueSongChordEntries } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
@@ -40,8 +40,9 @@ import { notesInKey, transposeChord, tuningNotes } from "../music";
 import { PlaylistPicker } from "../PlaylistPicker";
 import { SongActionsMenu } from "../SongActionsMenu";
 import type { ChordShape, Playlist, PlaylistItem, Song } from "../types";
-import type { SongQueue } from "../songQueue";
+import { queueHasNext, type SongQueue } from "../songQueue";
 import type { ReaderDisplayPreferences } from "../readerDisplayPreferences";
+import packageInfo from "../../package.json";
 import "./song-page.css";
 import "./hebrew-font.css";
 
@@ -61,7 +62,7 @@ type Props = {
   headingFont: SongFont;
   displayPreferences: ReaderDisplayPreferences;
   queue: SongQueue;
-  onBack: () => void;
+  onBack?: () => void;
   onSong: (song: Song, fallback?: Song[], source?: string) => void;
   onArtist: (artist: string) => void;
   onAddToQueue: (song: Song) => void;
@@ -94,7 +95,6 @@ export function SongPage({
   headingFont,
   displayPreferences,
   queue,
-  onBack,
   onSong,
   onArtist,
   onAddToQueue,
@@ -127,7 +127,6 @@ export function SongPage({
       loading: boolean;
     } | null>(null);
   const [viewingOriginal, setViewingOriginal] = useState(false);
-  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [metronomeStopSignal, setMetronomeStopSignal] = useState(0);
   const [strummingStopSignal, setStrummingStopSignal] = useState(0);
   const metronomePresentation = useMetronomePresentation();
@@ -191,10 +190,15 @@ export function SongPage({
     }
   }, [activeSong.id, activeSong.source_url]);
   const versions = activeSong.other_versions ?? activeSong.versions ?? [];
-  const direction = songDirection(activeSong);
-  const sheetReady = !sheetPending || Boolean(activeSong.sections?.length || activeSong.raw_content);
+  const resolvedSections = resolveSongSections(activeSong);
+  const resolvedSong =
+    resolvedSections === activeSong.sections
+      ? activeSong
+      : { ...activeSong, sections: resolvedSections };
+  const direction = songDirection(resolvedSong);
+  const sheetReady = !sheetPending || Boolean(resolvedSections.length || activeSong.raw_content);
   const displayedKey = activeSong.tonality ? transposeChord(activeSong.tonality, steps) : undefined;
-  const chordStrip = uniqueSongChordEntries(activeSong, steps);
+  const chordStrip = uniqueSongChordEntries(resolvedSong, steps);
   const expandedChordNames = new Set(expandedRailChords.map((entry) => entry.name));
   const soundingKey = steps === 0 ? "Concert pitch" : displayedKey ? `Sounds ${displayedKey}` : `Transpose ${steps > 0 ? "+" : ""}${steps}`;
   const keyNotes = displayedKey ? notesInKey(displayedKey) : [];
@@ -291,8 +295,35 @@ export function SongPage({
       },
     );
   };
+  const queueHasPrev = queue.history.length > 0;
+  const hasNextInQueue = queueHasNext(queue);
+  const queueActive = queueHasPrev || hasNextInQueue;
+  const canOpenQueue = queue.songs.length > 0 || queue.history.length > 0;
+  const handleLyricsSize = (value: number) =>
+    onLyricsSize?.(Math.max(READER_SIZE_RANGE.min, Math.min(READER_SIZE_RANGE.max, value)));
+  const renderMenuTopContent = (close: () => void) => (
+    <>
+      <SongFontSizeControl
+        lyricsSize={displayPreferences.lyrics}
+        lyricsRange={READER_SIZE_RANGE}
+        onLyricsSize={handleLyricsSize}
+      />
+      {canOpenQueue && (
+        <button
+          type="button"
+          className="song-action-queue song-action-open-queue"
+          onClick={() => {
+            close();
+            setQueueOpen(true);
+          }}
+        >
+          Open queue{queue.songs.length > 0 ? ` (${queue.songs.length})` : ""}
+        </button>
+      )}
+    </>
+  );
   const renderHero = (className: string) => (
-    <div className={className}>
+    <div className={className} dir={direction}>
       <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
       <div className="song-page-hero-text">
         <h1>{activeSong.title}</h1>
@@ -321,24 +352,34 @@ export function SongPage({
           draftLabel={draftLabel}
           steps={steps}
           onTranspose={handleTranspose}
-          lyricsSize={displayPreferences.lyrics}
-          onLyricsSize={(value) => onLyricsSize?.(Math.max(READER_SIZE_RANGE.min, Math.min(READER_SIZE_RANGE.max, value)))}
-          lyricsRange={READER_SIZE_RANGE}
-          mobileToolsOpen={mobileToolsOpen}
-          setMobileToolsOpen={setMobileToolsOpen}
-          queueControls={queue.songs.length > 0 ? (
-            <div className="queue-controls" aria-label="Queue navigation">
-              <button type="button" aria-label="Previous song" title="Previous song"
-                disabled={queue.history.length === 0} onClick={() => onQueueHistory(queue.history.length - 1)}>
+          queueControls={queueActive ? (
+            <div className="queue-controls" role="group" aria-label="Queue navigation" dir="ltr">
+              <button
+                type="button"
+                aria-label="Previous song"
+                title="Previous song"
+                disabled={!queueHasPrev}
+                onClick={() => onQueueHistory(queue.history.length - 1)}
+              >
                 <PreviousIcon />
               </button>
-              <button type="button" aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`} title="Open queue"
-                aria-expanded={queueOpen} onClick={() => setQueueOpen(true)}>
+              <button
+                type="button"
+                className="queue-open-button"
+                aria-label={`Open queue, ${queue.songs.length} ${queue.songs.length === 1 ? "song" : "songs"}`}
+                title="Open queue"
+                aria-expanded={queueOpen}
+                onClick={() => setQueueOpen(true)}
+              >
                 <QueueFilledIcon />
               </button>
-              <button type="button" aria-label="Next song" title="Next song"
-                disabled={queue.currentIndex >= queue.songs.length - 1 && queue.fallbackSongs.length === 0}
-                onClick={() => onQueueMove(queue.currentIndex + 1)}>
+              <button
+                type="button"
+                aria-label="Next song"
+                title="Next song"
+                disabled={!hasNextInQueue}
+                onClick={() => onQueueMove(queue.currentIndex + 1)}
+              >
                 <NextIcon />
               </button>
             </div>
@@ -355,6 +396,7 @@ export function SongPage({
                 onToggleLike={isUnsavedDraft ? undefined : changeLike}
                 disableLibraryActions={isUnsavedDraft}
                 disableQueueAction={isUnsavedDraft}
+                topContent={renderMenuTopContent}
                 onViewArtist={
                   activeSong.artist.trim().toLowerCase() === "original"
                     ? undefined
@@ -396,6 +438,7 @@ export function SongPage({
                     addToQueue={onAddToQueue}
                     liked={liked}
                     onToggleLike={changeLike}
+                    topContent={renderMenuTopContent}
                     onViewArtist={() => onArtist(activeSong.artist)}
                     className="song-page-song-menu"
                   >{(close) => <>
@@ -426,7 +469,6 @@ export function SongPage({
             )
           }
           activeSong={activeSong}
-          onBack={onBack}
           displayedKey={displayedKey}
           keyNotes={keyNotes}
           tuning={tuning}
@@ -545,9 +587,9 @@ export function SongPage({
                 } as CSSProperties
               }
             >
-              {sheetReady && activeSong.sections?.length ? (
-                activeSong.sections.map((section, index) => {
-                  const info = isInfoSection(section, index, activeSong.sections!);
+              {sheetReady && resolvedSections.length ? (
+                resolvedSections.map((section, index) => {
+                  const info = isInfoSection(section, index, resolvedSections);
                   const label = section.name.trim();
                   return (
                     <section
@@ -558,7 +600,7 @@ export function SongPage({
                       {!info && label && (
                         <h3 className="song-section-label">
                           <span>{section.name}</span>
-                          {section.ltr && <LeftToRightArrow />}
+                          {direction === "rtl" && section.ltr && <LeftToRightIndicator />}
                         </h3>
                       )}
                       <SongLines
@@ -580,7 +622,7 @@ export function SongPage({
               ) : sheetReady ? (
                 <RawFallback raw={activeSong.raw_content} />
               ) : (
-                <p className="song-sheet-pending" role="status">Loading chords…</p>
+                <p className="song-sheet-pending" dir="ltr" role="status">Loading chords…</p>
               )}
             </div>
             <button
@@ -627,7 +669,7 @@ export function SongPage({
             />
           </div>}
           {!isUnsavedDraft && (
-            <section className="song-page-controls" aria-label="Song controls">
+            <section className="song-page-controls" aria-label="Song actions">
               <div className="song-page-actions">
                 <PlaylistPicker
                   trigger={<PlusIcon />}
@@ -639,6 +681,9 @@ export function SongPage({
               </div>
             </section>
           )}
+          <small className="app-version song-page-mobile-version" aria-label={`Version ${packageInfo.version}`}>
+            v{packageInfo.version}
+          </small>
         </div>
       </div>
       {shape && (
@@ -678,12 +723,19 @@ export function SongPage({
   );
 }
 
-/** Left-to-right reading mark drawn beside a Tab4U section title. */
-function LeftToRightArrow() {
+/** Subtle left-to-right chord-reading indicator drawn beside a Tab4U RTL section title. */
+function LeftToRightIndicator() {
   return (
-    <svg className="ltr-arrow" viewBox="0 0 34 12" aria-hidden="true">
-      <path d="M1 6h24" />
-      <path d="M19 1.5 32 6 19 10.5" />
-    </svg>
+    <span
+      className="song-section-ltr"
+      dir="ltr"
+      title="Read chords left to right"
+      aria-label="Read chords left to right"
+    >
+      <span>LTR</span>
+      <svg className="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">
+        <path d="M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25" />
+      </svg>
+    </span>
   );
 }

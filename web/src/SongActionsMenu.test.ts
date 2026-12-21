@@ -45,6 +45,20 @@ describe('song actions trigger', () => {
     expect(markup).toContain('class="song-actions-trigger"');
     expect(markup).not.toContain('<details');
   });
+
+  it('passes topContent ahead of standard actions inside ActionMenu', () => {
+    const element = SongActionsMenu({
+      song: { id: '1', title: 'Song', artist: 'Artist' },
+      playlists: [],
+      refreshLibrary: () => {},
+      onError: () => {},
+      addToQueue: () => {},
+      topContent: () => createElement('div', { className: 'song-action-font-size' }, 'Font size'),
+    });
+    const renderedItems = renderToStaticMarkup(element.props.children(() => {}));
+    expect(renderedItems).toContain('class="song-action-font-size"');
+    expect(renderedItems.indexOf('song-action-font-size')).toBeLessThan(renderedItems.indexOf('Add song to queue'));
+  });
 });
 
 describe('desktop menu placement', () => {

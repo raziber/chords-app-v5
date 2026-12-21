@@ -432,12 +432,22 @@ describe("scheduleStrumStroke", () => {
     expect(context.bufferSources).toHaveLength(1);
   });
 
-  it("schedules shorter, brighter, reverse-staggered synthesis for upstrokes", () => {
+  it("schedules shorter, brighter, reverse-staggered synthesis for upstrokes (including code 103)", () => {
     const context = new MockAudioContext();
     const destination = new MockNode();
     const noiseBuffer = context.createBuffer(1, 4096, 44_100);
 
-    const scheduled = scheduleStrumStroke(context, destination, "up", 2.0, {
+    const patternWith103 = normalizeStrummingPattern({
+      part: "Main",
+      denominator: 6,
+      bpm: 64,
+      is_triplet: false,
+      measures: [3, 202, 1, 103, 1, 101],
+    })!;
+    const slotFrom103 = flattenStrummingPattern(patternWith103)[3];
+    expect(slotFrom103.stroke).toBe("up");
+
+    const scheduled = scheduleStrumStroke(context, destination, slotFrom103.stroke, 2.0, {
       isBarDownbeat: false,
       slotDuration: 0.4,
       noiseBuffer,

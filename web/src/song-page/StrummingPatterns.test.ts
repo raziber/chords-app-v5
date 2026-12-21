@@ -170,6 +170,8 @@ describe("decodeStrumStroke", () => {
   it("maps observed and inferred UG stroke codes explicitly", () => {
     expect(decodeStrumStroke(STRUM_CODE.DOWN)).toBe("down");
     expect(decodeStrumStroke(STRUM_CODE.UP)).toBe("up");
+    expect(decodeStrumStroke(STRUM_CODE.UP_ALT)).toBe("up");
+    expect(decodeStrumStroke(103)).toBe("up");
     expect(decodeStrumStroke(STRUM_CODE.MUTED_DOWN)).toBe("muted-down");
     expect(decodeStrumStroke(2)).toBe("muted-down");
     expect(decodeStrumStroke(STRUM_CODE.ACCENTED_DOWN)).toBe("accented-down");
@@ -180,8 +182,8 @@ describe("decodeStrumStroke", () => {
     expect(decodeStrumStroke(STRUM_CODE.REST_MUTED)).toBe("rest");
   });
 
-  it("maps unrecognized codes (including 1001) and non-numeric values to unknown without throwing", () => {
-    for (const code of [0, 4, 102, 103, 999, 1001, -1, Number.NaN, null, undefined, "1"]) {
+  it("maps unrecognized codes (including 102 and 1001) and non-numeric values to unknown without throwing", () => {
+    for (const code of [0, 4, 102, 999, 1001, -1, Number.NaN, null, undefined, "1"]) {
       expect(decodeStrumStroke(code)).toBe("unknown");
     }
   });
@@ -542,6 +544,32 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     expect(
       markup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--single"><\/span>/g)?.length,
     ).toBe(4);
+  });
+
+  it("renders UG code 103 as a plain upstroke (Hallelujah pattern: >down, rest, down, up, down, up)", () => {
+    const hallelujahPattern: StrummingPattern = {
+      part: "Main Pattern",
+      denominator: 6,
+      bpm: 64,
+      is_triplet: false,
+      measures: [3, 202, 1, 103, 1, 101],
+    };
+    const normalized = normalizeStrummingPattern(hallelujahPattern)!;
+    const strokes = normalized.bars[0].beats.flatMap((beat) => beat.slots.map((slot) => slot.stroke));
+    expect(strokes).toEqual(["accented-down", "rest", "down", "up", "down", "up"]);
+
+    const markup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [hallelujahPattern],
+      }),
+    );
+
+    expect(markup).toContain(
+      'aria-label="Main Pattern strumming, 64 bpm: accented down, rest, down, up, down, up"',
+    );
+    expect(markup.match(/class="strumming-slot strumming-slot--up"/g)?.length).toBe(2);
+    expect(markup).not.toContain("strumming-pause-mark");
+    expect(markup).not.toContain("strumming-slot--unknown");
   });
 
   it("renders 8 sub-beat double beams for den16, distinct muted-down/accented/unknown-pause glyphs, and omits play for 0 bpm", () => {
