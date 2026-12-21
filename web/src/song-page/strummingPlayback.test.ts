@@ -506,7 +506,7 @@ describe("scheduleStrumStroke", () => {
     expect(paramValue(bandpass!.frequency.events[1])).toBe(1350);
   });
 
-  it("accents accented-down strokes by 1.3x compared to standard downstrokes", () => {
+  it("accents accented-down strokes by 1.9x compared to standard downstrokes", () => {
     const standard = new MockAudioContext();
     const accented = new MockAudioContext();
     const destination = new MockNode();
@@ -525,10 +525,10 @@ describe("scheduleStrumStroke", () => {
     expect(accented.oscillators).toHaveLength(7);
     const standardBodyPeak = paramValue(standard.gains[0].gain.events[1])!;
     const accentedBodyPeak = paramValue(accented.gains[0].gain.events[1])!;
-    expect(accentedBodyPeak).toBeCloseTo(standardBodyPeak * 1.3, 5);
+    expect(accentedBodyPeak).toBeCloseTo(standardBodyPeak * 1.9, 5);
     const standardNoisePeak = paramValue(standard.gains[standard.gains.length - 1].gain.events[1])!;
     const accentedNoisePeak = paramValue(accented.gains[accented.gains.length - 1].gain.events[1])!;
-    expect(accentedNoisePeak).toBeCloseTo(standardNoisePeak * 1.3, 5);
+    expect(accentedNoisePeak).toBeCloseTo(standardNoisePeak * 1.9, 5);
   });
 
   it("accents beat 1 slightly compared to non-downbeat slots", () => {
@@ -549,7 +549,7 @@ describe("scheduleStrumStroke", () => {
 
     const normalPeak = paramValue(unaccented.gains[0].gain.events[1])!;
     const accentPeak = paramValue(accented.gains[0].gain.events[1])!;
-    expect(accentPeak).toBeCloseTo(normalPeak * 1.25, 5);
+    expect(accentPeak).toBeCloseTo(normalPeak * 1.1, 5);
   });
 });
 

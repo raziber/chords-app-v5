@@ -19,15 +19,15 @@
  * - Zero external audio assets; all strokes are synthesized via WebAudio.
  * - Downstrokes (`1`) combine a warm low-mid body thump, 6 staggered low-to-high damped
  *   string plucks, and a bandpass-filtered noise sweep rising low-to-high; accented downstrokes
- *   (`3`) boost gain (`1.3x`).
+ *   (`3`) boost gain (`1.9x`).
  * - Upstrokes (`101`) use shorter, brighter, reverse-staggered upper-string plucks and a
- *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.3x`) and
+ *   brighter descending noise sweep; accented upstrokes (`1101`) boost gain (`1.9x`) and
  *   top-end presence.
  * - Rests (`202`, `201`, `203`) and pauses (`2`) schedule silence (no audio nodes).
  * - Muted downstrokes (`muted-down`) and unrecognized stroke codes (`unknown`) synthesize a
  *   percussive guitar chuck (damped palm thump plus a snappy mid-high muted-string noise burst,
  *   with no ringing string oscillators).
- * - Beat 1 of each bar receives a subtle accent (`1.25x`).
+ * - Beat 1 of each bar receives a subtle accent (`1.1x`).
  * - Master gain (`MASTER_GAIN_LEVEL = 1.15`) and a protective soft-knee dynamics compressor
  *   (`COMPRESSOR_CONFIG`) keep loudness balanced with the metronome while preventing clipping.
  * - Lookahead scheduling (`setInterval` + `AudioContext.currentTime`) keeps audio rock-steady
@@ -304,12 +304,12 @@ export function scheduleStrumStroke(
   if (stroke === "rest" || stroke === "pause" || stroke === "unknown") return false;
 
   const noiseBuffer = options.noiseBuffer ?? getContextAudioBus(context).noiseBuffer;
-  const accent = options.isBarDownbeat ? 1.25 : 1.0;
+  const accent = options.isBarDownbeat ? 1.1 : 1.0;
   const slotDuration = Math.max(0.05, options.slotDuration);
   const noiseOffset = ((options.strokeCounter ?? 0) * 0.037) % (NOISE_BUFFER_SECONDS * 0.5);
 
   if (stroke === "down" || stroke === "accented-down") {
-    const downAccent = stroke === "accented-down" ? accent * 1.3 : accent;
+    const downAccent = stroke === "accented-down" ? accent * 1.9 : accent;
     const spread = Math.min(0.036, slotDuration * 0.45);
     scheduleBodyThump(context, destination, when, {
       startHz: 165,
@@ -338,7 +338,7 @@ export function scheduleStrumStroke(
 
   if (stroke === "up" || stroke === "accented-up") {
     const isAccented = stroke === "accented-up";
-    const upAccent = isAccented ? accent * 1.3 : accent;
+    const upAccent = isAccented ? accent * 1.9 : accent;
     const spread = Math.min(0.024, slotDuration * 0.35);
     scheduleBodyThump(context, destination, when, {
       startHz: 220,
