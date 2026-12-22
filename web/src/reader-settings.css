@@ -167,6 +167,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  unicode-bidi: plaintext;
 }
 
 .settings-preview-controls {
@@ -232,24 +233,6 @@
   max-width: none;
   margin: 0;
   padding: 2px 0 0;
-}
-
-/* Honor every live heading font, heading size, heading gap, and accent preference inside the preview. */
-.settings-preview-card .sheet.sheet h3.song-section-label,
-.settings-preview-card .sheet.sheet[dir='rtl'] h3.song-section-label {
-  font-family: var(--heading-font-family, var(--font-ui));
-  font-size: var(--heading-font-size, 12px);
-  margin: 0 0 var(--heading-gap, 12px);
-  line-height: 1.15;
-}
-
-.settings-preview-card .sheet.sheet section.song-section {
-  margin-bottom: 0;
-}
-
-.settings-preview-card .sheet.sheet section.song-section:last-child .song-lines > :last-child:not(:has(.measured-row)),
-.settings-preview-card .sheet.sheet section.song-section:last-child .song-lines > :last-child .measured-row:last-child {
-  margin-bottom: 4px;
 }
 
 .settings-preview-card .sheet .chords button {

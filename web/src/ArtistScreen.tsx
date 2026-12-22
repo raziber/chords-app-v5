@@ -5,6 +5,7 @@ import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { groupSongResults, songGroupKey } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { normalizedSourceUrl } from './songIdentity';
 import { useSongListView } from './songListView';
 import type { ArtistSongsResponse, Playlist, SavedArtist, Song } from './types';
@@ -180,10 +181,10 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
     {!loading && !error && songs.length === 0 && <p className="artist-empty">{emptyMessage}</p>}
     {songList.controls}
     {!loading && songs.length > 0 && songList.songs.length === 0 && <p className="artist-empty">No songs match the current filters.</p>}
-    <div className="song-list">{visibleGroups.map(group => { const song = group.primary; return <div className="song-result" key={songGroupKey(song)}>
+    <div className="song-list">{visibleGroups.map(group => { const song = group.primary; return <SwipeableSongRow className="song-result" key={songGroupKey(song)} onSwipeQueue={() => addToQueue(song)}>
       <SongCard song={song} openSong={() => openSong(song, songList.songs, source)} openArtist={openArtist}/>
       <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={group.variants.slice(1)} openVersion={version => openSong(version, songList.songs, source)}/>
-    </div>; })}</div>
+    </SwipeableSongRow>; })}</div>
     <InfiniteScrollTrigger hasMore={Boolean(nextToken && !partial)} isLoading={loadingMore || retryingSources} onLoad={() => void loadMore()}/>
   </section>;
 }

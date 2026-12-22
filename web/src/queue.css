@@ -348,15 +348,28 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
+  width: 22px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-token, 4px);
+  background: transparent;
   color: var(--subtle, #5e6678);
   font-size: 14px;
   line-height: 1;
+  cursor: grab;
   user-select: none;
 }
 
-.queue-row:hover .queue-drag-handle {
+.queue-row:hover .queue-drag-handle,
+.queue-history-row:hover .queue-drag-handle,
+.queue-drag-handle:focus-visible {
   color: var(--muted, #8e96a8);
+}
+
+.queue-up-next-list.is-drop-end {
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--amber-accent, var(--accent));
 }
 
 .queue-row-actions {
@@ -396,6 +409,11 @@
   color: #ffb4aa;
 }
 
+.queue-icon-btn.queue-add-btn:hover:not(:disabled) {
+  background: var(--accent-surface, rgba(232, 168, 87, 0.14));
+  color: var(--amber-bright, var(--accent));
+}
+
 .queue-icon-btn:disabled {
   opacity: 0.25;
   cursor: default;
@@ -409,6 +427,13 @@
   font-size: 13px;
   line-height: 1.45;
   text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.queue-empty.is-drop-active {
+  border-color: var(--amber-accent, var(--accent));
+  background: var(--accent-surface, rgba(232, 168, 87, 0.12));
+  color: var(--amber-bright, var(--accent));
 }
 
 /* Recently played: strictly vertical and compact (no horizontal scroll). */
@@ -427,9 +452,25 @@
   min-width: 0;
 }
 
+.queue-history-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px 2px 6px;
+  border-radius: var(--radius-control, 6px);
+  border: 1px solid transparent;
+  cursor: grab;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.queue-history-row.is-dragging {
+  opacity: 0.45;
+}
+
 .queue-history-item {
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 6px 4px;
 }
 
 .queue-history-item .cover {
@@ -442,7 +483,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .queue-row:hover,
-  .queue-history-item:hover {
+  .queue-history-row:hover {
     background: var(--surface-hover, #191d28);
   }
 }

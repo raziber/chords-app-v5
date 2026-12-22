@@ -10,6 +10,7 @@ import { groupSongResults, songGroupKey } from './SearchScreen';
 import { movePlaylistGroupKey, serializePlaylistGroupOrder } from './playlistOrder';
 import { ActionMenu, SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import './search-library.css';
@@ -191,7 +192,7 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
       </div>}
       {publishedUserSongs.length > 0 && <div className="library-song-group">
         {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Saved</h3><i>{publishedUserSongs.length}</i></div>}
-        <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu">{close => <button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); deleteUserSong(song); }}>Delete song</button>}</SongActionsMenu></div>)}</div>
+        <div className="song-list">{publishedUserSongs.map((song) => <SwipeableSongRow key={song.id} className="library-song" onSwipeQueue={() => addToQueue(song)}><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu">{close => <button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); deleteUserSong(song); }}>Delete song</button>}</SongActionsMenu></SwipeableSongRow>)}</div>
       </div>}
     </section>}
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
@@ -304,8 +305,10 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
 }
 
 function PlaylistSong({ playlist, song, groupKey, queue, otherVersions, openSong, openArtist, addToQueue, removeSong, pending, playlists, refreshLibrary, onError, selecting, selected, toggleSelected, reorderEnabled, dragSource, dragTarget, dragTargetAfter, onDragStart, onDragEnd, onDragOver, index, count, moveGroup }: { playlist: Playlist; song: Song; groupKey: string; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selecting: boolean; selected: boolean; toggleSelected: () => void; reorderEnabled: boolean; dragSource: boolean; dragTarget: boolean; dragTargetAfter: boolean; onDragStart: () => void; onDragEnd: () => void; onDragOver: (after: boolean) => void; index: number; count: number; moveGroup: (from: number, to: number) => void }) {
-  return <div
+  return <SwipeableSongRow
     className={`library-song${selecting ? ' selecting' : ''}${reorderEnabled ? ' reordering' : ''}${dragSource ? ' drag-source' : ''}${dragTarget ? ` drag-target insert-${dragTargetAfter ? 'after' : 'before'}` : ''}`}
+    onSwipeQueue={() => addToQueue(song)}
+    disabled={selecting || reorderEnabled}
     draggable={reorderEnabled && !pending}
     onDragStart={event => { event.dataTransfer.setData('text/plain', groupKey); onDragStart(); }}
     onDragEnd={onDragEnd}
@@ -320,7 +323,7 @@ function PlaylistSong({ playlist, song, groupKey, queue, otherVersions, openSong
     {selecting && <input className="bulk-song-select" type="checkbox" checked={selected} onChange={toggleSelected} aria-label={`Select ${song.title}`}/>}
     <SongCard song={song} openSong={() => selecting ? toggleSelected() : openSong(song, queue, playlist.name)} openArtist={openArtist}/>
     {!selecting && !reorderEnabled && <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => playlist.can_edit === false ? null : <button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu>}
-  </div>;
+  </SwipeableSongRow>;
 }
 
 function PlaylistSharingDialog({ playlist, close, save, openShared }: { playlist: Playlist; close: () => void; save: (settings: { visibility: 'private' | 'link' | 'public'; edit_permission: 'owner' | 'whitelist' | 'link' | 'anyone'; editor_ids?: string[] }) => Promise<Playlist>; openShared: (shareId: string) => void }) {

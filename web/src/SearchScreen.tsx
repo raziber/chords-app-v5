@@ -10,6 +10,7 @@ import { mergeUniqueSongs, normalizedSourceUrl, songIdentity } from './songIdent
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { SongCover } from './SongCover';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, Song } from './types';
 import './search-library.css';
@@ -243,7 +244,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
 }
 
 function HomeSongRow({ song, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: { song: Song; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
-  return <div className="library-song"><SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} className="playlist-song-menu"/></div>;
+  return <SwipeableSongRow className="library-song" onSwipeQueue={() => addToQueue(song)}><SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} className="playlist-song-menu"/></SwipeableSongRow>;
 }
 
 function TopResultCard({ group, openSong, openArtist }: { group: SongResultGroup; openSong: (song: Song) => void; openArtist: (artist: string) => void }) {
@@ -261,8 +262,8 @@ export function SearchSongCard({ group, openSong, openArtist, addToQueue, playli
   const song = group.primary;
   const source = song.search_source === 'ultimate-guitar' ? 'Ultimate Guitar' : song.search_source === 'tab4u' ? 'Tab4U' : undefined;
   const otherVersions = group.variants.slice(1);
-  return <div className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`}>
+  return <SwipeableSongRow className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`} onSwipeQueue={() => addToQueue(song)}>
     <SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/>
     <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong}>{close => <>{source && <strong>Source: {source}</strong>}<button type="button" className="song-action-artist" onClick={() => { close(); openArtist(song.artist); }}>View artist</button></>}</SongActionsMenu>
-  </div>;
+  </SwipeableSongRow>;
 }

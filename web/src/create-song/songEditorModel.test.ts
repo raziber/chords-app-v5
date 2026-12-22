@@ -1499,23 +1499,27 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     };
     expect(editorBodyFromSong(legacyRawWithRtlSections)).toBe(mixedBody);
 
-    // Parses canonical `->`/`<-`, legacy `>`/`<`, and unicode arrows while ignoring bare markers.
+    // Parses canonical `->`/`<-`, reversed `>-`/`-<`, legacy `>`/`<`, and unicode arrows while ignoring bare markers.
     const parsed = parseSongEditorBody(
-      '[Intro ->]\nAm  G\n\n[Bridge <-]\nDm  A\n\n[Legacy Ltr >]\nC   G\n\n[Legacy Rtl <]\nF   G\n\n[מעבר →]\nF   E\n\n[סיום ←]\nE   Am\n\n[->]\n[<-]\nPlain line',
+      '[Intro ->]\nAm  G\n\n[Bridge <-]\nDm  A\n\n[פתיחה >-]\nEm  D\n\n[סיום -<]\nG   Em\n\n[Legacy Ltr >]\nC   G\n\n[Legacy Rtl <]\nF   G\n\n[מעבר →]\nF   E\n\n[סיום ←]\nE   Am\n\n[->]\n[<-]\n[>-]\n[-<]\nPlain line',
     );
     expect(parsed[0]).toMatchObject({ name: 'Intro', direction: 'ltr', ltr: true });
     expect(parsed[1]).toMatchObject({ name: 'Bridge', direction: 'rtl' });
-    expect(parsed[2]).toMatchObject({ name: 'Legacy Ltr', direction: 'ltr', ltr: true });
-    expect(parsed[3]).toMatchObject({ name: 'Legacy Rtl', direction: 'rtl' });
-    expect(parsed[4]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
-    expect(parsed[5]).toMatchObject({ name: 'סיום', direction: 'rtl' });
+    expect(parsed[2]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parsed[3]).toMatchObject({ name: 'סיום', direction: 'rtl' });
+    expect(parsed[4]).toMatchObject({ name: 'Legacy Ltr', direction: 'ltr', ltr: true });
+    expect(parsed[5]).toMatchObject({ name: 'Legacy Rtl', direction: 'rtl' });
+    expect(parsed[6]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
+    expect(parsed[7]).toMatchObject({ name: 'סיום', direction: 'rtl' });
 
-    // `insertSectionAtCursor` supports explicit direction options and trailing canonical/legacy/unicode suffixes.
+    // `insertSectionAtCursor` supports explicit direction options and trailing canonical/reversed/legacy/unicode suffixes.
     expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { direction: 'ltr' }).value).toBe('[פתיחה ->]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Bridge', { direction: 'rtl' }).value).toBe('[Bridge <-]\n');
     expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { ltr: true }).value).toBe('[פתיחה ->]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Intro ->').value).toBe('[Intro ->]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Intro <-').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה >-').value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה -<').value).toBe('[פתיחה <-]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Intro >').value).toBe('[Intro ->]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Intro <').value).toBe('[Intro <-]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Intro →').value).toBe('[Intro ->]\n');

@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { partitionQueueForDisplay, QueueSheet, resolveQueueDropIndex } from './QueueSheet';
+import {
+  partitionQueueForDisplay,
+  QueueSheet,
+  resolveQueueDropIndex,
+  resolveQueueHistoryDropIndex,
+  resolveQueueKeyboardReorder,
+} from './QueueSheet';
 import type { SongQueue } from '../songQueue';
 import type { Song } from '../types';
 
@@ -63,6 +69,20 @@ describe('QueueSheet data helpers', () => {
     expect(resolveQueueDropIndex(2, 2, false, 1, 3)).toBe(2);
     expect(resolveQueueDropIndex(2, 0, false, 1, 3)).toBe(1);
   });
+
+  it('resolves keyboard reorder and history drag-drop insertion indices', () => {
+    expect(resolveQueueKeyboardReorder('ArrowUp', 2, 1, 3)).toBe(1);
+    expect(resolveQueueKeyboardReorder('ArrowUp', 1, 1, 3)).toBeNull();
+    expect(resolveQueueKeyboardReorder('ArrowDown', 2, 1, 3)).toBe(3);
+    expect(resolveQueueKeyboardReorder('ArrowDown', 3, 1, 3)).toBeNull();
+    expect(resolveQueueKeyboardReorder('Enter', 2, 1, 3)).toBeNull();
+
+    // Queue: [0: Current, 1: A, 2: B] -> minIndex = 1, maxInsertIndex = 3
+    expect(resolveQueueHistoryDropIndex(1, false, 1, 3)).toBe(1);
+    expect(resolveQueueHistoryDropIndex(1, true, 1, 3)).toBe(2);
+    expect(resolveQueueHistoryDropIndex(2, true, 1, 3)).toBe(3);
+    expect(resolveQueueHistoryDropIndex(0, false, 1, 3)).toBe(1);
+  });
 });
 
 describe('QueueSheet redesigned UI and CSS', () => {
@@ -100,21 +120,26 @@ describe('QueueSheet redesigned UI and CSS', () => {
     expect(markup).toContain('<strong>Blackbird</strong>');
     expect(markup).toContain('aria-label="Remove Blackbird"');
 
-    // Up Next section with drag-and-drop and accessible up/down/remove/clear controls
+    // Up Next section uses drag-and-drop plus keyboard drag handle without visible up/down arrow buttons
     expect(markup).toContain('<h3 id="queue-up-next-title">Up next</h3>');
     expect(markup).toContain('class="queue-clear-btn">Clear</button>');
     expect(markup).toContain('class="queue-up-next-list"');
     expect(markup).toContain('draggable="true"');
     expect(markup).toContain('class="queue-drag-handle"');
-    expect(markup).toMatch(/aria-label="Move Hallelujah up"[^>]*disabled=""/);
-    expect(markup).not.toMatch(/aria-label="Move Hallelujah down"[^>]*disabled=""/);
-    expect(markup).not.toMatch(/aria-label="Move Wish You Were Here up"[^>]*disabled=""/);
-    expect(markup).toMatch(/aria-label="Move Wish You Were Here down"[^>]*disabled=""/);
+    expect(markup).toContain('aria-label="Reorder Hallelujah, use Up or Down arrow keys"');
+    expect(markup).toContain('aria-label="Reorder Wish You Were Here, use Up or Down arrow keys"');
+    expect(markup).not.toContain('Move Hallelujah up');
+    expect(markup).not.toContain('Move Hallelujah down');
+    expect(markup).not.toContain('Move Wish You Were Here up');
+    expect(markup).not.toContain('Move Wish You Were Here down');
     expect(markup).toContain('aria-label="Remove Hallelujah"');
 
-    // Recently played vertical list, newest first
+    // Recently played vertical list, newest first, draggable with one-tap Add to queue button
     expect(markup).toContain('<h3 id="queue-history-title">Recently played</h3>');
     expect(markup).toContain('class="queue-history-list"');
+    expect(markup).toContain('class="queue-history-row" draggable="true"');
+    expect(markup).toContain('aria-label="Add Jolene to queue"');
+    expect(markup).toContain('aria-label="Add Fast Car to queue"');
     expect(markup.indexOf('Jolene')).toBeLessThan(markup.indexOf('Fast Car'));
 
     // Section order: Now Playing -> Up Next -> Recently Played

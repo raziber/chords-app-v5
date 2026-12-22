@@ -69,6 +69,7 @@ type Props = {
   onAddToQueue: (song: Song) => void;
   onQueueMove: (index: number) => void;
   onQueueHistory: (index: number) => void;
+  onQueueAddFromHistory?: (historyIndex: number, targetIndex?: number) => void;
   onQueueRemove: (index: number) => void;
   onQueueReorder: (from: number, to: number) => void;
   onQueueClear: () => void;
@@ -101,6 +102,7 @@ export function SongPage({
   onAddToQueue,
   onQueueMove,
   onQueueHistory,
+  onQueueAddFromHistory,
   onQueueRemove,
   onQueueReorder,
   onQueueClear,
@@ -726,6 +728,13 @@ export function SongPage({
           }}
           remove={onQueueRemove}
           reorder={onQueueReorder}
+          addFromHistory={
+            onQueueAddFromHistory ??
+            ((historyIndex) => {
+              const item = queue.history[historyIndex];
+              if (item) onAddToQueue(item);
+            })
+          }
           clear={() => {
             onQueueClear();
             setQueueOpen(false);

@@ -18,8 +18,8 @@
 .tab-lyrics{height:var(--lyrics-font-size,15px);color:#f4f3ec}
 .tab-caption{margin:0;color:#d5d8cc;font-size:var(--lyrics-font-size,15px);line-height:1.25;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .tab-repeat{justify-self:start;color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.04em}
-.sheet .chords{height:var(--chord-font-size,15px);line-height:1;font-size:var(--chord-font-size,15px)}.sheet[dir='ltr'] .chords{font-weight:400}
-.sheet .measured-row,.sheet .chorded-line:not(:has(.measured-row)),.sheet .song-lines>pre,.sheet .song-lines>.tab-staff,.sheet .empty-line{margin:0 0 var(--line-gap,14px)}
+.sheet.sheet .chords{height:var(--chord-font-size,15px);line-height:1;font-size:var(--chord-font-size,15px)}.sheet[dir='ltr'] .chords{font-weight:400}
+.sheet .measured-row,.sheet .chorded-line:not(:has(.measured-row)),.sheet .song-lines>pre,.sheet .song-lines>.chords,.sheet .song-lines>.tab-staff,.sheet .empty-line{margin:0 0 var(--line-gap,14px)}
 /* The last line of a section uses the after-section gap instead of adding it to the line gap. */
 .sheet.sheet .song-lines>:last-child:not(:has(.measured-row)),.sheet.sheet .song-lines>:last-child .measured-row:last-child{margin-bottom:var(--section-end-gap,26px)}
 .sheet .chorded-line .chords:has(+ pre){margin-bottom:var(--chord-lyric-gap,6px)}

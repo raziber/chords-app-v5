@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, removeSongFromQueue, reorderQueuedSong, restoreQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, insertHistorySongIntoQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, removeSongFromQueue, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -79,5 +79,41 @@ describe('song queue', () => {
     expect(cleaned.currentIndex).toBe(1);
     expect(cleaned.history.map(item => item.id)).toEqual(['d']);
     expect(cleaned.fallbackSongs.map(item => item.id)).toEqual(['e']);
+  });
+  it('appends or inserts recently played songs into Up Next without displacing Now Playing', () => {
+    const base = {
+      songs: [song('now'), song('u1'), song('u2')],
+      currentIndex: 0,
+      source: 'Playlist',
+      history: [song('h1'), song('h2')],
+      fallbackSongs: [],
+    };
+    // Appends to end when targetIndex is omitted.
+    const appended = insertHistorySongIntoQueue(base, 1);
+    expect(appended.songs.map(item => item.id)).toEqual(['now', 'u1', 'u2', 'h2']);
+    expect(appended.currentIndex).toBe(0);
+    expect(appended.history.map(item => item.id)).toEqual(['h1', 'h2']);
+
+    // Deduplicates on repeated append.
+    expect(insertHistorySongIntoQueue(appended, 1)).toBe(appended);
+
+    // Inserts at a specific drag-drop slot in Up Next and clamps above Now Playing.
+    const insertedMiddle = insertHistorySongIntoQueue(base, 0, 2);
+    expect(insertedMiddle.songs.map(item => item.id)).toEqual(['now', 'u1', 'h1', 'u2']);
+
+    const clampedAfterNow = insertHistorySongIntoQueue(base, 0, 0);
+    expect(clampedAfterNow.songs.map(item => item.id)).toEqual(['now', 'h1', 'u1', 'u2']);
+
+    // Reorders if the history song is already in Up Next and dropped at a different position.
+    const movedExisting = insertHistorySongIntoQueue(appended, 1, 1);
+    expect(movedExisting.songs.map(item => item.id)).toEqual(['now', 'h2', 'u1', 'u2']);
+
+    // Works when queue is completely empty.
+    const fromEmpty = insertHistorySongIntoQueue(
+      { songs: [], currentIndex: -1, source: '', history: [song('h1')], fallbackSongs: [] },
+      0,
+    );
+    expect(fromEmpty.songs.map(item => item.id)).toEqual(['h1']);
+    expect(fromEmpty.currentIndex).toBe(-1);
   });
 });

@@ -6,7 +6,7 @@
  * immediately reflect how song sheets will look on mobile and desktop.
  */
 import { useState, type CSSProperties } from 'react';
-import { AccentSetting, readableAccent } from './accent';
+import { AccentSetting, accentCssVariables } from './accent';
 import { isDemo } from './api';
 import {
   fontOptions,
@@ -93,16 +93,16 @@ export const SETTINGS_PREVIEW_SAMPLES: Record<FontScript, PreviewSongSample> = {
           {
             type: 'chords',
             chords: [
-              { chord: 'Am', position: 0 },
-              { chord: 'F', position: 12 },
+              { chord: 'F', position: 8 },
+              { chord: 'Am', position: 19 },
             ],
           },
           { type: 'lyrics', text: 'ירח של נייר מעל הרחוב' },
           {
             type: 'chords',
             chords: [
-              { chord: 'C', position: 0 },
-              { chord: 'G', position: 14 },
+              { chord: 'G', position: 6 },
+              { chord: 'C', position: 20 },
             ],
           },
           { type: 'lyrics', text: 'וקצב שקט מוצא את הטוב' },
@@ -114,9 +114,9 @@ export const SETTINGS_PREVIEW_SAMPLES: Record<FontScript, PreviewSongSample> = {
           {
             type: 'chords',
             chords: [
-              { chord: 'F', position: 0 },
-              { chord: 'C', position: 10 },
-              { chord: 'G', position: 18 },
+              { chord: 'G', position: 2 },
+              { chord: 'C', position: 12 },
+              { chord: 'F', position: 22 },
             ],
           },
           { type: 'lyrics', text: 'הופכים את החדר לשיר אחד' },
@@ -150,7 +150,6 @@ export function appearancePreviewVariables(
   displayPreferences: ReaderDisplayPreferences,
   headingFont: SongFont,
 ): CSSProperties {
-  const effectiveAccent = readableAccent(accent);
   return {
     '--lyrics-font-size': `${displayPreferences.lyrics}px`,
     '--chord-font-size': `${displayPreferences.chords}px`,
@@ -160,12 +159,7 @@ export function appearancePreviewVariables(
     '--section-end-gap': `${displayPreferences.sectionEnd}px`,
     '--heading-font-size': `${displayPreferences.heading}px`,
     '--heading-font-family': songFontFamily[headingFont],
-    '--accent': effectiveAccent,
-    '--amber-accent': effectiveAccent,
-    '--amber-bright': effectiveAccent,
-    '--accent-muted': `color-mix(in srgb, ${effectiveAccent} 85%, white)`,
-    '--accent-border': `color-mix(in srgb, ${effectiveAccent} 55%, #08090c)`,
-    '--accent-surface': `color-mix(in srgb, ${effectiveAccent} 16%, #14171f)`,
+    ...accentCssVariables(accent),
   } as CSSProperties;
 }
 
@@ -224,7 +218,7 @@ export function SettingsScreen({
               <div className="settings-preview-toolbar">
                 <div className="settings-preview-heading">
                   <span className="settings-preview-eyebrow">Live preview</span>
-                  <strong>{sample.title}</strong>
+                  <strong dir={direction}>{sample.title}</strong>
                 </div>
                 <div className="settings-preview-controls">
                   <div

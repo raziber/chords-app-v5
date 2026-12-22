@@ -54,9 +54,50 @@ body,
 }
 
 :root {
+  color-scheme: dark;
   font-family: var(--font-ui);
   color: var(--ink);
   background: var(--canvas);
+}
+
+/* Subtle dark rounded scrollbars across the page and all scroll containers. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: rgba(255, 255, 255, 0.36);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 body {
@@ -530,7 +571,7 @@ main {
   min-height: 18px;
   padding: 0 6px;
   border-radius: var(--radius-token);
-  background: rgba(232, 168, 87, 0.09);
+  background: color-mix(in srgb, var(--amber-accent) 9%, transparent);
   color: var(--amber-bright);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1122,7 +1163,17 @@ main:has(.song-page-layout) .app-header {
 
 .sheet.sheet section.song-section,
 .sheet section.song-section {
-  margin: 0 0 16px;
+  margin: 0 0 var(--section-end-gap, 26px);
+}
+
+.sheet.sheet section.song-section:last-child,
+.sheet section.song-section:last-child {
+  margin-bottom: 0;
+}
+
+.sheet.sheet section.song-section .song-lines > :last-child:not(:has(.measured-row)),
+.sheet.sheet section.song-section .song-lines > :last-child .measured-row:last-child {
+  margin-bottom: 0;
 }
 
 .song-section {
@@ -1140,19 +1191,21 @@ main:has(.song-page-layout) .app-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 7px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  margin: 0 0 var(--heading-gap, 12px);
+  font-family: var(--heading-font-family, var(--font-mono));
+  font-size: var(--heading-font-size, 12px);
   font-weight: 600;
+  line-height: 1.15;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
+  font-synthesis: weight;
 }
 
 .sheet.sheet[dir="rtl"] h3,
 .sheet[dir="rtl"] h3.song-section-label {
   font-family: var(--heading-font-family, "Assistant", var(--font-ui));
-  font-size: 13px;
+  font-size: var(--heading-font-size, 12px);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0;
@@ -1282,7 +1335,7 @@ main:has(.song-page-layout) .app-header {
 .song-section--chorus {
   border-inline-start-width: 3px;
   border-inline-start-color: var(--amber-accent);
-  background: rgba(232, 168, 87, 0.055);
+  background: color-mix(in srgb, var(--amber-accent) 6%, transparent);
   padding-inline-start: 15px;
 }
 
@@ -1924,16 +1977,16 @@ main .nav > button {
   .song-page-rail .song-chord-strip .chord-token {
     padding: 4px 9px;
     border-radius: var(--radius-token);
-    background: rgba(232, 168, 87, 0.09);
-    border: 1px solid rgba(232, 168, 87, 0.18);
+    background: color-mix(in srgb, var(--amber-accent) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--amber-accent) 18%, transparent);
     font-size: 13px;
     line-height: 1.3;
   }
 
   .song-page-rail .song-chord-strip .chord-token:hover {
     color: #fff4e4;
-    background: rgba(232, 168, 87, 0.22);
-    border-color: rgba(232, 168, 87, 0.45);
+    background: color-mix(in srgb, var(--amber-accent) 22%, transparent);
+    border-color: color-mix(in srgb, var(--amber-accent) 45%, transparent);
   }
 
   .song-page-rail .song-chord-strip .chord-token[aria-expanded="true"],

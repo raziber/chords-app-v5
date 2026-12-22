@@ -10,10 +10,10 @@ const BRIDGE = /\b(bridge|middle\s*8)\b|גשר/i;
 const MEASURE = /\b(intro|outro|instrumental|interlude|solo|riff|ending|break)\b|פתיחה|סיום|נגינה/i;
 
 const SECTION_HEADER_LINE = /^\s*\[(?!tab\b|\/tab\b|ch\b|\/ch\b)([^\[\]]{1,80})\]\s*$/;
-const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:->|>|→|⟶)$/;
-const SECTION_RTL_SUFFIX = /^(.+?)\s*(?:<-|<|←|⟵)$/;
-const SECTION_DIRECTION_SUFFIX = /\s*(?:->|<-|>|<|→|←|⟶|⟵)\s*$/;
-const BARE_DIRECTION_MARKER = /^(?:->|<-|>|<|→|←|⟶|⟵)$/;
+const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:->|>-|>|→|⟶)$/;
+const SECTION_RTL_SUFFIX = /^(.+?)\s*(?:<-|-<|<|←|⟵)$/;
+const SECTION_DIRECTION_SUFFIX = /\s*(?:->|>-|<-|-<|>|<|→|←|⟶|⟵)\s*$/;
+const BARE_DIRECTION_MARKER = /^(?:->|>-|<-|-<|>|<|→|←|⟶|⟵)$/;
 const CHORD_TOKEN =
   /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
 const UG_CHORD_TAG = /\[ch\](.*?)\[\/ch\]/g;
@@ -43,7 +43,7 @@ export function sectionDirectionIndicator(
   return explicit && explicit !== songDir ? explicit : undefined;
 }
 
-/** Detects a trailing direction arrow suffix (`->`, `<-`, `>`, `<`, `→`, `←`) on a raw section name. */
+/** Detects a trailing direction arrow suffix (`->`, `<-`, `>-`, `-<`, `>`, `<`, `→`, `←`) on a raw section name. */
 export function extractSectionDirectionSuffix(value: string): SectionDirection | undefined {
   const trimmed = value.trim().replace(/^\[+|\]+$/g, '').trim();
   if (!trimmed || BARE_DIRECTION_MARKER.test(trimmed)) return undefined;
@@ -54,7 +54,7 @@ export function extractSectionDirectionSuffix(value: string): SectionDirection |
 
 /**
  * Parses a standalone `[Section]`, `[Section ->]`, or `[Section <-]` header line.
- * Accepts legacy `>`/`<` and unicode arrow markers on parse.
+ * Accepts reversed ASCII (`>-` as LTR, `-<` as RTL), legacy `>`/`<`, and unicode arrow markers on parse.
  * Returns null for non-header lines, bare markers, and standalone bracketed chord tokens.
  */
 export function parseSectionHeader(line: string): ParsedSectionHeader | null {

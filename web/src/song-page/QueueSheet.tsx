@@ -1,11 +1,11 @@
 /**
  * Accessible, responsive Queue overlay: bottom sheet on mobile, docked panel on desktop.
  *
- * Separates Now Playing, reorderable Up Next (drag-and-drop plus up/down controls),
- * and vertical compact Recently Played with zero horizontal scrolling.
+ * Separates Now Playing, drag-reorderable Up Next (with keyboard handle reordering),
+ * and vertical compact Recently Played with drag-to-queue and one-tap append controls.
  */
 import { useEffect, useRef, useState } from "react";
-import { CloseIcon, DownIcon, UpIcon } from "../icons";
+import { CloseIcon, PlusIcon } from "../icons";
 import { lockPageScroll } from "../SongActionsMenu";
 import { SongCover } from "../SongCover";
 import type { SongQueue } from "../songQueue";
@@ -20,6 +20,14 @@ export type QueueDisplaySections = {
   recentlyPlayed: QueueIndexedSong[];
   minReorderIndex: number;
 };
+
+type QueueDragSource =
+  | { kind: "up-next"; index: number }
+  | { kind: "history"; index: number };
+
+type QueueDropTarget =
+  | { kind: "row"; index: number; after: boolean }
+  | { kind: "list-end" };
 
 /** Splits queue state into Now Playing, Up Next, and newest-first Recently Played. */
 export function partitionQueueForDisplay(queue: SongQueue): QueueDisplaySections {
@@ -54,12 +62,42 @@ export function resolveQueueDropIndex(
   return Math.max(minIndex, Math.min(maxIndex, destination));
 }
 
+/**
+ * Computes the insertion index when dropping a Recently Played song before or
+ * after an Up Next row, clamped to `[minIndex, maxInsertIndex]`.
+ */
+export function resolveQueueHistoryDropIndex(
+  targetIndex: number,
+  placeAfter: boolean,
+  minIndex: number,
+  maxInsertIndex: number,
+): number {
+  const destination = placeAfter ? targetIndex + 1 : targetIndex;
+  return Math.max(minIndex, Math.min(maxInsertIndex, destination));
+}
+
+/** Computes the next index for keyboard arrow reordering within `[minIndex, maxIndex]`. */
+export function resolveQueueKeyboardReorder(
+  key: string,
+  index: number,
+  minIndex: number,
+  maxIndex: number,
+): number | null {
+  if (key === "ArrowUp" && index > minIndex) return index - 1;
+  if (key === "ArrowDown" && index < maxIndex) return index + 1;
+  return null;
+}
+
+const sameQueueSong = (left: Song, right: Song) =>
+  left.id === right.id && left.source_url === right.source_url;
+
 export function QueueSheet({
   queue,
   move,
   restore,
   remove,
   reorder,
+  addFromHistory,
   clear,
   close,
 }: {
@@ -68,16 +106,19 @@ export function QueueSheet({
   restore: (index: number) => void;
   remove: (index: number) => void;
   reorder: (from: number, to: number) => void;
+  addFromHistory?: (historyIndex: number, targetIndex?: number) => void;
   clear: () => void;
   close: () => void;
 }) {
   const { nowPlaying, upNext, recentlyPlayed, minReorderIndex } =
     partitionQueueForDisplay(queue);
   const [closing, setClosing] = useState(false);
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ index: number; after: boolean } | null>(null);
+  const [dragSource, setDragSource] = useState<QueueDragSource | null>(null);
+  const [dropTarget, setDropTarget] = useState<QueueDropTarget | null>(null);
   const closingRef = useRef(false);
   const sheet = useRef<HTMLElement>(null);
+  const handleRefs = useRef(new Map<number, HTMLButtonElement>());
+  const pendingFocusIndex = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   const dismiss = (afterClose: () => void = close) => {
@@ -90,6 +131,13 @@ export function QueueSheet({
     setClosing(true);
     timer.current = setTimeout(afterClose, 200);
   };
+
+  useEffect(() => {
+    if (pendingFocusIndex.current === null) return;
+    const target = handleRefs.current.get(pendingFocusIndex.current);
+    pendingFocusIndex.current = null;
+    target?.focus();
+  }, [queue.songs]);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -135,14 +183,72 @@ export function QueueSheet({
   }, []);
 
   const clearDragState = () => {
-    setDraggedIndex(null);
+    setDragSource(null);
     setDropTarget(null);
+  };
+
+  const commitRowDrop = (targetIndex: number, after: boolean) => {
+    if (!dragSource) return;
+    if (dragSource.kind === "up-next") {
+      const target = resolveQueueDropIndex(
+        dragSource.index,
+        targetIndex,
+        after,
+        minReorderIndex,
+        queue.songs.length - 1,
+      );
+      clearDragState();
+      if (target !== dragSource.index) reorder(dragSource.index, target);
+      return;
+    }
+    const historySong = queue.history[dragSource.index];
+    const existingIndex = historySong
+      ? queue.songs.findIndex((item) => sameQueueSong(item, historySong))
+      : -1;
+    const destination =
+      existingIndex >= minReorderIndex
+        ? resolveQueueDropIndex(
+            existingIndex,
+            targetIndex,
+            after,
+            minReorderIndex,
+            queue.songs.length - 1,
+          )
+        : resolveQueueHistoryDropIndex(targetIndex, after, minReorderIndex, queue.songs.length);
+    const historyIndex = dragSource.index;
+    clearDragState();
+    addFromHistory?.(historyIndex, destination);
+  };
+
+  const commitListEndDrop = () => {
+    if (dragSource?.kind !== "history") {
+      clearDragState();
+      return;
+    }
+    const historyIndex = dragSource.index;
+    clearDragState();
+    addFromHistory?.(historyIndex);
+  };
+
+  const handleKeyboardReorder = (key: string, index: number) => {
+    const nextIndex = resolveQueueKeyboardReorder(
+      key,
+      index,
+      minReorderIndex,
+      queue.songs.length - 1,
+    );
+    if (nextIndex === null) return false;
+    pendingFocusIndex.current = nextIndex;
+    reorder(index, nextIndex);
+    return true;
   };
 
   const canClearUpNext = upNext.length > 0 || (nowPlaying !== null && queue.fallbackSongs.length > 0);
   const subtitle = queue.source && queue.source !== "Queue" && queue.source !== "Your queue"
     ? queue.source
     : undefined;
+  const draggingHistory = dragSource?.kind === "history";
+  const isDropEnd = dropTarget?.kind === "list-end";
 
   return (
     <div
@@ -211,7 +317,23 @@ export function QueueSheet({
             </section>
           )}
 
-          <section className="queue-section" aria-labelledby="queue-up-next-title">
+          <section
+            className="queue-section"
+            aria-labelledby="queue-up-next-title"
+            onDragOver={(event) => {
+              if (!draggingHistory) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+              if (event.target === event.currentTarget) {
+                setDropTarget({ kind: "list-end" });
+              }
+            }}
+            onDrop={(event) => {
+              if (!draggingHistory) return;
+              event.preventDefault();
+              commitListEndDrop();
+            }}
+          >
             <div className="queue-section-head">
               <div className="queue-section-label">
                 <h3 id="queue-up-next-title">Up next</h3>
@@ -225,65 +347,107 @@ export function QueueSheet({
             </div>
 
             {upNext.length === 0 ? (
-              <div className="queue-empty">
-                {nowPlaying
-                  ? "No songs queued next. Use the menu on any song to add it here."
-                  : "Your queue is empty. Use the menu on any song to add it to Up next."}
+              <div
+                className={`queue-empty${draggingHistory && isDropEnd ? " is-drop-active" : ""}`}
+                onDragOver={(event) => {
+                  if (!draggingHistory) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.dataTransfer.dropEffect = "copy";
+                  setDropTarget({ kind: "list-end" });
+                }}
+                onDrop={(event) => {
+                  if (!draggingHistory) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  commitListEndDrop();
+                }}
+              >
+                {draggingHistory
+                  ? "Drop here to add to Up next."
+                  : nowPlaying
+                    ? "No songs queued next. Use the menu on any song to add it here."
+                    : "Your queue is empty. Use the menu on any song to add it to Up next."}
               </div>
             ) : (
-              <ol className="queue-up-next-list">
-                {upNext.map(({ song, index }, offset) => {
+              <ol className={`queue-up-next-list${draggingHistory && isDropEnd ? " is-drop-end" : ""}`}>
+                {upNext.map(({ song, index }) => {
                   const canDrag = upNext.length > 1;
-                  const isDragging = draggedIndex === index;
+                  const isDragging = dragSource?.kind === "up-next" && dragSource.index === index;
+                  const isSelfTarget = isDragging;
                   const isDropBefore =
-                    dropTarget?.index === index && !dropTarget.after && draggedIndex !== index;
+                    dropTarget?.kind === "row" &&
+                    dropTarget.index === index &&
+                    !dropTarget.after &&
+                    !isSelfTarget;
                   const isDropAfter =
-                    dropTarget?.index === index && dropTarget.after && draggedIndex !== index;
+                    dropTarget?.kind === "row" &&
+                    dropTarget.index === index &&
+                    dropTarget.after &&
+                    !isSelfTarget;
                   return (
                     <li
                       key={`${song.id}-${song.source_url ?? ""}-${index}`}
                       className={`queue-row${isDragging ? " is-dragging" : ""}${isDropBefore ? " is-drop-before" : ""}${isDropAfter ? " is-drop-after" : ""}`}
                       draggable={canDrag}
+                      onKeyDown={(event) => {
+                        if (!canDrag || !event.altKey) return;
+                        if (handleKeyboardReorder(event.key, index)) {
+                          event.preventDefault();
+                        }
+                      }}
                       onDragStart={(event) => {
                         if (!canDrag) return;
                         event.dataTransfer.effectAllowed = "move";
                         event.dataTransfer.setData("text/plain", String(index));
-                        setDraggedIndex(index);
+                        setDragSource({ kind: "up-next", index });
                         setDropTarget(null);
                       }}
                       onDragOver={(event) => {
-                        if (draggedIndex === null || draggedIndex === index) return;
+                        if (!dragSource) return;
+                        if (dragSource.kind === "up-next" && dragSource.index === index) return;
                         event.preventDefault();
-                        event.dataTransfer.dropEffect = "move";
+                        event.stopPropagation();
+                        event.dataTransfer.dropEffect =
+                          dragSource.kind === "history" ? "copy" : "move";
                         const bounds = event.currentTarget.getBoundingClientRect();
                         const after = event.clientY > bounds.top + bounds.height / 2;
                         setDropTarget((current) =>
-                          current?.index === index && current.after === after
+                          current?.kind === "row" &&
+                          current.index === index &&
+                          current.after === after
                             ? current
-                            : { index, after },
+                            : { kind: "row", index, after },
                         );
                       }}
                       onDrop={(event) => {
                         event.preventDefault();
-                        if (draggedIndex === null) return;
+                        event.stopPropagation();
+                        if (!dragSource) return;
                         const bounds = event.currentTarget.getBoundingClientRect();
                         const after = event.clientY > bounds.top + bounds.height / 2;
-                        const target = resolveQueueDropIndex(
-                          draggedIndex,
-                          index,
-                          after,
-                          minReorderIndex,
-                          queue.songs.length - 1,
-                        );
-                        clearDragState();
-                        if (target !== draggedIndex) reorder(draggedIndex, target);
+                        commitRowDrop(index, after);
                       }}
                       onDragEnd={clearDragState}
                     >
                       {canDrag && (
-                        <span className="queue-drag-handle" aria-hidden="true" title="Drag to reorder">
+                        <button
+                          type="button"
+                          ref={(node) => {
+                            if (node) handleRefs.current.set(index, node);
+                            else handleRefs.current.delete(index);
+                          }}
+                          className="queue-drag-handle"
+                          aria-label={`Reorder ${song.title}, use Up or Down arrow keys`}
+                          title="Drag or use Up/Down arrows to reorder"
+                          onKeyDown={(event) => {
+                            if (handleKeyboardReorder(event.key, index)) {
+                              event.preventDefault();
+                            }
+                          }}
+                        >
                           ⠿
-                        </span>
+                        </button>
                       )}
                       <button
                         type="button"
@@ -301,24 +465,6 @@ export function QueueSheet({
                         </span>
                       </button>
                       <div className="queue-row-actions">
-                        <button
-                          type="button"
-                          className="queue-icon-btn"
-                          aria-label={`Move ${song.title} up`}
-                          disabled={offset === 0}
-                          onClick={() => reorder(index, index - 1)}
-                        >
-                          <UpIcon />
-                        </button>
-                        <button
-                          type="button"
-                          className="queue-icon-btn"
-                          aria-label={`Move ${song.title} down`}
-                          disabled={offset === upNext.length - 1}
-                          onClick={() => reorder(index, index + 1)}
-                        >
-                          <DownIcon />
-                        </button>
                         <button
                           type="button"
                           className="queue-icon-btn queue-remove-btn"
@@ -344,25 +490,56 @@ export function QueueSheet({
                 </div>
               </div>
               <ul className="queue-history-list">
-                {recentlyPlayed.map(({ song, index }) => (
-                  <li key={`${song.id}-${song.source_url ?? ""}-${index}`}>
-                    <button
-                      type="button"
-                      className="queue-history-item"
-                      onClick={() => dismiss(() => restore(index))}
+                {recentlyPlayed.map(({ song, index }) => {
+                  const isDragging =
+                    dragSource?.kind === "history" && dragSource.index === index;
+                  return (
+                    <li
+                      key={`${song.id}-${song.source_url ?? ""}-${index}`}
+                      className={`queue-history-row${isDragging ? " is-dragging" : ""}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "copyMove";
+                        event.dataTransfer.setData("text/plain", `history:${index}`);
+                        setDragSource({ kind: "history", index });
+                        setDropTarget(null);
+                      }}
+                      onDragEnd={clearDragState}
                     >
-                      <SongCover
-                        title={song.title}
-                        artist={song.artist}
-                        url={song.album_cover_url}
-                      />
-                      <span className="queue-song-text">
-                        <strong>{song.title}</strong>
-                        <small>{song.artist}</small>
+                      <span
+                        className="queue-drag-handle"
+                        aria-hidden="true"
+                        title="Drag into queue"
+                      >
+                        ⠿
                       </span>
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        className="queue-history-item"
+                        onClick={() => dismiss(() => restore(index))}
+                      >
+                        <SongCover
+                          title={song.title}
+                          artist={song.artist}
+                          url={song.album_cover_url}
+                        />
+                        <span className="queue-song-text">
+                          <strong>{song.title}</strong>
+                          <small>{song.artist}</small>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="queue-icon-btn queue-add-btn"
+                        aria-label={`Add ${song.title} to queue`}
+                        title="Add to queue"
+                        onClick={() => addFromHistory?.(index)}
+                      >
+                        <PlusIcon />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

@@ -24,8 +24,22 @@ export function readableAccent(value: string): string {
   return `#${adjusted.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
+export function accentCssVariables(value: string): Record<string, string> {
+  const effectiveAccent = readableAccent(value);
+  return {
+    '--accent': effectiveAccent,
+    '--amber-accent': effectiveAccent,
+    '--amber-bright': effectiveAccent.toLowerCase() === DEFAULT_ACCENT ? '#f0b86e' : effectiveAccent,
+    '--accent-muted': `color-mix(in srgb, ${effectiveAccent} 85%, white)`,
+    '--accent-border': `color-mix(in srgb, ${effectiveAccent} 55%, #08090c)`,
+    '--accent-surface': `color-mix(in srgb, ${effectiveAccent} 16%, #14171f)`,
+  };
+}
+
 export function applyAccent(value: string): void {
-  document.documentElement.style.setProperty('--accent', readableAccent(value));
+  for (const [name, cssValue] of Object.entries(accentCssVariables(value))) {
+    document.documentElement.style.setProperty(name, cssValue);
+  }
   try { localStorage.setItem(ACCENT_STORAGE_KEY, value); } catch { /* The color still works for this session. */ }
 }
 

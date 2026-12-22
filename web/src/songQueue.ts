@@ -14,6 +14,29 @@ export function addSongToQueue(queue: SongQueue, song: Song): SongQueue {
   return { ...queue, songs: [...queue.songs, song], source: 'Your queue' };
 }
 
+/** Inserts a song from queue history into Up Next at `targetIndex`, or appends it to the end. */
+export function insertHistorySongIntoQueue(
+  queue: SongQueue,
+  historyIndex: number,
+  targetIndex?: number,
+): SongQueue {
+  if (historyIndex < 0 || historyIndex >= queue.history.length) return queue;
+  const song = queue.history[historyIndex];
+  const minIndex = queue.currentIndex >= 0 ? queue.currentIndex + 1 : 0;
+  const existing = queue.songs.findIndex(item => sameSong(item, song));
+  if (existing >= 0) {
+    if (targetIndex === undefined || existing === queue.currentIndex) return queue;
+    const clamped = Math.max(minIndex, Math.min(queue.songs.length - 1, targetIndex));
+    return reorderQueuedSong(queue, existing, clamped);
+  }
+  const insertAt = targetIndex === undefined
+    ? queue.songs.length
+    : Math.max(minIndex, Math.min(queue.songs.length, targetIndex));
+  const songs = [...queue.songs];
+  songs.splice(insertAt, 0, song);
+  return { ...queue, songs, source: 'Your queue' };
+}
+
 export const queueHasUpcoming = (queue: SongQueue): boolean => queue.currentIndex >= 0 && queue.currentIndex < queue.songs.length - 1;
 export const queueHasNext = (queue: SongQueue): boolean => queueHasUpcoming(queue) || queue.fallbackSongs.length > 0;
 export const queueNeedsFallback = (queue: SongQueue): boolean => queue.songs.length === 0 || (queue.currentIndex >= 0 && !queueHasNext(queue));

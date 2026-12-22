@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractSectionDirectionSuffix,
   formatSectionHeader,
   isInfoSection,
   parseSectionHeader,
@@ -120,7 +121,15 @@ describe('song section rails', () => {
     expect(parseSectionHeader('[פתיחה ->]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
     expect(parseSectionHeader('[פתיחה <-]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
 
-    // Legacy single-angle and unicode arrow markers are accepted on parse.
+    // Reversed ASCII (`>-` as LTR, `-<` as RTL), legacy single-angle, and unicode arrow markers are accepted on parse.
+    expect(parseSectionHeader('[פתיחה >-]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[פתיחה -<]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[Intro >-]')).toEqual({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[Bridge -<]')).toEqual({ name: 'Bridge', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[פתיחה>-]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[פתיחה-<]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
+    expect(extractSectionDirectionSuffix('פתיחה >-')).toBe('ltr');
+    expect(extractSectionDirectionSuffix('פתיחה -<')).toBe('rtl');
     expect(parseSectionHeader('[Intro >]')).toEqual({ name: 'Intro', direction: 'ltr', ltr: true });
     expect(parseSectionHeader('[Intro <]')).toEqual({ name: 'Intro', direction: 'rtl', ltr: false });
     expect(parseSectionHeader('[פתיחה >]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
@@ -134,10 +143,14 @@ describe('song section rails', () => {
     expect(parseSectionHeader('[Am]')).toBeNull();
     expect(parseSectionHeader('[C ->]')).toBeNull();
     expect(parseSectionHeader('[Am <-]')).toBeNull();
+    expect(parseSectionHeader('[Am >-]')).toBeNull();
+    expect(parseSectionHeader('[C -<]')).toBeNull();
     expect(parseSectionHeader('[C >]')).toBeNull();
     expect(parseSectionHeader('[C <]')).toBeNull();
     expect(parseSectionHeader('[->]')).toBeNull();
     expect(parseSectionHeader('[<-]')).toBeNull();
+    expect(parseSectionHeader('[>-]')).toBeNull();
+    expect(parseSectionHeader('[-<]')).toBeNull();
     expect(parseSectionHeader('[>]')).toBeNull();
     expect(parseSectionHeader('[<]')).toBeNull();
     expect(parseSectionHeader('[→]')).toBeNull();
@@ -150,6 +163,10 @@ describe('song section rails', () => {
     expect(formatSectionHeader('Intro', 'rtl')).toBe('[Intro <-]');
     expect(formatSectionHeader('Intro', true)).toBe('[Intro ->]');
     expect(formatSectionHeader('Intro', false)).toBe('[Intro]');
+    expect(formatSectionHeader('[פתיחה >-]', false)).toBe('[פתיחה]');
+    expect(formatSectionHeader('[פתיחה -<]', false)).toBe('[פתיחה]');
+    expect(formatSectionHeader('[פתיחה >-]', 'ltr')).toBe('[פתיחה ->]');
+    expect(formatSectionHeader('[פתיחה -<]', 'rtl')).toBe('[פתיחה <-]');
     expect(formatSectionHeader('[פתיחה >]', false)).toBe('[פתיחה]');
     expect(formatSectionHeader('[פתיחה >]', 'ltr')).toBe('[פתיחה ->]');
     expect(formatSectionHeader('[פתיחה <]', 'rtl')).toBe('[פתיחה <-]');
