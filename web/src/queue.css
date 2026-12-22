@@ -136,7 +136,7 @@
 }
 
 .queue-close-btn {
-  display: grid;
+  display: none;
   place-items: center;
   flex: none;
   width: 36px;
@@ -554,6 +554,10 @@
 
   .queue-sheet-handle {
     display: none;
+  }
+
+  .queue-close-btn {
+    display: grid;
   }
 
   .queue-header {

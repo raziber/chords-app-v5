@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coverCropRect, isCoverDataUrl } from './coverImage';
-import { newStrummingPattern, nextStrumCode, nextStrumCursor, paintStrumSlot, resizeMeasures, slotsPerBar, strumKeyAction, StrummingPatternDialog, strummingSummary } from './StrummingEditor';
+import { handleStrumGridKey, newStrummingPattern, nextStrumCode, nextStrumCursor, paintStrumSlot, resizeMeasures, slotsPerBar, strumKeyAction, StrummingPatternDialog, strummingSummary, swallowStrumGridKeyUp } from './StrummingEditor';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { buildCreateSongInput, draftFromSong, EMPTY_SONG_DRAFT } from './songEditorModel';
@@ -82,5 +82,59 @@ describe('strumming dialog keyboard + playback', () => {
     expect(markup).toContain('Play pattern at 90 bpm');
     expect(markup).toContain('Space rest');
     expect(markup).toContain('is-cursor');
+    // One focusable grid container; slots are not buttons, so Space/Enter
+    // cannot activate anything.
+    expect(markup).toContain('role="grid"');
+    expect(markup).toContain('tabindex="0"');
+    expect(markup).not.toMatch(/<button[^>]*data-strum-slot/);
+    expect(markup).toContain('role="gridcell"');
+  });
+
+  it('captures handled grid keys so they never scroll, activate, or jump focus', () => {
+    const measures = Array(8).fill(202);
+    const fakeKey = (key: string, extra: object = {}) => {
+      const calls: string[] = [];
+      return {
+        event: {
+          key,
+          preventDefault: () => calls.push('preventDefault'),
+          stopPropagation: () => calls.push('stopPropagation'),
+          ...extra,
+        },
+        calls,
+      };
+    };
+    for (const [key, code] of [['ArrowDown', 1], ['ArrowUp', 101], [' ', 202], ['x', 2], ['d', 1]] as const) {
+      const { event, calls } = fakeKey(key);
+      const result = handleStrumGridKey(event, 2, measures);
+      expect(result?.measures[2]).toBe(code);
+      expect(result?.cursor).toBe(3);
+      expect(calls).toEqual(['preventDefault', 'stopPropagation']);
+    }
+    // Arrows only move the slot cursor.
+    const left = fakeKey('ArrowLeft');
+    expect(handleStrumGridKey(left.event, 2, measures)).toEqual({ measures, cursor: 1 });
+    expect(left.calls).toEqual(['preventDefault', 'stopPropagation']);
+    // Enter cycles in place + advances, captured (no button activation).
+    const enter = fakeKey('Enter');
+    const cycled = handleStrumGridKey(enter.event, 0, measures);
+    expect(cycled?.measures[0]).toBe(1);
+    expect(cycled?.cursor).toBe(1);
+    expect(enter.calls).toEqual(['preventDefault', 'stopPropagation']);
+    // Unhandled / modified keys pass through untouched (Tab, Escape, Cmd+C).
+    for (const [key, extra] of [['Tab', {}], ['Escape', {}], ['c', { metaKey: true }], ['q', {}]] as const) {
+      const { event, calls } = fakeKey(key, extra);
+      expect(handleStrumGridKey(event, 0, measures)).toBeNull();
+      expect(calls).toEqual([]);
+    }
+    // Space/Enter keyup is swallowed too, so release cannot click anything.
+    for (const key of [' ', 'Enter', 'ArrowDown']) {
+      const { event, calls } = fakeKey(key);
+      expect(swallowStrumGridKeyUp(event)).toBe(true);
+      expect(calls).toEqual(['preventDefault', 'stopPropagation']);
+    }
+    const tabUp = fakeKey('Tab');
+    expect(swallowStrumGridKeyUp(tabUp.event)).toBe(false);
+    expect(tabUp.calls).toEqual([]);
   });
 });

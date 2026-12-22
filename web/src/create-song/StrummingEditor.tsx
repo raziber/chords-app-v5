@@ -4,8 +4,11 @@
  * Patterns are edited one at a time in a dialog opened from the editor
  * toolbar; existing patterns show as a compact list with edit/remove.
  * A stroke palette acts as a brush: pick a stroke, then tap or drag across
- * slots to paint it. Keyboard: arrows move/write strokes (see
- * `strumKeyAction`), Space writes a rest; each write advances the cursor.
+ * slots to paint it. Keyboard: the grid is one focusable container (slots
+ * are not buttons, so Space/Enter cannot activate anything); handled keys
+ * are captured with preventDefault/stopPropagation, arrows move/write
+ * strokes (see `strumKeyAction`), Space writes a rest, and each write
+ * advances the cursor slot.
  * The pattern can be played back in the dialog at its effective BPM. Codes match the UG measure codes the reader renders
  * (202 rest, 1 down, 101 up, 3 accented down, 103 accented up, 2 muted).
  *
@@ -90,6 +93,81 @@ export function nextStrumCursor(current: number, action: StrumKeyAction, slotCou
   return Math.min(Math.max(current + delta, 0), Math.max(slotCount - 1, 0));
 }
 
+/** Minimal keyboard-event shape the grid handler needs (unit-testable). */
+export interface StrumGridKeyEvent {
+  key: string;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+}
+
+/**
+ * Handles one key press in the slot grid. Every handled key is fully
+ * captured (preventDefault + stopPropagation) so it never scrolls the
+ * dialog, activates a focused button, or moves DOM focus — it only writes
+ * a stroke / moves the slot cursor. Returns the next measures + cursor,
+ * or null for keys the grid does not handle (Tab, Escape, modifiers...).
+ */
+export function handleStrumGridKey(
+  event: StrumGridKeyEvent,
+  cursor: number,
+  measures: number[],
+): { measures: number[]; cursor: number } | null {
+  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+  const slotCount = measures.length;
+  const current = Math.min(Math.max(cursor, 0), Math.max(slotCount - 1, 0));
+  let result: { measures: number[]; cursor: number } | null = null;
+  if (event.key === 'Enter') {
+    result = {
+      measures: paintStrumSlot(measures, current, nextStrumCode(measures[current] ?? 202)),
+      cursor: nextStrumCursor(current, { type: 'write', code: 202 }, slotCount),
+    };
+  } else if (event.key === 'Backspace' || event.key === 'Delete') {
+    result = {
+      measures: paintStrumSlot(measures, current, 202),
+      cursor: Math.max(current - 1, 0),
+    };
+  } else if (event.key === 'Home') {
+    result = { measures, cursor: 0 };
+  } else if (event.key === 'End') {
+    result = { measures, cursor: Math.max(slotCount - 1, 0) };
+  } else {
+    const action = strumKeyAction(event.key, event.shiftKey);
+    if (action) {
+      result = {
+        measures: action.type === 'write' ? paintStrumSlot(measures, current, action.code) : measures,
+        cursor: nextStrumCursor(current, action, slotCount),
+      };
+    }
+  }
+  if (!result) return null;
+  event.preventDefault();
+  event.stopPropagation();
+  return result;
+}
+
+/**
+ * Swallows keyup for grid-handled keys so a Space/Enter release can never
+ * activate a button (the grid itself is a plain focusable container).
+ */
+export function swallowStrumGridKeyUp(event: StrumGridKeyEvent): boolean {
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  const handled =
+    event.key === 'Enter' ||
+    event.key === 'Backspace' ||
+    event.key === 'Delete' ||
+    event.key === 'Home' ||
+    event.key === 'End' ||
+    strumKeyAction(event.key, event.shiftKey) !== null;
+  if (!handled) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
 /** Compact glyph summary of a pattern for list rows, e.g. ">↓ – ↓ ↑". */
 export function strummingSummary(pattern: StrummingPattern): string {
   return pattern.measures.map((code) => STRUM_GLYPHS[code]?.glyph ?? '–').join(' ');
@@ -148,18 +226,18 @@ export function StrummingPatternDialog({
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
-  const slotRefs = useRef(new Map<number, HTMLButtonElement>());
+  const gridRef = useRef<HTMLDivElement>(null);
   const playbackRef = useRef<StrummingPlaybackController | null>(null);
   const playingRef = useRef(false);
   const paintingRef = useRef(false);
-  const paintedRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const perBar = slotsPerBar(pattern.denominator, pattern.is_triplet);
   const bars = Math.max(1, Math.round(pattern.measures.length / perBar));
   const overridesBpm = pattern.bpm != null;
 
   useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus();
+    // Focus the grid so pattern keys work immediately, not the part input.
+    gridRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -211,35 +289,29 @@ export function StrummingPatternDialog({
 
   const startPaint = (event: ReactPointerEvent, slotIndex: number) => {
     if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
     paintingRef.current = true;
-    paintedRef.current = true;
+    setCursor(slotIndex);
+    gridRef.current?.focus({ preventScroll: true });
     paint(slotIndex);
   };
   const movePaint = (event: ReactPointerEvent) => {
     if (!paintingRef.current) return;
     const slotIndex = slotIndexFromPoint(event.clientX, event.clientY);
-    if (slotIndex !== null) paint(slotIndex);
+    if (slotIndex !== null) {
+      setCursor(slotIndex);
+      paint(slotIndex);
+    }
   };
   const endPaint = () => {
     paintingRef.current = false;
   };
 
-  const focusSlot = (index: number) => {
-    setCursor(index);
-    slotRefs.current.get(index)?.focus();
-  };
   const onGridKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const slotNode = (event.target as HTMLElement).closest<HTMLElement>('[data-strum-slot]');
-    if (!slotNode) return;
-    const action = strumKeyAction(event.key, event.shiftKey);
-    if (!action) return;
-    event.preventDefault();
-    const current = Number(slotNode.dataset.strumSlot);
-    if (action.type === 'write') {
-      onChange({ ...pattern, measures: paintStrumSlot(pattern.measures, current, action.code) });
-    }
-    focusSlot(nextStrumCursor(current, action, pattern.measures.length));
+    const result = handleStrumGridKey(event, cursor, pattern.measures);
+    if (!result) return;
+    setCursor(result.cursor);
+    if (result.measures !== pattern.measures) onChange({ ...pattern, measures: result.measures });
   };
 
   return (
@@ -359,45 +431,38 @@ export function StrummingPatternDialog({
           })}
         </div>
         <p className="strumming-dialog-hint">
-          Pick a stroke, then tap or drag to paint. Keyboard: click a slot, then ↓ down, ↑ up (Shift = accent), Space rest, X muted — each key writes and moves to the next slot. ←/→ move.
+          Pick a stroke, then tap or drag to paint. Keyboard: click the grid, then ↓ down, ↑ up (Shift = accent), Space rest, X muted, Enter cycles — each key writes and moves to the next slot. ←/→ move. Keys only affect the pattern.
         </p>
 
         <div
+          ref={gridRef}
           className="strumming-editor-grid"
           dir="ltr"
+          role="grid"
+          tabIndex={0}
+          aria-label={`Strumming slots, slot ${cursor + 1} of ${pattern.measures.length}. Arrow down writes a down stroke, arrow up an up stroke, space a rest; each key advances.`}
           style={{ gridTemplateColumns: `repeat(${perBar}, minmax(0, 1fr))` }}
           onPointerMove={movePaint}
           onPointerUp={endPaint}
           onPointerCancel={endPaint}
           onPointerLeave={endPaint}
           onKeyDown={onGridKeyDown}
+          onKeyUp={swallowStrumGridKeyUp}
         >
           {pattern.measures.map((code, slotIndex) => {
             const info = STRUM_GLYPHS[code] ?? STRUM_GLYPHS[202];
             return (
-              <button
+              <div
                 key={slotIndex}
-                ref={(node) => { if (node) slotRefs.current.set(slotIndex, node); else slotRefs.current.delete(slotIndex); }}
-                type="button"
+                role="gridcell"
+                aria-selected={slotIndex === cursor}
                 data-strum-slot={slotIndex}
                 className={`strumming-editor-slot${code === 202 ? ' is-rest' : ''}${slotIndex > 0 && slotIndex % perBar === 0 ? ' is-bar-start' : ''}${slotIndex === cursor ? ' is-cursor' : ''}${slotIndex === activeSlot ? ' is-playing' : ''}`}
-                onFocus={() => setCursor(slotIndex)}
-                aria-label={`Slot ${slotIndex + 1}: ${info.label}. Paint ${STRUM_GLYPHS[brush].label}, or press Enter to cycle.`}
+                aria-label={`Slot ${slotIndex + 1}: ${info.label}`}
                 onPointerDown={(event) => startPaint(event, slotIndex)}
-                onClick={() => {
-                  // Pointer painting already applied; keyboard activation cycles.
-                  if (paintedRef.current) {
-                    paintedRef.current = false;
-                    return;
-                  }
-                  onChange({
-                    ...pattern,
-                    measures: paintStrumSlot(pattern.measures, slotIndex, nextStrumCode(code)),
-                  });
-                }}
               >
                 {info.glyph}
-              </button>
+              </div>
             );
           })}
         </div>

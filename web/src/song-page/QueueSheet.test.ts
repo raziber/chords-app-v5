@@ -227,6 +227,11 @@ describe('QueueSheet redesigned UI and CSS', () => {
     // After a snap-back the sheet-in animation must not replay.
     expect(queueCss).toMatch(/\.queue-sheet\.is-sheet-settled\s*\{\s*animation:\s*none;\s*\}/);
     expect(queueCss).toContain('.queue-drag-ghost');
+    // No X close button on mobile (swipe/backdrop close); desktop keeps it.
+    expect(queueCss).toMatch(/\.queue-close-btn\s*\{[^}]*display:\s*none;/);
+    expect(queueCss).toMatch(
+      /@media \(min-width: 768px\)\s*\{[\s\S]*\.queue-close-btn\s*\{\s*display:\s*grid;\s*\}/,
+    );
     expect(queueCss).toContain('.queue-sheet.is-touch-dragging');
     expect(queueCss).not.toContain('overflow-x: auto');
     expect(songPageCss).not.toContain('.queue-history');

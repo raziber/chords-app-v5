@@ -915,17 +915,19 @@
 .strumming-brush-glyph { font-size: 17px; font-weight: 750; line-height: 1.1; }
 .strumming-brush-label { font-size: 10px; font-weight: 600; letter-spacing: .02em; text-align: center; }
 .strumming-dialog-hint { margin: 0; color: var(--muted, #8e96a8); font-size: 12px; }
-.strumming-editor-grid { display: grid; gap: 6px; touch-action: none; }
+.strumming-editor-grid { display: grid; gap: 6px; touch-action: none; outline: none; border-radius: 12px; }
+.strumming-editor-grid:focus-visible { outline: 2px solid var(--amber-accent, #e8a857); outline-offset: 3px; }
 .strumming-editor-slot {
   min-height: 52px; border-radius: 10px; border: 1px solid var(--border-subtle, rgba(255,255,255,.1));
   background: var(--surface, #14171f); color: var(--amber-accent, #e8a857);
+  display: grid; place-items: center; cursor: pointer;
   font-size: 18px; font-weight: 750; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .strumming-editor-slot.is-rest { color: var(--muted, #8e96a8); font-weight: 400; }
 .strumming-editor-slot.is-bar-start { margin-left: 8px; }
 .strumming-editor-slot:active { transform: scale(.95); }
-.strumming-editor-slot:focus-visible { outline: 2px solid var(--amber-accent, #e8a857); outline-offset: 1px; }
 .strumming-editor-slot.is-cursor { border-color: var(--accent-border, rgba(232,168,87,.55)); }
+.strumming-editor-grid:focus .strumming-editor-slot.is-cursor { border-color: var(--amber-accent, #e8a857); box-shadow: inset 0 0 0 1px var(--amber-accent, #e8a857); }
 .strumming-editor-slot.is-playing { background: var(--accent-surface, rgba(232,168,87,.16)); border-color: var(--amber-accent, #e8a857); color: var(--amber-bright, #f2c078); }
 .strumming-play { min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--accent-border, rgba(232,168,87,.45)); color: var(--amber-bright, #f2c078); font-weight: 700; }
 .strumming-play.is-playing { background: var(--accent-surface, rgba(232,168,87,.16)); }
