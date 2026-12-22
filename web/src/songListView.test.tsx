@@ -18,6 +18,19 @@ describe('song list view', () => {
     expect(songs.map(song => song.id)).toEqual(['1', '2', '3']);
   });
 
+  it('flips direction and sorts by popularity with unknown votes last', () => {
+    const voted: Song[] = [
+      { id: '1', title: 'Zulu', artist: 'Beta', bpm: 120, votes: 10 },
+      { id: '2', title: 'Alpha', artist: 'Alpha', bpm: 90, votes: 500 },
+      { id: '3', title: 'Missing metadata', artist: 'Beta' },
+      { id: '4', title: 'Mid', artist: 'Beta', bpm: 100, votes: 0 },
+    ];
+    expect(filterAndSortSongs(voted, 'title', EMPTY_SONG_FILTERS, 'desc').map(song => song.id)).toEqual(['1', '3', '4', '2']);
+    expect(filterAndSortSongs(voted, 'bpm', EMPTY_SONG_FILTERS, 'desc').map(song => song.id)).toEqual(['1', '4', '2', '3']);
+    expect(filterAndSortSongs(voted, 'popularity', EMPTY_SONG_FILTERS).map(song => song.id)).toEqual(['2', '1', '4', '3']);
+    expect(filterAndSortSongs(voted, 'popularity', EMPTY_SONG_FILTERS, 'asc').map(song => song.id)).toEqual(['4', '1', '2', '3']);
+  });
+
   it('combines exact metadata filters case-insensitively', () => {
     expect(filterAndSortSongs(songs, 'default', { ...EMPTY_SONG_FILTERS, artist: ' beta ', key: 'g', tuning: 'STANDARD' }).map(song => song.id)).toEqual(['1']);
     expect(filterAndSortSongs(songs, 'artist', { ...EMPTY_SONG_FILTERS, artist: 'Beta' }).map(song => song.id)).toEqual(['3', '1']);

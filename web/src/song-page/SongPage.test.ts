@@ -354,6 +354,15 @@ describe('personal version menu actions', () => {
     expect(emberCss).toMatch(/\.song-page-rail \.song-page-hero\s*\{\s*display:\s*none;\s*\}/);
     expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*flex;/);
   });
+
+  it('maximizes song width on narrow screens with minimal edge padding', () => {
+    const mobile = songPageCss.slice(songPageCss.lastIndexOf('@media (max-width: 767px)'));
+    expect(mobile).toContain('--song-page-padding: 6px');
+    expect(mobile).toMatch(/\.song-page-body \{ padding-inline: 6px; \}/);
+    expect(mobile).toMatch(/\.sheet section\.song-section \{ padding-inline: 8px 6px; \}/);
+    expect(mobile).toMatch(/\.sheet section\.song-section--chorus \{ padding-inline-start: 7px; \}/);
+    expect(mobile).not.toContain('overflow-x: auto');
+  });
 });
 
 describe('queue history controls', () => {
