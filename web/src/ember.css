@@ -3081,6 +3081,13 @@ header.app-header::before {
   pointer-events: none;
 }
 
+/* The detached dismiss clone must never intercept taps: pointer-events on the
+   clone root alone is not enough if any descendant re-enables it. */
+.is-sheet-dismiss-clone,
+.is-sheet-dismiss-clone * {
+  pointer-events: none !important;
+}
+
 .is-sheet-settled {
   animation: none !important;
 }

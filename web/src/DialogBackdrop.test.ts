@@ -2,12 +2,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sheetDragOffset, shouldDismissDialogSheet, shouldSuppressDragClick } from './DialogBackdrop';
+import { claimSheetDragTouch } from './sheetDrag';
 import { transposeStepsLabel } from './song-page/SongHeader';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
 const backdropSource: string = readFileSync(new URL('./DialogBackdrop.tsx', import.meta.url), 'utf8');
 const strummingSource: string = readFileSync(new URL('./create-song/StrummingEditor.tsx', import.meta.url), 'utf8');
 const pickerSource: string = readFileSync(new URL('./PlaylistPicker.tsx', import.meta.url), 'utf8');
+const queueCss: string = readFileSync(new URL('./queue.css', import.meta.url), 'utf8');
+const queueSource: string = readFileSync(new URL('./song-page/QueueSheet.tsx', import.meta.url), 'utf8');
+const searchLibraryCss: string = readFileSync(new URL('./search-library.css', import.meta.url), 'utf8');
 
 describe('mobile dialog sheets', () => {
   it('dismisses on distance or downward flick, not on short slow drags', () => {
@@ -60,10 +64,57 @@ describe('mobile dialog sheets', () => {
     expect(emberCss).toMatch(/\.is-sheet-dismissing \{[^}]*pointer-events: none;/);
   });
 
+  it('dismiss clone subtree is fully non-interactive', () => {
+    // Regression: pointer-events:none on the clone root alone left the first
+    // tap after swipe-close dead while the clone animated out.
+    expect(backdropSource).toContain("clone.classList.add('is-sheet-dismiss-clone')");
+    expect(backdropSource).toContain('clone.inert = true');
+    expect(emberCss).toMatch(/\.is-sheet-dismiss-clone,\s*\.is-sheet-dismiss-clone \* \{[^}]*pointer-events: none !important;/);
+    // Drag-click suppression must not eat a real tap on a connected element.
+    expect(backdropSource).toContain("target.closest('.is-sheet-dismiss-clone')");
+  });
+
+  it('queue and actions closing backdrops are tap-transparent', () => {
+    expect(queueCss).toMatch(/\.modal-backdrop\.queue-backdrop\.is-closing \{[^}]*pointer-events: none;/);
+    expect(queueCss).toMatch(/\.modal-backdrop\.queue-backdrop\.is-closing \* \{[^}]*pointer-events: none !important;/);
+    expect(queueSource).toContain('backdropRef.current?.classList.add("is-closing")');
+    expect(searchLibraryCss).toMatch(/\.is-closing \.song-actions-backdrop\{[^}]*pointer-events:none\}/);
+    expect(searchLibraryCss).toMatch(/\.is-closing \.song-actions-panel \*\{pointer-events:none!important\}/);
+  });
+
   it('suppresses only the drag own click, never a later tap', () => {
     expect(shouldSuppressDragClick(1050, 1000, 1)).toBe(true);
     expect(shouldSuppressDragClick(1500, 1000, 1)).toBe(false);
     expect(shouldSuppressDragClick(1050, 1000, 0)).toBe(false);
+  });
+
+  it('claims drag touch gestures so Chrome does not swallow the next tap click', () => {
+    // Regression (reproduced in headless Chromium, mobile touch): after a
+    // swipe-close, a tap within ~250ms reached the chord button as
+    // pointer/touch events but Chrome synthesized no mousedown/click — it
+    // treated the unclaimed swipe as a scroll/fling and ate the tap.
+    // preventDefault on touchmove/touchend during a real drag fixes it.
+    const listeners = new Map<string, { handler: (e: TouchEvent) => void; options?: AddEventListenerOptions }>();
+    const element = {
+      addEventListener: (type: string, handler: (e: TouchEvent) => void, options?: AddEventListenerOptions) => listeners.set(type, { handler, options }),
+      removeEventListener: (type: string) => listeners.delete(type),
+    } as unknown as HTMLElement;
+    let moved = false;
+    const unclaim = claimSheetDragTouch(element, () => moved);
+    expect(listeners.get('touchmove')?.options).toEqual({ passive: false });
+    expect(listeners.get('touchend')?.options).toEqual({ passive: false });
+    const tapEnd = { preventDefault: () => { throw new Error('plain tap must not be claimed'); } } as unknown as TouchEvent;
+    listeners.get('touchend')!.handler(tapEnd);
+    moved = true;
+    let prevented = 0;
+    const dragEnd = { preventDefault: () => { prevented += 1; } } as unknown as TouchEvent;
+    listeners.get('touchmove')!.handler(dragEnd);
+    listeners.get('touchend')!.handler(dragEnd);
+    expect(prevented).toBe(2);
+    unclaim();
+    expect(listeners.size).toBe(0);
+    expect(backdropSource).toContain('claimSheetDragTouch(container');
+    expect(queueSource).toContain('claimSheetDragTouch(backdropRef.current');
   });
 
   it('routes strumming dialog and mobile playlist picker through the shared sheet', () => {
