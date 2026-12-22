@@ -202,11 +202,21 @@ describe('RTL song page CSS and fonts', () => {
     expect(songPageCss).not.toMatch(/\.song-page-artist\{[^}]*text-align:left/);
   });
 
-  it('styles the arrow-only LTR indicator compactly without pill chrome', () => {
-    const ltrIndicatorBlock = emberCss.match(/\.song-section-ltr\s*\{[^}]*\}/);
-    expect(ltrIndicatorBlock).not.toBeNull();
-    expect(ltrIndicatorBlock![0]).not.toMatch(/background|border|padding/);
-    expect(songPageCss).toContain('.ltr-arrow{display:block;flex:0 0 auto;width:12px;height:10px;overflow:visible}');
+  it('styles the bidirectional arrow-only direction indicators compactly without pill chrome', () => {
+    const directionIndicatorBlock = emberCss.match(
+      /\.song-section-ltr,\s*\.song-section-rtl\s*\{[^}]*\}/,
+    );
+    expect(directionIndicatorBlock).not.toBeNull();
+    expect(directionIndicatorBlock![0]).not.toMatch(/background|border|padding/);
+    expect(songPageCss).toContain(
+      '.song-section-ltr,.song-section-rtl{display:inline-flex;align-items:center;flex:0 0 auto;color:var(--muted,#a5a79e);opacity:.72}',
+    );
+    expect(songPageCss).toContain(
+      '.ltr-arrow,.rtl-arrow{display:block;flex:0 0 auto;width:12px;height:10px;overflow:visible}',
+    );
+    expect(songPageCss).toContain(
+      '.ltr-arrow path,.rtl-arrow path{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}',
+    );
     expect(songPageCss).not.toContain('width:34px');
   });
 });

@@ -23,23 +23,23 @@ describe('wide-screen content constraints and responsive grids', () => {
     expect(emberCss).toContain('--settings-max-width: 760px;');
   });
 
-  it('caps and centers desktop library, home, artist, playlist detail, and settings surfaces', () => {
+  it('caps and centers the unified desktop page shell and playlist detail surface', () => {
     expect(wideScreenBlock).not.toBe('');
     expect(wideScreenBlock).toMatch(
-      /\.library-screen,\s*\.artist-page,\s*\.home-stage > \.song-page-body\s*\{[^}]*max-width:\s*var\(--content-max-width\);[^}]*margin-inline:\s*auto;/,
+      /\.library-screen,\s*\.artist-page,\s*\.home-stage > \.song-page-body,\s*\.tuner-page,\s*\.create-song-page,\s*\.settings\s*\{[^}]*width:\s*100%;[^}]*max-width:\s*var\(--content-max-width\);[^}]*margin-inline:\s*auto;/,
     );
     expect(wideScreenBlock).toMatch(
-      /\.playlist-detail\s*\{[^}]*max-width:\s*var\(--list-max-width\);[^}]*margin-inline:\s*auto;/,
-    );
-    expect(wideScreenBlock).toMatch(
-      /\.settings\s*\{[^}]*max-width:\s*var\(--settings-max-width\);[^}]*margin-inline:\s*auto;/,
+      /\.playlist-detail\s*\{[^}]*width:\s*100%;[^}]*max-width:\s*var\(--list-max-width\);[^}]*margin-inline:\s*auto;/,
     );
   });
 
-  it('lays out library playlists and saved artists in a capped desktop grid while leaving mobile single-column', () => {
+  it('lays out library playlists in a two-column desktop grid and saved artists in a capped grid while leaving mobile single-column', () => {
     expect(searchLibraryCss).not.toMatch(/\.playlist-grid\s*\{[^}]*grid-template-columns/);
+    expect(emberCss).toMatch(
+      /\.library-screen \.playlist-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);\s*\}/,
+    );
     expect(wideScreenBlock).toMatch(
-      /\.library-screen \.playlist-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*320px\),\s*1fr\)\);[^}]*gap:\s*12px;/,
+      /\.library-screen \.playlist-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[^}]*gap:\s*14px;[^}]*align-items:\s*stretch;/,
     );
     expect(wideScreenBlock).toMatch(
       /\.library-screen \.playlist-card\s*\{[^}]*min-width:\s*0;[^}]*background:\s*var\(--surface\);[^}]*border:\s*1px solid var\(--border-subtle\);/,

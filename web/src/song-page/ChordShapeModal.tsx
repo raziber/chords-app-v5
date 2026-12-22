@@ -22,6 +22,9 @@ export function ShapeModal({
   const safeIndex = shapes.length ? Math.max(0, Math.min(index, shapes.length - 1)) : 0;
   const shape = shapes[safeIndex];
   const display = shape ? chordShapeDisplay(shape) : undefined;
+  const shapeName = shape?.name?.trim();
+  const fullName =
+    shapeName && shapeName.toLowerCase() !== title.trim().toLowerCase() ? shapeName : undefined;
   return (
     <DialogBackdrop close={close}>
       <div
@@ -34,7 +37,7 @@ export function ShapeModal({
         <CloseButton onClick={close} label="Close" />
         <p>CHORD</p>
         <h2>{title}</h2>
-        <small className="chord-full-name">{shape?.name || title}</small>
+        {fullName && <small className="chord-full-name">{fullName}</small>}
         <div className="chord-diagram-slot" aria-busy={loading && !display ? true : undefined}>
           {display ? (
             <ChordDiagram title={title} display={display} />

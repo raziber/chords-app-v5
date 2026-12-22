@@ -219,7 +219,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     <div className="home-dusk-glow" aria-hidden="true" />
     <div className="song-page-body">
     <div hidden={Boolean(selectedPlaylistId)}>
-    {!query.trim() && <div className="home-heading"><div><p>Chords</p><h1>Find a song and play.</h1></div></div>}
+    {!query.trim() && <div className="page-title home-heading"><h1>Find a song and play.</h1></div>}
     <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" recent />
     {!query.trim() && suggestedSongs.length > 0 && <section className="home-song-list" aria-labelledby="suggested-home-title"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><div className="song-list">{suggestedSongs.map(song => <HomeSongRow key={songIdentity(song)} song={song} openSong={item => openSong(item, suggestedSongs, 'Suggested')} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>

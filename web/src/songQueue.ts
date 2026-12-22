@@ -79,6 +79,17 @@ export function removeQueuedSong(queue: SongQueue, index: number): SongQueue {
   return { ...queue, songs, currentIndex };
 }
 
+/** Removes all occurrences of a deleted song from active queue, history, and fallback list. */
+export function removeSongFromQueue(queue: SongQueue, songId: string): SongQueue {
+  const history = queue.history.filter(item => item.id !== songId);
+  const fallbackSongs = queue.fallbackSongs.filter(item => item.id !== songId);
+  let next: SongQueue = { ...queue, history, fallbackSongs };
+  for (let index = next.songs.length - 1; index >= 0; index -= 1) {
+    if (next.songs[index].id === songId) next = removeQueuedSong(next, index);
+  }
+  return next;
+}
+
 export function reorderQueuedSong(queue: SongQueue, from: number, to: number): SongQueue {
   if (from < 0 || to < 0 || from >= queue.songs.length || to >= queue.songs.length || from === to) return queue;
   const songs = [...queue.songs], [moved] = songs.splice(from, 1); songs.splice(to, 0, moved);

@@ -3,22 +3,51 @@
  * so direction indicators and collapsible info blocks stay identical across views.
  */
 import type { ReactNode } from "react";
+import type { SectionDirection } from "../types";
+
+/** Compact directional arrow glyph used by section headings and editor controls. */
+export function DirectionArrow({ direction }: { direction: SectionDirection }) {
+  const isLtr = direction === "ltr";
+  return (
+    <svg
+      className={isLtr ? "ltr-arrow" : "rtl-arrow"}
+      viewBox="0 0 12 10"
+      aria-hidden="true"
+    >
+      <path
+        d={
+          isLtr
+            ? "M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25"
+            : "M10.5 5h-9M4.75 1.75 1.5 5 4.75 8.25"
+        }
+      />
+    </svg>
+  );
+}
+
+/**
+ * Subtle chord-reading direction arrow drawn beside a section title when the
+ * section's chord direction differs from the song's overall reading direction.
+ */
+export function SectionDirectionIndicator({ direction }: { direction: SectionDirection }) {
+  const isLtr = direction === "ltr";
+  const label = isLtr ? "Read chords left to right" : "Read chords right to left";
+  return (
+    <span
+      className={isLtr ? "song-section-ltr" : "song-section-rtl"}
+      dir="ltr"
+      role="img"
+      title={label}
+      aria-label={label}
+    >
+      <DirectionArrow direction={direction} />
+    </span>
+  );
+}
 
 /** Subtle left-to-right chord-reading arrow drawn beside an LTR section title inside an RTL song. */
 export function LeftToRightIndicator() {
-  return (
-    <span
-      className="song-section-ltr"
-      dir="ltr"
-      role="img"
-      title="Read chords left to right"
-      aria-label="Read chords left to right"
-    >
-      <svg className="ltr-arrow" viewBox="0 0 12 10" aria-hidden="true">
-        <path d="M1.5 5h9M7.25 1.75 10.5 5 7.25 8.25" />
-      </svg>
-    </span>
-  );
+  return <SectionDirectionIndicator direction="ltr" />;
 }
 
 /**

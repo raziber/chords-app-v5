@@ -1,8 +1,8 @@
 /** Song page transformations, parsing, and display helpers. */
 import { transposeChord } from "../music";
-import { formatSectionHeader, isInfoSection, parseSectionHeader } from "./sectionStyle";
+import { formatSectionHeader, isInfoSection, parseSectionHeader, sectionDirection } from "./sectionStyle";
 import { prepareReaderLines } from "./tabParse";
-import type { ChordShape, Instrument, Line, Song } from "../types";
+import type { ChordShape, Instrument, Line, SectionDirection, Song } from "../types";
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -73,7 +73,7 @@ export function songDirection(song: Song): "rtl" | "ltr" {
 
 export function editableSongText(song: Song): string {
   if (song.raw_content) {
-    return applySectionLtrMarkersToRaw(song.raw_content, song.sections ?? []);
+    return applySectionDirectionMarkersToRaw(song.raw_content, song.sections ?? []);
   }
   const sections = song.sections ?? [];
   return sections
@@ -95,23 +95,24 @@ export function editableSongText(song: Song): string {
       if (isInfoSection(section, index, sections) || !section.name.trim()) {
         return renderedLines.join("\n");
       }
-      return [formatSectionHeader(section.name, Boolean(section.ltr)), ...renderedLines].join("\n");
+      return [formatSectionHeader(section.name, sectionDirection(section)), ...renderedLines].join("\n");
     })
     .join("\n");
 }
 
 /**
- * Ensures raw editor text reflects `ltr: true` flags from `sections` by adding ` >`
- * to matching unmarked section headers, leaving already-marked or non-LTR headers untouched.
+ * Ensures raw editor text reflects explicit section direction flags (`direction`
+ * or legacy `ltr: true`) from `sections` by adding ` ->` or ` <-` to matching
+ * unmarked section headers, leaving already-marked headers untouched.
  */
-export function applySectionLtrMarkersToRaw(
+export function applySectionDirectionMarkersToRaw(
   raw: string,
-  sections: readonly { name: string; ltr?: boolean; kind?: string }[],
+  sections: readonly { name: string; direction?: SectionDirection; ltr?: boolean; kind?: string }[],
 ): string {
   const namedSections = sections.filter(
     (section, index) => !isInfoSection(section, index, sections) && Boolean(section.name.trim()),
   );
-  if (!namedSections.some((section) => section.ltr === true)) return raw;
+  if (!namedSections.some((section) => sectionDirection(section) !== undefined)) return raw;
 
   let namedIndex = 0;
   let changed = false;
@@ -120,18 +121,21 @@ export function applySectionLtrMarkersToRaw(
     if (!parsed) return line;
     const expected = namedSections[namedIndex];
     namedIndex += 1;
+    const expectedDir = expected ? sectionDirection(expected) : undefined;
     if (
-      expected?.ltr === true &&
-      !parsed.ltr &&
+      expectedDir &&
+      !parsed.direction &&
       expected.name.trim().toLowerCase() === parsed.name.toLowerCase()
     ) {
       changed = true;
-      return line.replace(/\[[^\[\]]{1,80}\]/, formatSectionHeader(parsed.name, true));
+      return line.replace(/\[[^\[\]]{1,80}\]/, formatSectionHeader(parsed.name, expectedDir));
     }
     return line;
   });
   return changed ? lines.join("\n") : raw;
 }
+
+export const applySectionLtrMarkersToRaw = applySectionDirectionMarkersToRaw;
 
 const personalChordPattern =
   /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
@@ -139,7 +143,7 @@ const personalChordPattern =
 /** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
 export function sectionsFromPersonalText(value: string): NonNullable<Song["sections"]> {
   const sections: NonNullable<Song["sections"]> = [];
-  let section: { name: string; lines: Line[]; kind?: "info"; ltr?: boolean } = {
+  let section: { name: string; lines: Line[]; kind?: "info"; direction?: SectionDirection } = {
     name: "Verse",
     lines: [],
   };
@@ -158,7 +162,8 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       sections.push({
         name: asInfo ? "" : section.name,
         ...(asInfo ? { kind: "info" as const } : {}),
-        ...(!asInfo && section.ltr ? { ltr: true } : {}),
+        ...(!asInfo && section.direction ? { direction: section.direction } : {}),
+        ...(!asInfo && section.direction === "ltr" ? { ltr: true } : {}),
         lines,
       });
     }
@@ -169,7 +174,7 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       flush(!explicitSection);
       section = {
         name: parsedHeader.name,
-        ...(parsedHeader.ltr ? { ltr: true } : {}),
+        ...(parsedHeader.direction ? { direction: parsedHeader.direction } : {}),
         lines: [],
       };
       explicitSection = true;

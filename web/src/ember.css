@@ -83,7 +83,6 @@ textarea:focus-visible {
 .tactile-floating,
 .modal,
 .playlist-dialog,
-.queue-sheet,
 .song-actions-panel,
 .playlist-action-menu,
 .search-history-menu {
@@ -322,9 +321,7 @@ main {
 .playlist-card,
 .artist-result-card,
 .settings-history > button,
-.library-screen section > ul li,
-.queue-list li,
-.queue-history > button {
+.library-screen section > ul li {
   background: transparent;
   border-color: transparent;
   border-radius: var(--radius-control);
@@ -335,8 +332,6 @@ main {
 .playlist-open,
 .artist-result-card,
 .settings-history > button,
-.queue-song,
-.queue-history > button,
 .library-screen section > ul li {
   gap: 8px;
   min-height: 56px;
@@ -351,7 +346,6 @@ main {
 
 .playlist-open strong,
 .settings-history > button strong,
-.queue-song strong,
 .artist-result-card strong,
 .catalog-playlist-card strong,
 .library-screen section > ul li > button:first-child {
@@ -362,8 +356,6 @@ main {
 
 .playlist-open small,
 .settings-history > button small,
-.queue-song small,
-.queue-history small,
 .artist-result-card small,
 .catalog-playlist-card small {
   color: var(--muted);
@@ -375,8 +367,6 @@ main {
 .artist-result-card:hover,
 .settings-history > button:hover,
 .library-screen section > ul li:hover,
-.queue-list li:hover,
-.queue-history > button:hover,
 .catalog-playlist-card:hover {
   background: var(--surface-hover);
   border-color: transparent;
@@ -514,25 +504,19 @@ main {
 
 .home-heading {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 8px 0 20px;
-}
-
-.home-heading p {
-  margin: 0 0 6px;
-  color: color-mix(in srgb, var(--amber-accent) 90%, white);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  min-height: 36px;
+  margin: 0 0 20px;
 }
 
 .home-heading h1 {
   margin: 0;
-  font-size: clamp(26px, 4vw, 36px);
-  font-weight: 700;
+  font-family: var(--font-ui);
+  font-size: 26px;
+  font-weight: 750;
+  line-height: 1.15;
 }
 
 .home-song-list {
@@ -698,11 +682,6 @@ main:has(.song-page-layout) .app-header {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
-}
-
-.song-page-header .app-version {
-  display: none;
-  flex: none;
 }
 
 .song-page-header-controls {
@@ -1181,7 +1160,8 @@ main:has(.song-page-layout) .app-header {
   font-synthesis: weight;
 }
 
-.song-section-ltr {
+.song-section-ltr,
+.song-section-rtl {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -1535,10 +1515,6 @@ main:has(.song-page-layout) .app-header {
   }
 }
 
-.queue-sheet {
-  border-radius: 8px 8px 0 0;
-}
-
 .song-page-recommendations {
   border-top-color: var(--border-subtle);
 }
@@ -1798,8 +1774,18 @@ main .nav > button {
     width: 100%;
   }
 
+  main .content:not(:has(.song-page-layout)) {
+    padding-top: 16px;
+  }
+
   .library-screen,
   .settings,
+  .tuner-page,
+  .create-song-page,
+  .home-stage > .song-page-body {
+    padding-top: 0;
+  }
+
   .artist-heading {
     padding-top: 8px;
   }
@@ -1868,12 +1854,6 @@ main .nav > button {
     margin-left: 0;
     justify-content: flex-end;
     gap: 6px;
-  }
-
-  .song-page-rail .song-page-header .app-version {
-    display: inline;
-    order: -1;
-    margin-right: auto;
   }
 
   .song-page-rail .song-page-header .song-actions-trigger {
@@ -2396,19 +2376,63 @@ header.app-header::before {
   unicode-bidi: plaintext;
 }
 
+/* Shared page title rhythm across Home, Library, Create, Tuner, and Settings. */
+.home-stage > .song-page-body {
+  padding: 0 0 32px;
+}
+
+.library-screen .page-title,
+.home-stage .page-title,
+.tuner-page .page-title,
+.settings .page-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 36px;
+  margin: 0 0 20px;
+}
+
+.library-screen .page-title .pill {
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.library-screen .page-title h1,
+.home-stage .page-title h1,
+.tuner-page .page-title h1,
+.tuner-page > h1,
+.settings .page-title h1,
+.settings > h1 {
+  margin: 0;
+  color: var(--ink-bright);
+  font-family: var(--font-ui);
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.library-screen .playlist-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Wide-screen content ceilings and responsive grids keep cards compact without affecting
    the mobile single-column flow or the full-width desktop song-page rail layout. */
 @media (min-width: 768px) {
   .library-screen,
   .artist-page,
-  .home-stage > .song-page-body {
+  .home-stage > .song-page-body,
+  .tuner-page,
+  .create-song-page,
+  .settings {
     width: 100%;
     max-width: var(--content-max-width);
     margin-inline: auto;
   }
 
   .home-stage > .song-page-body {
-    padding-inline: 0;
+    padding: 0 0 32px;
   }
 
   .playlist-detail {
@@ -2417,15 +2441,9 @@ header.app-header::before {
     margin-inline: auto;
   }
 
-  .settings {
-    width: 100%;
-    max-width: var(--settings-max-width);
-    margin-inline: auto;
-  }
-
   .library-screen .playlist-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
     align-items: stretch;
   }
 
@@ -2440,9 +2458,9 @@ header.app-header::before {
 
   .library-screen .playlist-open {
     align-self: stretch;
-    gap: 12px;
-    min-height: 68px;
-    padding: 10px 12px;
+    gap: 14px;
+    min-height: 72px;
+    padding: 12px 14px;
   }
 
   .library-screen .playlist-card .playlist-card-menu {

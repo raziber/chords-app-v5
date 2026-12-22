@@ -4,7 +4,6 @@ import { HeartIcon, DownIcon, UpIcon } from "../icons";
 import type { MetronomePresentation } from "../Metronome";
 import { notesInKey } from "../music";
 import type { Song } from "../types";
-import packageInfo from "../../package.json";
 
 /** Compact font-size stepper rendered inside the song-page context menu. */
 export function SongFontSizeControl({
@@ -183,9 +182,6 @@ export function SongHeader({
             <HeartIcon filled={liked && !likeDisabled} />
           </button>
           {queueControls}
-          <small className="app-version" aria-label={`Version ${packageInfo.version}`}>
-            v{packageInfo.version}
-          </small>
           <div className="song-page-hero-actions">{actions}</div>
         </div>
       </header>

@@ -55,19 +55,21 @@ describe('personal song text', () => {
     expect(tabSection.lines[0].type).toBe('tab');
     expect(tabSection.lines[0].staff?.strings).toHaveLength(6);
 
-    const ltrSections = sectionsFromPersonalText('[פתיחה >]\nAm  G\n\n[בית]\nC  G\nמילים');
-    expect(ltrSections[0]).toMatchObject({ name: 'פתיחה', ltr: true });
-    expect(ltrSections[1]).toMatchObject({ name: 'בית' });
-    expect(ltrSections[1].ltr).toBeUndefined();
+    const directionalSections = sectionsFromPersonalText('[פתיחה ->]\nAm  G\n\n[בית <-]\nC  G\nמילים\n\n[גשר >]\nDm  E');
+    expect(directionalSections[0]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(directionalSections[1]).toMatchObject({ name: 'בית', direction: 'rtl' });
+    expect(directionalSections[1].ltr).toBeUndefined();
+    expect(directionalSections[2]).toMatchObject({ name: 'גשר', direction: 'ltr', ltr: true });
 
     const serialized = editableSongText({
       id: 'he-1',
       title: 'שיר',
       artist: 'אמן',
-      sections: ltrSections,
+      sections: directionalSections,
     });
-    expect(serialized).toContain('[פתיחה >]');
-    expect(serialized).toContain('[בית]');
+    expect(serialized).toContain('[פתיחה ->]');
+    expect(serialized).toContain('[בית <-]');
+    expect(serialized).toContain('[גשר ->]');
   });
 });
 
@@ -150,6 +152,38 @@ describe('chord shape navigation', () => {
     expect(markup).toContain('aria-label="Previous shape"');
     expect(markup).toContain('aria-label="Next shape"');
     expect(markup).toContain('1 / 2');
+  });
+
+  it('omits duplicate chord name subtitle when shape name is missing or matches the chord title', () => {
+    const noNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(noNameMarkup).toContain('<h2>Am</h2>');
+    expect(noNameMarkup).not.toContain('chord-full-name');
+
+    const matchingNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ name: ' am ', frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(matchingNameMarkup).toContain('<h2>Am</h2>');
+    expect(matchingNameMarkup).not.toContain('chord-full-name');
+
+    const distinctNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ name: 'A minor', frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(distinctNameMarkup).toContain('<h2>Am</h2>');
+    expect(distinctNameMarkup).toContain('<small class="chord-full-name">A minor</small>');
   });
 });
 
@@ -280,6 +314,9 @@ describe('personal version menu actions', () => {
     expect(edited).toContain('Restore original');
     // Edit my version delegates to the full editor when the parent provides it.
     expect(personalToolsSource).toContain('onEditPersonalVersion(song)');
+    // Status notices auto-dismiss and clear when the active song changes.
+    expect(personalToolsSource).toContain('useTransientNotice(songKey)');
+    expect(personalToolsSource).toContain('showMessage("Personal version removed.")');
     // Non-sticky title hero: rail copy for small screens, body-column copy for wide.
     expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*none;\s*\}/);
     expect(emberCss).toMatch(/\.song-page-rail \.song-page-hero\s*\{\s*display:\s*none;\s*\}/);
@@ -889,8 +926,8 @@ describe('desktop song-page right rail layout', () => {
     expect(markup).not.toMatch(/<aside class="song-page-rail"[^>]*dir="rtl"/);
   });
 
-  it('renders only a subtle arrow (without LTR text) for LTR sections inside RTL songs and hides it on LTR songs', () => {
-    const hebrewWithLtrIntro = {
+  it('renders a subtle direction arrow only when section direction differs from song direction', () => {
+    const hebrewMixed = {
       id: 'rtl-ltr-1',
       title: 'אקדח',
       artist: 'אביתר בנאי',
@@ -902,6 +939,7 @@ describe('desktop song-page right rail layout', () => {
         },
         {
           name: 'בית',
+          direction: 'rtl' as const,
           lines: [
             { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }] },
             { type: 'lyrics' as const, text: 'מילים לשיר בעברית' },
@@ -911,16 +949,17 @@ describe('desktop song-page right rail layout', () => {
     };
     const rtlMarkup = renderToStaticMarkup(createElement(SongPage, {
       ...baseSongPageProps,
-      song: hebrewWithLtrIntro,
-      originalSong: hebrewWithLtrIntro,
+      song: hebrewMixed,
+      originalSong: hebrewMixed,
     }));
 
     expect(rtlMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
     expect(rtlMarkup).toContain('class="ltr-arrow"');
     expect(rtlMarkup).toContain('aria-label="Read chords left to right"');
+    expect(rtlMarkup).not.toContain('class="song-section-rtl"');
     expect(rtlMarkup).not.toContain('>LTR<');
 
-    const englishWithLtrFlag = {
+    const englishMixed = {
       id: 'ltr-1',
       title: 'English Song',
       artist: 'Artist',
@@ -933,14 +972,24 @@ describe('desktop song-page right rail layout', () => {
             { type: 'lyrics' as const, text: 'English lyrics here' },
           ],
         },
+        {
+          name: 'Bridge',
+          direction: 'rtl' as const,
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] },
+          ],
+        },
       ],
     };
     const ltrMarkup = renderToStaticMarkup(createElement(SongPage, {
       ...baseSongPageProps,
-      song: englishWithLtrFlag,
-      originalSong: englishWithLtrFlag,
+      song: englishMixed,
+      originalSong: englishMixed,
     }));
     expect(ltrMarkup).not.toContain('song-section-ltr');
+    expect(ltrMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(ltrMarkup).toContain('class="rtl-arrow"');
+    expect(ltrMarkup).toContain('aria-label="Read chords right to left"');
   });
 
   it('renders pre-section song info collapsed by default inside a native details element', () => {
@@ -1016,7 +1065,7 @@ describe('desktop song-page right rail layout', () => {
     expect(railMarkup).not.toContain('aria-label="Back"');
     expect(railMarkup).not.toContain('aria-label="Lyric size"');
     expect(railMarkup).not.toContain('A−');
-    expect(railMarkup).toContain('class="app-version"');
+    expect(railMarkup).not.toContain('app-version');
     expect(railMarkup).toContain('aria-label="Song menu"');
     expect(railMarkup).toContain('class="queue-controls"');
     expect(railMarkup).toContain('aria-label="Transpose"');
@@ -1091,6 +1140,9 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-hero--body > \.cover\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/);
     expect(emberCss).toMatch(/\.song-page-hero--body h1\s*\{\s*font-size:\s*20px;\s*\}/);
     expect(emberCss).toMatch(/\.song-page-body\s*\{[^}]*padding:\s*12px 24px 40px 0;/);
+    expect(emberCss).not.toContain('.song-page-rail .song-page-header .app-version');
+    expect(emberCss).not.toContain('.song-page-header .app-version');
+    expect(emberCss).toMatch(/@media \(min-width: 768px\)\s*\{[\s\S]*\.song-page-mobile-version\s*\{\s*display:\s*none;\s*\}/);
   });
 });
 

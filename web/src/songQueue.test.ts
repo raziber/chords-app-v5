@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, reorderQueuedSong, restoreQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, removeSongFromQueue, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -65,5 +65,19 @@ describe('song queue', () => {
     const advanced = activateQueuedSong(queue, 1);
     expect(advanced.songs.map(item => item.id)).toEqual(['b']);
     expect(advanced.fallbackSongs.map(item => item.id)).toEqual(['c']);
+  });
+  it('removes a deleted song across active queue, history, and fallback songs', () => {
+    const queue = {
+      songs: [song('a'), song('b'), song('c')],
+      currentIndex: 1,
+      source: 'My songs',
+      history: [song('b'), song('d')],
+      fallbackSongs: [song('b'), song('e')],
+    };
+    const cleaned = removeSongFromQueue(queue, 'b');
+    expect(cleaned.songs.map(item => item.id)).toEqual(['a', 'c']);
+    expect(cleaned.currentIndex).toBe(1);
+    expect(cleaned.history.map(item => item.id)).toEqual(['d']);
+    expect(cleaned.fallbackSongs.map(item => item.id)).toEqual(['e']);
   });
 });

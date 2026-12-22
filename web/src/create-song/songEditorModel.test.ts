@@ -32,7 +32,7 @@ import {
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
   findTuningPreset,
-  getSectionLtrAtCursor,
+  getSectionDirectionAtCursor,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -43,6 +43,7 @@ import {
   loadCreateSongDraft,
   MAJOR_KEY_OPTIONS,
   MINOR_KEY_OPTIONS,
+  nextSectionDirection,
   normalizeCapoInput,
   parseInlineChordLine,
   parseSongEditorBody,
@@ -51,7 +52,7 @@ import {
   resolveCustomKeyOption,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
-  toggleSectionLtrAtCursor,
+  toggleSectionDirectionAtCursor,
   TUNING_PRESETS,
   validateSongDraft,
   type SongDraft,
@@ -1407,7 +1408,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(coercedEditorMarkup).toContain('<span>Intro</span>');
   });
 
-  it('round-trips per-section ltr flags in Edit my version, toggles [Section >], and renders the arrow in editor preview', () => {
+  it('round-trips per-section -> and <- direction markers, cycles at cursor, and renders arrows when differing from song direction', () => {
     const hebrewCatalogSong: Song = {
       id: 'tab4u-241',
       title: 'אקדח',
@@ -1439,63 +1440,147 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
       ],
     };
 
-    // Opening in Edit my version automatically emits `[Section >]` for LTR sections.
+    // Opening in Edit my version automatically emits `[Section ->]` for existing `ltr: true` sections.
     const reconstructed = editorBodyFromSong(hebrewCatalogSong);
-    expect(reconstructed).toBe('[פתיחה >]\nAm  G\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר >]\nF   E');
+    expect(reconstructed).toBe('[פתיחה ->]\nAm  G\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר ->]\nF   E');
 
-    // Editing and saving personal version preserves `ltr: true` on marked sections only.
+    // Editing and saving personal version preserves `direction: 'ltr'` and legacy `ltr: true` on marked sections only.
     const personalDraft = draftFromSong(hebrewCatalogSong);
     const editedDraft: SongDraft = {
       ...personalDraft,
       body: personalDraft.body.replace('Am  G', 'Am  G  F'),
     };
     const savedPersonal = buildPersonalVersionSong(hebrewCatalogSong, editedDraft);
-    expect(savedPersonal.sections?.[0]).toMatchObject({ name: 'פתיחה', ltr: true });
+    expect(savedPersonal.sections?.[0]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
     expect(savedPersonal.sections?.[1]).toMatchObject({ name: 'בית' });
+    expect(savedPersonal.sections?.[1]?.direction).toBeUndefined();
     expect(savedPersonal.sections?.[1]?.ltr).toBeUndefined();
-    expect(savedPersonal.sections?.[2]).toMatchObject({ name: 'מעבר', ltr: true });
+    expect(savedPersonal.sections?.[2]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
     expect(editorBodyFromSong(savedPersonal)).toBe(editedDraft.body);
 
-    // Restores missing ` >` markers from `sections` when legacy `raw_content` lacks them.
+    // Round-trips explicit `[Section <-]` (RTL) alongside `[Section ->]` (LTR).
+    const mixedRtlSong: Song = {
+      id: 'english-mixed-1',
+      title: 'Mixed Direction Song',
+      artist: 'Artist',
+      sections: [
+        {
+          name: 'Intro',
+          direction: 'ltr',
+          ltr: true,
+          lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'G', position: 4 }] }],
+        },
+        {
+          name: 'Bridge',
+          direction: 'rtl',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'F', position: 4 }] },
+            { type: 'lyrics', text: 'English lyrics here' },
+          ],
+        },
+      ],
+    };
+    const mixedBody = editorBodyFromSong(mixedRtlSong);
+    expect(mixedBody).toBe('[Intro ->]\nC   G\n\n[Bridge <-]\nAm  F\nEnglish lyrics here');
+    const reparsedMixed = parseSongEditorBody(mixedBody);
+    expect(reparsedMixed[0]).toMatchObject({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(reparsedMixed[1]).toMatchObject({ name: 'Bridge', direction: 'rtl' });
+    expect(reparsedMixed[1]?.ltr).toBeUndefined();
+
+    // Restores missing ` ->` and ` <-` markers from `sections` when legacy `raw_content` lacks them.
     const legacyRawWithLtrSections: Song = {
       ...savedPersonal,
       raw_content: '[פתיחה]\nAm  G  F\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר]\nF   E',
     };
     expect(editorBodyFromSong(legacyRawWithLtrSections)).toBe(editedDraft.body);
+    const legacyRawWithRtlSections: Song = {
+      ...mixedRtlSong,
+      raw_content: '[Intro]\nC   G\n\n[Bridge]\nAm  F\nEnglish lyrics here',
+    };
+    expect(editorBodyFromSong(legacyRawWithRtlSections)).toBe(mixedBody);
 
-    // Parses `[Section >]` and `[Section →]` while ignoring chord tokens and bare `[>]`.
-    const parsed = parseSongEditorBody('[Intro >]\nAm  G\n\n[מעבר →]\nF   E\n\n[>]\nPlain line');
-    expect(parsed[0]).toMatchObject({ name: 'Intro', ltr: true });
-    expect(parsed[1]).toMatchObject({ name: 'מעבר', ltr: true });
+    // Parses canonical `->`/`<-`, legacy `>`/`<`, and unicode arrows while ignoring bare markers.
+    const parsed = parseSongEditorBody(
+      '[Intro ->]\nAm  G\n\n[Bridge <-]\nDm  A\n\n[Legacy Ltr >]\nC   G\n\n[Legacy Rtl <]\nF   G\n\n[מעבר →]\nF   E\n\n[סיום ←]\nE   Am\n\n[->]\n[<-]\nPlain line',
+    );
+    expect(parsed[0]).toMatchObject({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parsed[1]).toMatchObject({ name: 'Bridge', direction: 'rtl' });
+    expect(parsed[2]).toMatchObject({ name: 'Legacy Ltr', direction: 'ltr', ltr: true });
+    expect(parsed[3]).toMatchObject({ name: 'Legacy Rtl', direction: 'rtl' });
+    expect(parsed[4]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
+    expect(parsed[5]).toMatchObject({ name: 'סיום', direction: 'rtl' });
 
-    // `insertSectionAtCursor` supports explicit `{ ltr: true }` and trailing `>`.
-    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { ltr: true }).value).toBe('[פתיחה >]\n');
-    expect(insertSectionAtCursor('', 0, 0, 'Intro >').value).toBe('[Intro >]\n');
+    // `insertSectionAtCursor` supports explicit direction options and trailing canonical/legacy/unicode suffixes.
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { direction: 'ltr' }).value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Bridge', { direction: 'rtl' }).value).toBe('[Bridge <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { ltr: true }).value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro ->').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro <-').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro >').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro <').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro →').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro ←').value).toBe('[Intro <-]\n');
     expect(insertSectionAtCursor('', 0, 0, 'Verse').value).toBe('[Verse]\n');
 
-    // `getSectionLtrAtCursor` and `toggleSectionLtrAtCursor` toggle the active section cleanly.
-    const body = '[פתיחה >]\nAm  G\n\n[בית]\nמילים';
+    // `nextSectionDirection` starts with the opposite of the song's direction, flips, then clears.
+    expect(nextSectionDirection(undefined, 'rtl')).toBe('ltr');
+    expect(nextSectionDirection('ltr', 'rtl')).toBe('rtl');
+    expect(nextSectionDirection('rtl', 'rtl')).toBeUndefined();
+    expect(nextSectionDirection(undefined, 'ltr')).toBe('rtl');
+    expect(nextSectionDirection('rtl', 'ltr')).toBe('ltr');
+    expect(nextSectionDirection('ltr', 'ltr')).toBeUndefined();
+
+    // Cycling in an RTL song flips `[פתיחה ->]` -> `[פתיחה <-]` -> `[פתיחה]` -> `[פתיחה ->]` while preserving cursor.
+    const body = '[פתיחה ->]\nAm  G\n\n[בית]\nמילים';
     const inIntroPos = body.indexOf('Am');
-    expect(getSectionLtrAtCursor(body, inIntroPos)).toEqual({
+    expect(getSectionDirectionAtCursor(body, inIntroPos)).toEqual({
       hasSection: true,
       sectionName: 'פתיחה',
+      direction: 'ltr',
       ltr: true,
     });
-    const toggledOff = toggleSectionLtrAtCursor(body, inIntroPos, inIntroPos);
-    expect(toggledOff.value).toBe('[פתיחה]\nAm  G\n\n[בית]\nמילים');
-    expect(toggledOff.value.slice(toggledOff.selectionStart, toggledOff.selectionStart + 2)).toBe('Am');
+    const flippedToRtl = toggleSectionDirectionAtCursor(body, inIntroPos, inIntroPos, 'rtl');
+    expect(flippedToRtl.value).toBe('[פתיחה <-]\nAm  G\n\n[בית]\nמילים');
+    expect(flippedToRtl.value.slice(flippedToRtl.selectionStart, flippedToRtl.selectionStart + 2)).toBe('Am');
 
-    const inVersePos = toggledOff.value.indexOf('מילים');
-    expect(getSectionLtrAtCursor(toggledOff.value, inVersePos)).toEqual({
-      hasSection: true,
-      sectionName: 'בית',
-      ltr: false,
-    });
-    const toggledOn = toggleSectionLtrAtCursor(toggledOff.value, inVersePos, inVersePos);
-    expect(toggledOn.value).toBe('[פתיחה]\nAm  G\n\n[בית >]\nמילים');
-    expect(toggledOn.value.slice(toggledOn.selectionStart, toggledOn.selectionStart + 5)).toBe('מילים');
+    const clearedInRtl = toggleSectionDirectionAtCursor(
+      flippedToRtl.value,
+      flippedToRtl.selectionStart,
+      flippedToRtl.selectionEnd,
+      'rtl',
+    );
+    expect(clearedInRtl.value).toBe('[פתיחה]\nAm  G\n\n[בית]\nמילים');
+    expect(clearedInRtl.value.slice(clearedInRtl.selectionStart, clearedInRtl.selectionStart + 2)).toBe('Am');
 
-    // Editor live preview renders the exact same arrow-only indicator as SongPage reader.
+    const backToLtr = toggleSectionDirectionAtCursor(
+      clearedInRtl.value,
+      clearedInRtl.selectionStart,
+      clearedInRtl.selectionEnd,
+      'rtl',
+    );
+    expect(backToLtr.value).toBe('[פתיחה ->]\nAm  G\n\n[בית]\nמילים');
+    expect(backToLtr.value.slice(backToLtr.selectionStart, backToLtr.selectionStart + 2)).toBe('Am');
+
+    // Cycling in an LTR song flips `[Verse]` -> `[Verse <-]` -> `[Verse ->]` -> `[Verse]`.
+    const ltrBody = '[Verse]\nAm  G\nHello world';
+    const helloPos = ltrBody.indexOf('Hello');
+    const ltrToRtl = toggleSectionDirectionAtCursor(ltrBody, helloPos, helloPos, 'ltr');
+    expect(ltrToRtl.value).toBe('[Verse <-]\nAm  G\nHello world');
+    expect(ltrToRtl.value.slice(ltrToRtl.selectionStart, ltrToRtl.selectionStart + 5)).toBe('Hello');
+
+    const ltrToLtr = toggleSectionDirectionAtCursor(ltrToRtl.value, ltrToRtl.selectionStart, ltrToRtl.selectionEnd, 'ltr');
+    expect(ltrToLtr.value).toBe('[Verse ->]\nAm  G\nHello world');
+    expect(ltrToLtr.value.slice(ltrToLtr.selectionStart, ltrToLtr.selectionStart + 5)).toBe('Hello');
+
+    const ltrCleared = toggleSectionDirectionAtCursor(ltrToLtr.value, ltrToLtr.selectionStart, ltrToLtr.selectionEnd, 'ltr');
+    expect(ltrCleared.value).toBe('[Verse]\nAm  G\nHello world');
+    expect(ltrCleared.value.slice(ltrCleared.selectionStart, ltrCleared.selectionStart + 5)).toBe('Hello');
+
+    // Legacy `[Intro >]` cycles cleanly to canonical `[Intro <-]`.
+    const legacyToggled = toggleSectionDirectionAtCursor('[Intro >]\nAm  G', 10, 10, 'rtl');
+    expect(legacyToggled.value).toBe('[Intro <-]\nAm  G');
+
+    // Editor live preview renders arrows only when section direction differs from song direction.
     const editorMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -1504,16 +1589,40 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
       }),
     );
     expect(editorMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
+    expect(editorMarkup).not.toContain('class="song-section-rtl"');
     expect(editorMarkup).toContain('class="ltr-arrow"');
     expect(editorMarkup).toContain('aria-label="Read chords left to right"');
     expect(editorMarkup).not.toContain('>LTR<');
-    expect(editorMarkup).toContain('Toggle left-to-right chords for מעבר');
-    expect(createScreenSource).toContain('[Intro &gt;]');
+    expect(editorMarkup).toContain('Section chord direction for מעבר: left to right');
 
-    // Saved personal song renders the same two arrows in SongPage reader.
+    // English (LTR) song preview shows RTL arrow for `[Bridge <-]` and hides arrow for `[Intro ->]`.
+    const ltrEditorMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: { ...EMPTY_SONG_DRAFT, title: 'Mixed Direction Song', body: mixedBody },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(ltrEditorMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(ltrEditorMarkup).toContain('class="rtl-arrow"');
+    expect(ltrEditorMarkup).toContain('aria-label="Read chords right to left"');
+    expect(ltrEditorMarkup).not.toContain('class="song-section-ltr"');
+    expect(ltrEditorMarkup).toContain('Section chord direction for Bridge: right to left');
+
+    // Insert-section panel and formatting guide cover both `->` and `<-`.
+    expect(createScreenSource).toContain('Read chords left to right ([Section ->])');
+    expect(createScreenSource).toContain('Read chords right to left ([Section <-])');
+    expect(createScreenSource).toContain('[Intro -&gt;]');
+    expect(createScreenSource).toContain('[Bridge &lt;-]');
+
+    // Saved songs render the exact same direction arrows in SongPage reader.
     const readerMarkup = renderSongPageMarkup(savedPersonal);
     expect(readerMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
     expect(readerMarkup).not.toContain('>LTR<');
+
+    const mixedReaderMarkup = renderSongPageMarkup(mixedRtlSong);
+    expect(mixedReaderMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(mixedReaderMarkup).not.toContain('class="song-section-ltr"');
   });
 
   it('persists, updates, and promotes drafts locally in demo mode', async () => {

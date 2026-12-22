@@ -9,6 +9,7 @@
   color: var(--accent);
   font-size: 13px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .reader-size-setting input {
@@ -35,10 +36,251 @@
 .settings-quick h2 {
   font-size: 28px;
 }
-/* Settings follow the same quiet, content-first hierarchy as the reader. */
-.settings .setting,.settings-quick .setting{margin:0;padding:20px 0;border-radius:0;border-bottom:1px solid #30342b;background:transparent}.settings-quick .setting{padding:14px 0}
-.accent-setting > div { display: flex; align-items: center; gap: 14px; }
-.accent-setting input { width: 56px; height: 44px; padding: 3px; border: 1px solid #515747; border-radius: 8px; background: #292c24; cursor: pointer; }
-.accent-setting button { min-height: 44px; color: var(--accent); font-weight: 700; }
 
-.quick-settings-more { min-height: 44px; margin-top: 12px; color: var(--accent); font-weight: 700; }
+/* Settings follow the same quiet, content-first hierarchy as the reader. */
+.settings .setting,
+.settings-quick .setting {
+  margin: 0;
+  padding: 18px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle, #30342b);
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-quick .setting {
+  padding: 14px 0;
+}
+
+.accent-setting > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.accent-setting input {
+  width: 56px;
+  height: 44px;
+  padding: 3px;
+  border: 1px solid var(--border-strong, #515747);
+  border-radius: 8px;
+  background: var(--surface, #292c24);
+  cursor: pointer;
+}
+
+.accent-setting button {
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.quick-settings-more {
+  min-height: 44px;
+  margin-top: 12px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Appearance section with stacked sticky preview on mobile and side-by-side preview on desktop. */
+.settings-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+
+.settings-section-bar h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.settings-appearance-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.settings-appearance-controls {
+  min-width: 0;
+}
+
+.settings-appearance-controls > .setting:first-child {
+  padding-top: 4px;
+}
+
+.settings-preview-column {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 72px);
+  z-index: 3;
+  min-width: 0;
+}
+
+.settings-preview-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card, 8px);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.13));
+  background: var(--rail, #0c0e13);
+  box-shadow: var(--top-highlight), var(--card-shadow);
+}
+
+.settings-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.settings-preview-column.is-collapsed .settings-preview-toolbar {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.settings-preview-heading {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-preview-eyebrow {
+  color: var(--amber-bright, var(--accent));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.settings-preview-heading strong {
+  color: var(--ink-bright, #f8fafc);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.settings-preview-script {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-control, 6px);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+  background: var(--surface, #14171f);
+}
+
+.settings-preview-script button {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-token, 4px);
+  color: var(--muted, #8e96a8);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-preview-script button.is-active {
+  background: var(--accent);
+  color: var(--canvas, #08090c);
+  font-weight: 700;
+}
+
+.settings-preview-toggle {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control, 6px);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+  background: var(--surface, #14171f);
+  color: var(--muted, #8e96a8);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-preview-surface {
+  max-height: min(36dvh, 260px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+
+.settings-preview-song-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--muted, #8e96a8);
+  font-size: 12px;
+}
+
+.settings-preview-surface .sheet {
+  max-width: none;
+  margin: 0;
+  padding: 2px 0 0;
+}
+
+/* Honor every live heading font, heading size, heading gap, and accent preference inside the preview. */
+.settings-preview-card .sheet.sheet h3.song-section-label,
+.settings-preview-card .sheet.sheet[dir='rtl'] h3.song-section-label {
+  font-family: var(--heading-font-family, var(--font-ui));
+  font-size: var(--heading-font-size, 12px);
+  margin: 0 0 var(--heading-gap, 12px);
+  line-height: 1.15;
+}
+
+.settings-preview-card .sheet.sheet section.song-section {
+  margin-bottom: 0;
+}
+
+.settings-preview-card .sheet.sheet section.song-section:last-child .song-lines > :last-child:not(:has(.measured-row)),
+.settings-preview-card .sheet.sheet section.song-section:last-child .song-lines > :last-child .measured-row:last-child {
+  margin-bottom: 4px;
+}
+
+.settings-preview-card .sheet .chords button {
+  cursor: default;
+}
+
+.settings-secondary {
+  margin-top: 8px;
+  max-width: var(--settings-max-width, 760px);
+}
+
+@media (min-width: 960px) {
+  .settings-appearance-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+    gap: 28px;
+  }
+
+  .settings-appearance-controls {
+    order: 0;
+  }
+
+  .settings-preview-column {
+    order: 1;
+    top: 84px;
+  }
+
+  .settings-preview-toggle {
+    display: none;
+  }
+
+  .settings-preview-surface {
+    max-height: calc(100dvh - 180px);
+  }
+}

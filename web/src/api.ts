@@ -204,6 +204,23 @@ export const api = {
     }
     return (await request<{ song: Song }>(`/songs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ song: input }) })).song;
   },
+  async deleteSong(id: string): Promise<void> {
+    if (isDemo) {
+      const data = getDemoLibrary();
+      const exists = (data.songs ?? []).some((item: Song) => item.id === id && item.user_owned);
+      if (!exists) throw new Error('Song not found.');
+      data.songs = (data.songs ?? []).filter((item: Song) => item.id !== id);
+      data.items = (data.items ?? []).filter((item: PlaylistItem) => item.song_id !== id);
+      saveDemoLibrary(data);
+      const personal = getDemoPersonalSongs();
+      if (Object.prototype.hasOwnProperty.call(personal, id)) {
+        delete personal[id];
+        if (typeof localStorage !== 'undefined') localStorage.setItem('chords.demo.personalSongs', JSON.stringify(personal));
+      }
+      return;
+    }
+    await request<void>(`/songs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
   async personalSong(id: string): Promise<Song | undefined> { if (isDemo) return getDemoPersonalSongs()[id]; return (await request<{song:Song | null}>(`/songs/${encodeURIComponent(id)}/personal`)).song ?? undefined; },
   async savePersonalSong(id: string, song: Song): Promise<Song> { if (isDemo) { const songs = getDemoPersonalSongs(); songs[id] = song; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return song; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}/personal`, { method:'PUT', body:JSON.stringify({song}) })).song; },
   async restoreOriginalSong(id: string): Promise<void> { if (isDemo) { const songs = getDemoPersonalSongs(); delete songs[id]; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return; } await request<void>(`/songs/${encodeURIComponent(id)}/personal`, { method:'DELETE' }); },

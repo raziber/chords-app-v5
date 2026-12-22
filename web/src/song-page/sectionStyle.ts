@@ -1,6 +1,6 @@
 /** Maps song sections onto the shared left-rail styles and resolves pre-section info blocks. */
 import { isTabStaffLine, prepareReaderLines } from './tabParse';
-import type { Chord, Line, Song, SongSection } from '../types';
+import type { Chord, Line, SectionDirection, Song, SongSection } from '../types';
 
 export type SongSectionKind = 'info' | 'measure' | 'verse' | 'prechorus' | 'chorus' | 'bridge';
 
@@ -10,7 +10,10 @@ const BRIDGE = /\b(bridge|middle\s*8)\b|גשר/i;
 const MEASURE = /\b(intro|outro|instrumental|interlude|solo|riff|ending|break)\b|פתיחה|סיום|נגינה/i;
 
 const SECTION_HEADER_LINE = /^\s*\[(?!tab\b|\/tab\b|ch\b|\/ch\b)([^\[\]]{1,80})\]\s*$/;
-const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:>|→)$/;
+const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:->|>|→|⟶)$/;
+const SECTION_RTL_SUFFIX = /^(.+?)\s*(?:<-|<|←|⟵)$/;
+const SECTION_DIRECTION_SUFFIX = /\s*(?:->|<-|>|<|→|←|⟶|⟵)\s*$/;
+const BARE_DIRECTION_MARKER = /^(?:->|<-|>|<|→|←|⟶|⟵)$/;
 const CHORD_TOKEN =
   /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
 const UG_CHORD_TAG = /\[ch\](.*?)\[\/ch\]/g;
@@ -18,37 +21,78 @@ const UG_TAB_BLOCK = /\[tab\]([\s\S]*?)\[\/tab\]/g;
 
 export type ParsedSectionHeader = {
   name: string;
+  direction?: SectionDirection;
   ltr: boolean;
 };
 
+/** Resolves a section's explicit chord direction, treating legacy `ltr: true` as `'ltr'`. */
+export function sectionDirection(
+  section: Pick<SongSection, 'direction' | 'ltr'>,
+): SectionDirection | undefined {
+  if (section.direction === 'ltr' || section.direction === 'rtl') return section.direction;
+  if (section.ltr === true) return 'ltr';
+  return undefined;
+}
+
+/** Returns the section's explicit direction when it differs from the song's overall direction. */
+export function sectionDirectionIndicator(
+  section: Pick<SongSection, 'direction' | 'ltr'>,
+  songDir: SectionDirection,
+): SectionDirection | undefined {
+  const explicit = sectionDirection(section);
+  return explicit && explicit !== songDir ? explicit : undefined;
+}
+
+/** Detects a trailing direction arrow suffix (`->`, `<-`, `>`, `<`, `→`, `←`) on a raw section name. */
+export function extractSectionDirectionSuffix(value: string): SectionDirection | undefined {
+  const trimmed = value.trim().replace(/^\[+|\]+$/g, '').trim();
+  if (!trimmed || BARE_DIRECTION_MARKER.test(trimmed)) return undefined;
+  if (SECTION_LTR_SUFFIX.test(trimmed)) return 'ltr';
+  if (SECTION_RTL_SUFFIX.test(trimmed)) return 'rtl';
+  return undefined;
+}
+
 /**
- * Parses a standalone `[Section]` or `[Section >]` header line.
- * Trailing `>` (or `→`) marks a left-to-right chord section inside an RTL song.
- * Returns null for non-header lines and standalone bracketed chord tokens.
+ * Parses a standalone `[Section]`, `[Section ->]`, or `[Section <-]` header line.
+ * Accepts legacy `>`/`<` and unicode arrow markers on parse.
+ * Returns null for non-header lines, bare markers, and standalone bracketed chord tokens.
  */
 export function parseSectionHeader(line: string): ParsedSectionHeader | null {
   const match = line.match(SECTION_HEADER_LINE);
   if (!match) return null;
   const inner = match[1].trim();
-  if (!inner || inner === '>' || inner === '→' || CHORD_TOKEN.test(inner)) return null;
+  if (!inner || BARE_DIRECTION_MARKER.test(inner) || CHORD_TOKEN.test(inner)) return null;
   const ltrMatch = inner.match(SECTION_LTR_SUFFIX);
   if (ltrMatch) {
     const name = ltrMatch[1].trim();
-    if (!name || CHORD_TOKEN.test(name)) return null;
-    return { name, ltr: true };
+    if (!name || BARE_DIRECTION_MARKER.test(name) || CHORD_TOKEN.test(name)) return null;
+    return { name, direction: 'ltr', ltr: true };
+  }
+  const rtlMatch = inner.match(SECTION_RTL_SUFFIX);
+  if (rtlMatch) {
+    const name = rtlMatch[1].trim();
+    if (!name || BARE_DIRECTION_MARKER.test(name) || CHORD_TOKEN.test(name)) return null;
+    return { name, direction: 'rtl', ltr: false };
   }
   return { name: inner, ltr: false };
 }
 
-/** Formats a section header cleanly for editor text, appending ` >` when `ltr` is true. */
-export function formatSectionHeader(name: string, ltr = false): string {
+/** Formats a section header cleanly for editor text, appending ` ->` or ` <-` for explicit direction. */
+export function formatSectionHeader(
+  name: string,
+  direction?: SectionDirection | boolean,
+): string {
+  const resolved: SectionDirection | undefined =
+    direction === true ? 'ltr' : direction === 'ltr' || direction === 'rtl' ? direction : undefined;
   const clean =
     name
       .trim()
       .replace(/^\[+|\]+$/g, '')
-      .replace(/\s*(?:>|→)\s*$/, '')
+      .replace(SECTION_DIRECTION_SUFFIX, '')
       .trim() || 'Verse';
-  return ltr ? `[${clean} >]` : `[${clean}]`;
+  if (resolved === 'ltr') return `[${clean} ->]`;
+  if (resolved === 'rtl') return `[${clean} <-]`;
+  return `[${clean}]`;
 }
 
 function hasVisibleLines(lines: readonly Line[]): boolean {
@@ -125,7 +169,7 @@ function classifyPreambleLine(line: string, out: Line[]): void {
 function parseRawPreamble(preambleText: string): SongSection[] {
   const sections: SongSection[] = [];
   let name = '';
-  let ltr = false;
+  let direction: SectionDirection | undefined;
   let lines: Line[] = [];
 
   const flush = () => {
@@ -134,12 +178,13 @@ function parseRawPreamble(preambleText: string): SongSection[] {
       sections.push({
         name,
         ...(!name ? { kind: 'info' as const } : {}),
-        ...(name && ltr ? { ltr: true } : {}),
+        ...(name && direction ? { direction } : {}),
+        ...(name && direction === 'ltr' ? { ltr: true } : {}),
         lines: prepareReaderLines(cleaned),
       });
     }
     name = '';
-    ltr = false;
+    direction = undefined;
     lines = [];
   };
 
@@ -149,7 +194,7 @@ function parseRawPreamble(preambleText: string): SongSection[] {
       if (header !== null) {
         flush();
         name = header.name;
-        ltr = header.ltr;
+        direction = header.direction;
       } else {
         classifyPreambleLine(rawLine, lines);
       }

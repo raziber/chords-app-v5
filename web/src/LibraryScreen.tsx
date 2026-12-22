@@ -17,7 +17,7 @@ import './playlist-bulk.css';
 import './playlist-description.css';
 
 type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openDraft?: (song: Song) => void; openDraftInReader?: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openDraft?: (song: Song) => void; openDraftInReader?: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; onDeleteSong?: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
 /** Resolves which playlist management controls are available in a personal or shared view. */
@@ -28,7 +28,7 @@ export function playlistManagementAccess(playlist: Playlist, shared: boolean) {
   };
 }
 
-export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, openDraftInReader = openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
+export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, openDraftInReader = openSong, openArtist, addToQueue, onDeleteSong = () => undefined, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; playlist: Playlist }>();
   const [sharing, setSharing] = useState<Playlist>();
   const [sharedData, setSharedData] = useState<LibraryData>();
@@ -126,6 +126,19 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
     });
   };
 
+  const deleteUserSong = (song: Song) => {
+    const isDraftSong = song.status === 'draft';
+    const label = song.title || (isDraftSong ? 'Untitled draft' : 'Untitled');
+    const prompt = isDraftSong
+      ? `Delete draft “${label}”? This cannot be undone.`
+      : `Delete “${label}”? It will also be removed from your playlists. This cannot be undone.`;
+    if (!window.confirm(prompt)) return;
+    void run(async () => {
+      await api.deleteSong(song.id);
+      onDeleteSong(song);
+    });
+  };
+
   const removeSavedPlaylist = (playlist: Playlist) => void run(async () => {
     if (!playlist.share_id) throw new Error('This saved playlist has no share link.');
     await api.removeSavedPlaylist(playlist.share_id);
@@ -153,21 +166,32 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
           return (
             <div key={song.id} className="library-song is-draft">
               <SongCard song={displaySong} openSong={() => openDraftInReader(song)} openArtist={openArtist} />
-              <button
-                type="button"
-                className="library-draft-edit"
-                aria-label={`Edit ${displaySong.title}`}
-                onClick={() => openDraft(song)}
-              >
-                Edit
-              </button>
+              <div className="library-draft-actions">
+                <button
+                  type="button"
+                  className="library-draft-edit"
+                  aria-label={`Edit ${displaySong.title}`}
+                  onClick={() => openDraft(song)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="library-draft-delete"
+                  disabled={pending}
+                  aria-label={`Delete ${displaySong.title}`}
+                  onClick={() => deleteUserSong(song)}
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           );
         })}</div>
       </div>}
       {publishedUserSongs.length > 0 && <div className="library-song-group">
         {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Saved</h3><i>{publishedUserSongs.length}</i></div>}
-        <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu" /></div>)}</div>
+        <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu">{close => <button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); deleteUserSong(song); }}>Delete song</button>}</SongActionsMenu></div>)}</div>
       </div>}
     </section>}
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>

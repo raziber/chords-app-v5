@@ -118,6 +118,33 @@ test("POST /songs accepts capo values up to 24 and preserves pre-section info bl
   assert.equal(JSON.parse(maxCapo.body).song.capo, 24);
 });
 
+test("POST /songs preserves section direction markers and legacy ltr flags", async () => {
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send() { return {}; } },
+  };
+  const handler = createHandler(repository);
+
+  const created = await handler(request("POST", "/songs", {
+    song: {
+      ...validPayload,
+      sections: [
+        { name: "Intro", direction: "ltr", lines: [{ type: "chords", chords: [{ chord: "Am", position: 0 }] }] },
+        { name: "Bridge", direction: "rtl", lines: [{ type: "lyrics", text: "Lines" }] },
+        { name: "Outro", ltr: true, lines: [{ type: "chords", chords: [{ chord: "G", position: 0 }] }] },
+      ],
+    },
+  }));
+  assert.equal(created.statusCode, 201);
+  const { song } = JSON.parse(created.body);
+  assert.equal(song.sections[0].direction, "ltr");
+  assert.equal(song.sections[0].ltr, true);
+  assert.equal(song.sections[1].direction, "rtl");
+  assert.equal(song.sections[1].ltr, undefined);
+  assert.equal(song.sections[2].direction, "ltr");
+  assert.equal(song.sections[2].ltr, true);
+});
+
 test("POST /songs defaults blank artist to Original and infers Tab type", async () => {
   const repository = {
     tables: { library: "Library" },
@@ -380,4 +407,144 @@ test("getLibrary flags draft and published user songs separately with fallback t
   assert.equal(library.songs[0].artist, "Original");
   assert.equal(library.songs[1].id, "user-pub");
   assert.equal(library.songs[1].status, "published");
+});
+
+test("DELETE /songs/{songId} deletes an owned song, cleans playlist memberships and order, and removes personal overlay", async () => {
+  const commands = [];
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: {
+      async send(command) {
+        commands.push(command);
+        if (command.constructor.name === "GetCommand") {
+          return {
+            Item: {
+              userId: "jwt-user",
+              libraryKey: "USER_SONG#user-song-1",
+              entityType: "USER_SONG",
+              songId: "user-song-1",
+              status: "published",
+              song: { id: "user-song-1", title: "Campfire", user_owned: true, status: "published" },
+            },
+          };
+        }
+        if (command.constructor.name === "QueryCommand") {
+          return {
+            Items: [
+              { userId: "jwt-user", libraryKey: "USER_SONG#user-song-1", entityType: "USER_SONG", songId: "user-song-1" },
+              { userId: "jwt-user", libraryKey: "PLAYLIST#liked", entityType: "PLAYLIST", playlistId: "liked", revision: 2, song_order: ["user-song-1", "other-song"] },
+              { userId: "jwt-user", libraryKey: "PLAYLIST#set-1", entityType: "PLAYLIST", playlistId: "set-1", revision: 1, song_order: ["other-song"] },
+              { userId: "jwt-user", libraryKey: "ITEM#liked#user-song-1", entityType: "ITEM", playlistId: "liked", songId: "user-song-1" },
+              { userId: "jwt-user", libraryKey: "PERSONAL#user-song-1", entityType: "PERSONAL_SONG" },
+            ],
+          };
+        }
+        return {};
+      },
+    },
+  };
+
+  const result = await createHandler(repository)(request(
+    "DELETE",
+    "/songs/user-song-1",
+    undefined,
+    { sub: "jwt-user" },
+    { songId: "user-song-1" },
+  ));
+
+  assert.equal(result.statusCode, 204);
+  const batch = commands.find((cmd) => cmd.constructor.name === "BatchWriteCommand");
+  assert.ok(batch);
+  assert.deepEqual(
+    batch.input.RequestItems.Library.map((entry) => entry.DeleteRequest.Key),
+    [
+      { userId: "jwt-user", libraryKey: "ITEM#liked#user-song-1" },
+      { userId: "jwt-user", libraryKey: "PERSONAL#user-song-1" },
+    ],
+  );
+  const updates = commands.filter((cmd) => cmd.constructor.name === "UpdateCommand");
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].input.Key.libraryKey, "PLAYLIST#liked");
+  assert.deepEqual(updates[0].input.ExpressionAttributeValues[":songOrder"], ["other-song"]);
+  assert.equal(updates[0].input.ExpressionAttributeValues[":nextRevision"], 3);
+
+  const deleted = commands.find((cmd) => cmd.constructor.name === "DeleteCommand");
+  assert.ok(deleted);
+  assert.deepEqual(deleted.input.Key, { userId: "jwt-user", libraryKey: "USER_SONG#user-song-1" });
+  assert.equal(deleted.input.ConditionExpression, "attribute_exists(libraryKey)");
+});
+
+test("DELETE /songs/{songId} deletes an owned draft without unnecessary batch writes", async () => {
+  const commands = [];
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: {
+      async send(command) {
+        commands.push(command);
+        if (command.constructor.name === "GetCommand") {
+          return {
+            Item: {
+              userId: "jwt-user",
+              libraryKey: "USER_SONG#user-draft-1",
+              entityType: "USER_SONG",
+              songId: "user-draft-1",
+              status: "draft",
+            },
+          };
+        }
+        if (command.constructor.name === "QueryCommand") {
+          return { Items: [{ userId: "jwt-user", libraryKey: "USER_SONG#user-draft-1", entityType: "USER_SONG", songId: "user-draft-1" }] };
+        }
+        return {};
+      },
+    },
+  };
+
+  const result = await createHandler(repository)(request(
+    "DELETE",
+    "/songs/user-draft-1",
+    undefined,
+    { sub: "jwt-user" },
+    { songId: "user-draft-1" },
+  ));
+  assert.equal(result.statusCode, 204);
+  assert.equal(commands.some((cmd) => cmd.constructor.name === "BatchWriteCommand"), false);
+  assert.equal(commands.some((cmd) => cmd.constructor.name === "UpdateCommand"), false);
+  assert.equal(commands.filter((cmd) => cmd.constructor.name === "DeleteCommand").length, 1);
+});
+
+test("DELETE /songs/{songId} enforces authentication, partition ownership, and rejects missing songs", async () => {
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: {
+      async send(command) {
+        if (command.constructor.name === "GetCommand") {
+          if (command.input.Key.userId === "owner-user" && command.input.Key.libraryKey === "USER_SONG#user-owned-1") {
+            return { Item: { userId: "owner-user", entityType: "USER_SONG", songId: "user-owned-1" } };
+          }
+          return {};
+        }
+        throw new Error("should not mutate");
+      },
+    },
+  };
+  const handler = createHandler(repository);
+
+  const otherUser = await handler(request(
+    "DELETE",
+    "/songs/user-owned-1",
+    undefined,
+    { sub: "other-user" },
+    { songId: "user-owned-1" },
+  ));
+  assert.equal(otherUser.statusCode, 404);
+
+  const unauthenticated = await handler(request(
+    "DELETE",
+    "/songs/user-owned-1",
+    undefined,
+    {},
+    { songId: "user-owned-1" },
+  ));
+  assert.equal(unauthenticated.statusCode, 401);
 });

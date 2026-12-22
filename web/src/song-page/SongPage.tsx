@@ -16,7 +16,7 @@ import {
   type RailExpandedChordsController,
 } from "./railExpandedChords";
 import { RawFallback, SongLines } from "./SongLines";
-import { LeftToRightIndicator, SongInfoSection } from "./SongSectionParts";
+import { SectionDirectionIndicator, SongInfoSection } from "./SongSectionParts";
 import {
   instrumentForSong,
   mergeChordShapes,
@@ -31,7 +31,7 @@ import { SongHeader, SongFontSizeControl } from "./SongHeader";
 import { PersonalVersionTools } from "./PersonalVersionTools";
 import { songFontFamily, sourceFontForSong, type SongFont } from "../hebrewFont";
 import { READER_SIZE_RANGE } from "../readerDisplayPreferences";
-import { isInfoSection, resolveSongSections, songSectionClass } from "./sectionStyle";
+import { isInfoSection, resolveSongSections, sectionDirectionIndicator, songSectionClass } from "./sectionStyle";
 import { uniqueSongChordEntries } from "./uniqueChords";
 import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
@@ -615,6 +615,7 @@ export function SongPage({
                       </SongInfoSection>
                     );
                   }
+                  const directionIndicator = sectionDirectionIndicator(section, direction);
                   return (
                     <section
                       key={`${section.name}-${index}`}
@@ -623,7 +624,9 @@ export function SongPage({
                       {label && (
                         <h3 className="song-section-label">
                           <span>{section.name}</span>
-                          {direction === "rtl" && section.ltr && <LeftToRightIndicator />}
+                          {directionIndicator && (
+                            <SectionDirectionIndicator direction={directionIndicator} />
+                          )}
                         </h3>
                       )}
                       {linesNode}

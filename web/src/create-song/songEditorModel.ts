@@ -7,18 +7,20 @@
  */
 import { tabLabelsForTuning } from '../music';
 import {
+  extractSectionDirectionSuffix,
   formatSectionHeader,
   isInfoSection,
   parseSectionHeader,
   resolveSongSections,
+  sectionDirection,
 } from '../song-page/sectionStyle';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
 import {
-  applySectionLtrMarkersToRaw,
+  applySectionDirectionMarkersToRaw,
   editableSongText,
   songDirection,
 } from '../song-page/songPageUtils';
-import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
+import type { Chord, CreateSongInput, Line, SectionDirection, Song, SongStatus } from '../types';
 
 export type SongDraft = {
   id?: string;
@@ -275,14 +277,14 @@ function trimSectionEdges(lines: Line[]): Line[] {
 /**
  * Parses song editor text into reader sections supporting:
  * - Pre-section information blocks (content before the first `[Section]` header)
- * - `[Section]` headers and `[Section >]` left-to-right chord direction markers
+ * - `[Section]`, `[Section ->]` (LTR chords), and `[Section <-]` (RTL chords) headers
  * - Chord-only lines above lyric lines
  * - Inline `[Chord]` markers converted to aligned chord-above-lyric rows
  * - ASCII guitar/bass/ukulele tablature blocks via `prepareReaderLines`
  */
 export function parseSongEditorBody(body: string): NonNullable<Song['sections']> {
   const sections: NonNullable<Song['sections']> = [];
-  let section: { name: string; lines: Line[]; ltr?: boolean } = { name: 'Verse', lines: [] };
+  let section: { name: string; lines: Line[]; direction?: SectionDirection } = { name: 'Verse', lines: [] };
   let explicitSection = false;
 
   const flush = (asInfo = false) => {
@@ -291,7 +293,8 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
       sections.push({
         name: asInfo ? '' : section.name,
         ...(asInfo ? { kind: 'info' as const } : {}),
-        ...(!asInfo && section.ltr ? { ltr: true } : {}),
+        ...(!asInfo && section.direction ? { direction: section.direction } : {}),
+        ...(!asInfo && section.direction === 'ltr' ? { ltr: true } : {}),
         lines: prepareReaderLines(trimmed),
       });
     }
@@ -304,7 +307,7 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
       flush(!explicitSection);
       section = {
         name: parsedHeader.name,
-        ...(parsedHeader.ltr ? { ltr: true } : {}),
+        ...(parsedHeader.direction ? { direction: parsedHeader.direction } : {}),
         lines: [],
       };
       explicitSection = true;
@@ -342,17 +345,19 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
   return sections;
 }
 
-/** Inserts a `[Section]` (or `[Section >]`) header cleanly on its own line at the cursor. */
+/** Inserts a `[Section]`, `[Section ->]`, or `[Section <-]` header cleanly on its own line at the cursor. */
 export function insertSectionAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   sectionName: string,
-  options: { ltr?: boolean } = {},
+  options: { direction?: SectionDirection; ltr?: boolean } = {},
 ): TextEditResult {
   const stripped = sectionName.trim().replace(/^\[+|\]+$/g, '');
-  const explicitLtr = options.ltr ?? /\s*(?:>|→)\s*$/.test(stripped);
-  const header = formatSectionHeader(stripped, explicitLtr);
+  const explicitDirection: SectionDirection | undefined =
+    options.direction ??
+    (options.ltr ? 'ltr' : extractSectionDirectionSuffix(stripped));
+  const header = formatSectionHeader(stripped, explicitDirection);
   const before = value.slice(0, selectionStart);
   const after = value.slice(selectionEnd);
   let prefix = '';
@@ -371,6 +376,7 @@ export function insertSectionAtCursor(
 export type ActiveSectionDirection = {
   hasSection: boolean;
   sectionName: string | null;
+  direction?: SectionDirection;
   ltr: boolean;
 };
 
@@ -379,8 +385,22 @@ type LocatedSectionHeader = {
   lineEnd: number;
   lineText: string;
   name: string;
-  ltr: boolean;
+  direction?: SectionDirection;
 };
+
+/**
+ * Cycles a section's explicit chord direction relative to the song's direction:
+ * unmarked -> opposite of song direction -> song direction -> unmarked.
+ */
+export function nextSectionDirection(
+  current: SectionDirection | undefined,
+  songDir: SectionDirection = 'rtl',
+): SectionDirection | undefined {
+  const opposite: SectionDirection = songDir === 'rtl' ? 'ltr' : 'rtl';
+  if (current === undefined) return opposite;
+  if (current === opposite) return songDir;
+  return undefined;
+}
 
 function findSectionHeaderAtOrBeforeCursor(
   value: string,
@@ -409,33 +429,42 @@ function findSectionHeaderAtOrBeforeCursor(
         lineEnd: starts[index] + lineText.length,
         lineText,
         name: parsed.name,
-        ltr: parsed.ltr,
+        direction: parsed.direction,
       };
     }
   }
   return null;
 }
 
-/** Reports the section header enclosing `selectionStart` and whether its LTR marker (`>`) is enabled. */
-export function getSectionLtrAtCursor(value: string, selectionStart: number): ActiveSectionDirection {
+/** Reports the section header enclosing `selectionStart` and its explicit direction marker, if any. */
+export function getSectionDirectionAtCursor(value: string, selectionStart: number): ActiveSectionDirection {
   const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
   if (!found) return { hasSection: false, sectionName: null, ltr: false };
-  return { hasSection: true, sectionName: found.name, ltr: found.ltr };
+  return {
+    hasSection: true,
+    sectionName: found.name,
+    ...(found.direction ? { direction: found.direction } : {}),
+    ltr: found.direction === 'ltr',
+  };
 }
 
+export const getSectionLtrAtCursor = getSectionDirectionAtCursor;
+
 /**
- * Toggles the `[Section >]` left-to-right chord marker on the section header
- * enclosing the cursor, keeping selection offsets aligned.
+ * Cycles the section header enclosing the cursor through explicit direction markers
+ * (`->`, `<-`, and unmarked) relative to `songDir`, keeping selection offsets aligned.
  */
-export function toggleSectionLtrAtCursor(
+export function toggleSectionDirectionAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
+  songDir: SectionDirection = 'rtl',
 ): TextEditResult {
   const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
   if (!found) return { value, selectionStart, selectionEnd };
 
-  const nextHeader = formatSectionHeader(found.name, !found.ltr);
+  const nextDirection = nextSectionDirection(found.direction, songDir);
+  const nextHeader = formatSectionHeader(found.name, nextDirection);
   const nextLine = found.lineText.replace(/\[[^\[\]]{1,80}\]/, nextHeader);
   if (nextLine === found.lineText) return { value, selectionStart, selectionEnd };
 
@@ -454,6 +483,8 @@ export function toggleSectionLtrAtCursor(
   const nextEnd = Math.max(nextStart, Math.min(nextValue.length, adjustOffset(selectionEnd)));
   return { value: nextValue, selectionStart: nextStart, selectionEnd: nextEnd };
 }
+
+export const toggleSectionLtrAtCursor = toggleSectionDirectionAtCursor;
 
 function placeChordOnLine(line: string, column: number, token: string): string {
   const targetCol = Math.max(0, column);
@@ -780,15 +811,16 @@ function editorLineText(line: Line): string[] {
 
 /**
  * Reconstructs editor body text for a song. Editor-authored raw_content is
- * kept verbatim (with any missing ` >` direction markers restored from
- * `section.ltr`); provider markup in raw_content (e.g. UG [ch]/[tab] tags) is
- * not editor format, so those songs are rebuilt from parsed sections as
- * [Section] / [Section >] headers, chord-over-lyrics rows, and ASCII tab blocks.
+ * kept verbatim (with any missing ` ->` / ` <-` direction markers restored from
+ * `section.direction` or legacy `section.ltr`); provider markup in raw_content
+ * (e.g. UG [ch]/[tab] tags) is not editor format, so those songs are rebuilt
+ * from parsed sections as [Section] / [Section ->] / [Section <-] headers,
+ * chord-over-lyrics rows, and ASCII tab blocks.
  */
 export function editorBodyFromSong(song: Song): string {
   const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
   if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) {
-    return applySectionLtrMarkersToRaw(raw, song.sections ?? []);
+    return applySectionDirectionMarkersToRaw(raw, song.sections ?? []);
   }
   const sections = resolveSongSections(song);
   if (sections.length) {
@@ -798,7 +830,7 @@ export function editorBodyFromSong(song: Song): string {
         if (isInfoSection(section, index, sections) || !section.name.trim()) {
           return bodyLines.join('\n');
         }
-        return [formatSectionHeader(section.name, Boolean(section.ltr)), ...bodyLines].join('\n');
+        return [formatSectionHeader(section.name, sectionDirection(section)), ...bodyLines].join('\n');
       })
       .join('\n\n');
   }

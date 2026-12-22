@@ -4,6 +4,8 @@ import {
   isInfoSection,
   parseSectionHeader,
   resolveSongSections,
+  sectionDirection,
+  sectionDirectionIndicator,
   songSectionClass,
   songSectionKind,
 } from './sectionStyle';
@@ -111,19 +113,62 @@ describe('song section rails', () => {
     expect(sectionless[0].kind).toBeUndefined();
   });
 
-  it('parses and formats section headers with optional LTR direction markers', () => {
+  it('parses and formats section headers with optional LTR and RTL direction markers', () => {
     expect(parseSectionHeader('[Verse 1]')).toEqual({ name: 'Verse 1', ltr: false });
-    expect(parseSectionHeader('[Intro >]')).toEqual({ name: 'Intro', ltr: true });
-    expect(parseSectionHeader('[פתיחה >]')).toEqual({ name: 'פתיחה', ltr: true });
-    expect(parseSectionHeader('[פתיחה →]')).toEqual({ name: 'פתיחה', ltr: true });
+    expect(parseSectionHeader('[Intro ->]')).toEqual({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[Intro <-]')).toEqual({ name: 'Intro', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[פתיחה ->]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[פתיחה <-]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
+
+    // Legacy single-angle and unicode arrow markers are accepted on parse.
+    expect(parseSectionHeader('[Intro >]')).toEqual({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[Intro <]')).toEqual({ name: 'Intro', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[פתיחה >]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[פתיחה <]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[פתיחה →]')).toEqual({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[פתיחה ←]')).toEqual({ name: 'פתיחה', direction: 'rtl', ltr: false });
+    expect(parseSectionHeader('[Intro ⟶]')).toEqual({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parseSectionHeader('[Intro ⟵]')).toEqual({ name: 'Intro', direction: 'rtl', ltr: false });
+
+    // Chord tokens, bare direction markers, and provider tags are rejected.
     expect(parseSectionHeader('[Am]')).toBeNull();
+    expect(parseSectionHeader('[C ->]')).toBeNull();
+    expect(parseSectionHeader('[Am <-]')).toBeNull();
     expect(parseSectionHeader('[C >]')).toBeNull();
+    expect(parseSectionHeader('[C <]')).toBeNull();
+    expect(parseSectionHeader('[->]')).toBeNull();
+    expect(parseSectionHeader('[<-]')).toBeNull();
     expect(parseSectionHeader('[>]')).toBeNull();
+    expect(parseSectionHeader('[<]')).toBeNull();
+    expect(parseSectionHeader('[→]')).toBeNull();
+    expect(parseSectionHeader('[←]')).toBeNull();
     expect(parseSectionHeader('[tab]')).toBeNull();
 
+    // Serialization always emits canonical -> and <- markers.
     expect(formatSectionHeader('Intro')).toBe('[Intro]');
-    expect(formatSectionHeader('Intro', true)).toBe('[Intro >]');
+    expect(formatSectionHeader('Intro', 'ltr')).toBe('[Intro ->]');
+    expect(formatSectionHeader('Intro', 'rtl')).toBe('[Intro <-]');
+    expect(formatSectionHeader('Intro', true)).toBe('[Intro ->]');
+    expect(formatSectionHeader('Intro', false)).toBe('[Intro]');
     expect(formatSectionHeader('[פתיחה >]', false)).toBe('[פתיחה]');
-    expect(formatSectionHeader('פתיחה', true)).toBe('[פתיחה >]');
+    expect(formatSectionHeader('[פתיחה >]', 'ltr')).toBe('[פתיחה ->]');
+    expect(formatSectionHeader('[פתיחה <]', 'rtl')).toBe('[פתיחה <-]');
+    expect(formatSectionHeader('[Bridge ←]', 'ltr')).toBe('[Bridge ->]');
+    expect(formatSectionHeader('פתיחה', 'ltr')).toBe('[פתיחה ->]');
+
+    // Direction resolution treats legacy ltr: true as 'ltr' and shows indicator only when differing from song direction.
+    expect(sectionDirection({ ltr: true })).toBe('ltr');
+    expect(sectionDirection({ direction: 'ltr' })).toBe('ltr');
+    expect(sectionDirection({ direction: 'rtl' })).toBe('rtl');
+    expect(sectionDirection({})).toBeUndefined();
+
+    expect(sectionDirectionIndicator({ ltr: true }, 'rtl')).toBe('ltr');
+    expect(sectionDirectionIndicator({ direction: 'ltr' }, 'rtl')).toBe('ltr');
+    expect(sectionDirectionIndicator({ direction: 'rtl' }, 'rtl')).toBeUndefined();
+    expect(sectionDirectionIndicator({}, 'rtl')).toBeUndefined();
+    expect(sectionDirectionIndicator({ direction: 'rtl' }, 'ltr')).toBe('rtl');
+    expect(sectionDirectionIndicator({ direction: 'ltr' }, 'ltr')).toBeUndefined();
+    expect(sectionDirectionIndicator({ ltr: true }, 'ltr')).toBeUndefined();
+    expect(sectionDirectionIndicator({}, 'ltr')).toBeUndefined();
   });
 });

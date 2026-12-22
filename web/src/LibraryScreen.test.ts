@@ -12,10 +12,15 @@ vi.mock('./SongActionsMenu', async importOriginal => {
 
 import { CatalogPlaylists } from './CatalogPlaylists';
 import { LibraryScreen, playlistManagementAccess } from './LibraryScreen';
+import { SearchScreen } from './SearchScreen';
+import { TunerScreen } from './TunerScreen';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
 const playlistBulkCss: string = readFileSync(new URL('./playlist-bulk.css', import.meta.url), 'utf8');
 const playlistDescriptionCss: string = readFileSync(new URL('./playlist-description.css', import.meta.url), 'utf8');
+const tunerCss: string = readFileSync(new URL('./tuner.css', import.meta.url), 'utf8');
+const createCss: string = readFileSync(new URL('./create-song/create-song.css', import.meta.url), 'utf8');
+const libraryScreenSource: string = readFileSync(new URL('./LibraryScreen.tsx', import.meta.url), 'utf8');
 
 describe('playlist management controls', () => {
   it('limits shared playlist controls to the permissions returned by the API', () => {
@@ -227,5 +232,79 @@ describe('playlist management controls', () => {
     expect(markup).toContain('Saved artists');
     expect(markup).toContain('Artist Name');
     expect(markup).toContain('Remove Artist Name from saved artists');
+  });
+
+  it('limits desktop playlist cards to 2 columns and keeps 1 column on mobile', () => {
+    expect(emberCss).toMatch(/\.library-screen \.playlist-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+    expect(emberCss).toMatch(
+      /@media \(min-width: 768px\)\s*\{[\s\S]*\.library-screen \.playlist-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+    );
+    expect(emberCss).not.toMatch(/\.library-screen \.playlist-grid\s*\{[^}]*auto-fill/);
+  });
+
+  it('keeps Home, Library, Tuner, Create, and Settings titles aligned on the same page shell rhythm', () => {
+    const homeMarkup = renderToStaticMarkup(createElement(SearchScreen, {
+      query: '',
+      onQueryChange: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    const libraryMarkup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: { playlists: [], items: [], songs: [] },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    const tunerMarkup = renderToStaticMarkup(createElement(TunerScreen));
+
+    expect(homeMarkup).toContain('<div class="page-title home-heading"><h1>Find a song and play.</h1></div>');
+    expect(homeMarkup).not.toContain('<p>Chords</p>');
+    expect(libraryMarkup).toContain('<div class="page-title"><h1>Library</h1>');
+    expect(tunerMarkup).toContain('<div class="page-title"><h1>Tuner</h1></div>');
+
+    expect(emberCss).toMatch(/\.home-stage > \.song-page-body\s*\{\s*padding:\s*0 0 32px;\s*\}/);
+    expect(emberCss).toMatch(/\.library-screen \.page-title,\s*\.home-stage \.page-title,\s*\.tuner-page \.page-title,\s*\.settings \.page-title\s*\{[^}]*min-height:\s*36px;[^}]*margin:\s*0 0 20px;/);
+    expect(emberCss).toMatch(/\.tuner-page,\s*\.create-song-page,\s*\.settings\s*\{[^}]*max-width:\s*var\(--content-max-width\);/);
+    expect(tunerCss).not.toContain('margin-inline:-20px');
+    expect(createCss).toContain('max-width: var(--content-max-width, 1160px);');
+    expect(createCss).toMatch(/\.create-song-heading h1\s*\{[^}]*font-family:\s*var\(--font-ui\);[^}]*font-size:\s*26px;/);
+  });
+
+  it('offers delete actions with confirmation for both draft and saved songs in My songs', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: {
+        playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' }],
+        items: [],
+        songs: [
+          { id: 'user-draft-1', title: 'Rough Sketch', artist: 'Me', user_owned: true, status: 'draft' },
+          { id: 'user-saved-1', title: 'Finished Track', artist: 'Me', user_owned: true, status: 'published' },
+        ],
+      },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openDraft: () => undefined,
+      openDraftInReader: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+
+    expect(markup).toContain('class="library-draft-delete"');
+    expect(markup).toContain('aria-label="Delete Rough Sketch"');
+    expect(markup).toContain('aria-label="Actions for Finished Track"');
+    expect(libraryScreenSource).toContain('Delete song');
+    expect(libraryScreenSource).toContain('deleteUserSong(song)');
+    expect(libraryScreenSource).toContain('api.deleteSong(song.id)');
+    expect(libraryScreenSource).toContain('window.confirm(prompt)');
   });
 });

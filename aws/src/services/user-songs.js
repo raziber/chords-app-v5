@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
 const MAX_SONG_BYTES = 300 * 1024;
 const MAX_TITLE_LENGTH = 200;
@@ -73,11 +73,17 @@ function validateSections(rawSections, { allowEmpty = false } = {}) {
       }
       return line;
     });
+    const direction = section.direction === "ltr" || section.direction === "rtl"
+      ? section.direction
+      : section.ltr === true
+        ? "ltr"
+        : undefined;
     return {
       name,
       lines,
       ...(isInfo ? { kind: "info" } : {}),
-      ...(section.ltr === true ? { ltr: true } : {}),
+      ...(direction ? { direction } : {}),
+      ...(direction === "ltr" ? { ltr: true } : {}),
     };
   });
   if (!allowEmpty && !hasContent) {
@@ -219,6 +225,87 @@ export async function getUserSong(repository, userId, songId) {
     ConsistentRead: true,
   }));
   return result.Item?.song ?? null;
+}
+
+/**
+ * Deletes an owned user song or draft from the authenticated caller's library partition
+ * and removes its playlist memberships, playlist ordering references, and personal overlay.
+ */
+export async function deleteUserSong(repository, userId, songId) {
+  if (typeof songId !== "string" || !songId.trim()) {
+    throw badRequest("song id is required");
+  }
+  const existing = await repository.documentClient.send(new GetCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: userSongKey(songId) },
+    ConsistentRead: true,
+  }));
+  if (!existing.Item || existing.Item.entityType !== "USER_SONG") {
+    throw Object.assign(new Error("song not found"), { statusCode: 404 });
+  }
+  if (existing.Item.userId != null && String(existing.Item.userId) !== String(userId)) {
+    throw Object.assign(new Error("forbidden"), { statusCode: 403 });
+  }
+
+  const records = [];
+  let cursor;
+  do {
+    const page = await repository.documentClient.send(new QueryCommand({
+      TableName: repository.tables.library,
+      KeyConditionExpression: "userId = :userId",
+      ExpressionAttributeValues: { ":userId": userId },
+      ExclusiveStartKey: cursor,
+      ConsistentRead: true,
+    }));
+    records.push(...(page.Items ?? []));
+    cursor = page.LastEvaluatedKey;
+  } while (cursor);
+
+  const personalLibraryKey = `PERSONAL#${songId}`;
+  const dependentDeletes = records
+    .filter((item) =>
+      (item.entityType === "ITEM" && item.songId === songId) ||
+      item.libraryKey === personalLibraryKey,
+    )
+    .map((item) => ({ DeleteRequest: { Key: { userId, libraryKey: item.libraryKey } } }));
+
+  for (let offset = 0; offset < dependentDeletes.length; offset += 25) {
+    let pending = dependentDeletes.slice(offset, offset + 25);
+    for (let attempt = 0; pending.length > 0 && attempt < 8; attempt += 1) {
+      const write = await repository.documentClient.send(new BatchWriteCommand({
+        RequestItems: { [repository.tables.library]: pending },
+      }));
+      pending = write.UnprocessedItems?.[repository.tables.library] ?? [];
+      if (pending.length > 0) await new Promise((resolve) => setTimeout(resolve, 25 * (2 ** attempt)));
+    }
+    if (pending.length > 0) throw new Error(`DynamoDB left ${pending.length} song cleanup deletes unprocessed`);
+  }
+
+  const now = new Date().toISOString();
+  const playlistsWithSong = records.filter(
+    (item) => item.entityType === "PLAYLIST" && Array.isArray(item.song_order) && item.song_order.includes(songId),
+  );
+  for (const playlist of playlistsWithSong) {
+    const revision = playlist.revision ?? 0;
+    await repository.documentClient.send(new UpdateCommand({
+      TableName: repository.tables.library,
+      Key: { userId, libraryKey: playlist.libraryKey ?? `PLAYLIST#${playlist.playlistId}` },
+      UpdateExpression: "SET song_order = :songOrder, revision = :nextRevision, updated_at = :now",
+      ConditionExpression: "revision = :revision OR attribute_not_exists(revision)",
+      ExpressionAttributeValues: {
+        ":songOrder": playlist.song_order.filter((id) => id !== songId),
+        ":revision": revision,
+        ":nextRevision": revision + 1,
+        ":now": now,
+      },
+    }));
+  }
+
+  await repository.documentClient.send(new DeleteCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: userSongKey(songId) },
+    ConditionExpression: "attribute_exists(libraryKey)",
+  }));
 }
 
 /** Projects a stored user-owned song record into a compact summary for GET /library. */

@@ -95,7 +95,7 @@ export function TunerScreen() {
   useEffect(() => { void start(); return () => stop(false); }, [start, stop]);
 
   return <div className="tuner-page">
-    <h1>Tuner</h1>
+    <div className="page-title"><h1>Tuner</h1></div>
     <div className="tuner-layout"><TunerDial reading={reading} /><ToneHistory points={history} /></div>
     {microphoneError && <div className="tuner-error" role="alert">Microphone access is needed. Check your browser settings. <button onClick={() => void start()}>Try again</button></div>}
   </div>;
