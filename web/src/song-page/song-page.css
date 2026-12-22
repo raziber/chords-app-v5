@@ -117,3 +117,16 @@
   .song-page-recommendations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;overflow:visible;scroll-snap-type:none}
   .song-page-recommendations>.artist-more{flex:none;scroll-snap-align:none;scroll-margin-inline-start:0}
 }
+
+/* Narrow screens: keep the sheet nearly edge to edge, with the section accent
+   line close to the edge and only a small gap before the content. */
+@media (max-width: 767px) {
+  .stage-shell { --song-page-padding: 6px; }
+  .song-page-body { padding-inline: 6px; }
+  .sheet { padding-inline: 0; }
+  .sheet section.song-section { padding-inline: 8px 6px; }
+  .sheet section.song-section--chorus { padding-inline-start: 7px; }
+  .sheet section.song-section--info { padding-inline: 0; }
+  .song-info-summary, .song-info-body { padding-inline: 8px; }
+  .song-chord-strip { margin-inline: 0; }
+}

@@ -1798,6 +1798,7 @@ main .nav > button {
 
 @media (max-width: 767px) {
   main .nav .nav-brand,
+  main .nav > button.nav-item-create,
   main:has(.song-page-layout) .nav {
     display: none;
   }
@@ -2985,4 +2986,11 @@ header.app-header::before {
   .song-page-hero--body h1 {
     font-size: 20px;
   }
+}
+
+.library-screen .section-head .library-new-song {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-weight: 700;
 }
