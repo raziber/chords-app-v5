@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CloseIcon, PlusIcon } from "../icons";
 import { lockPageScroll, shouldDismissSheetDrag } from "../SongActionsMenu";
+import { claimSheetDragTouch } from "../sheetDrag";
 import { SongCover } from "../SongCover";
 import { queueEntryKey, type SongQueue } from "../songQueue";
 import type { Song } from "../types";
@@ -243,6 +244,7 @@ export function QueueSheet({
     rafId: number;
   } | null>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const sheetDragMovedRef = useRef(false);
   const [dragSource, setDragSource] = useState<QueueDragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<QueueDropTarget | null>(null);
   const [touchDrag, setTouchDrag] = useState<TouchDragVisual | null>(null);
@@ -310,6 +312,7 @@ export function QueueSheet({
   const startSheetDrag = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0 || closingRef.current) return;
     if ((event.target as HTMLElement).closest("button")) return;
+    sheetDragMovedRef.current = false;
     sheetDragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -330,6 +333,7 @@ export function QueueSheet({
     drag.lastY = event.clientY;
     drag.lastTime = event.timeStamp;
     drag.distance = Math.max(0, event.clientY - drag.startY);
+    if (Math.abs(event.clientY - drag.startY) > 10) sheetDragMovedRef.current = true;
     if (!drag.rafId) drag.rafId = window.requestAnimationFrame(applySheetDragTransform);
   };
   const endSheetDrag = (event: ReactPointerEvent, cancelled = false) => {
@@ -408,7 +412,9 @@ export function QueueSheet({
       }
     };
     document.addEventListener("keydown", onKeyDown);
+    const unclaimTouch = claimSheetDragTouch(backdropRef.current, () => sheetDragMovedRef.current);
     return () => {
+      unclaimTouch();
       clearTimeout(timer.current);
       clearTimeout(suppressClickTimerRef.current);
       touchSessionRef.current?.cleanup();

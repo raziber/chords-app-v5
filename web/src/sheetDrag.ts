@@ -9,3 +9,21 @@ export function lockPageScroll(body: HTMLElement, viewport: Pick<Window, 'scroll
 }
 
 export function shouldDismissSheetDrag(distance: number): boolean { return distance >= 80; }
+
+/**
+ * Claims a sheet drag gesture from the browser. Pointer events alone do not:
+ * Chrome treats an unclaimed touch swipe as a scroll/fling and swallows the
+ * click of the user's next tap (~250ms window), so the first tap after
+ * swipe-closing a sheet does nothing. preventDefault on touchmove/touchend
+ * while a real drag is in progress stops that; plain taps are untouched.
+ */
+export function claimSheetDragTouch(element: HTMLElement | null, dragMoved: () => boolean): () => void {
+  if (!element) return () => {};
+  const claim = (event: TouchEvent) => { if (dragMoved()) event.preventDefault(); };
+  element.addEventListener('touchmove', claim, { passive: false });
+  element.addEventListener('touchend', claim, { passive: false });
+  return () => {
+    element.removeEventListener('touchmove', claim);
+    element.removeEventListener('touchend', claim);
+  };
+}

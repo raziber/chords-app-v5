@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { PlaylistPicker } from './PlaylistPicker';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
-import { lockPageScroll, shouldDismissSheetDrag } from './sheetDrag';
+import { claimSheetDragTouch, lockPageScroll, shouldDismissSheetDrag } from './sheetDrag';
 
 export { lockPageScroll, shouldDismissSheetDrag };
 
@@ -125,7 +125,8 @@ export function ActionMenu({ label, heading, className = '', children }: { label
     };
     document.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', onKeyDown);
-    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', onKeyDown); };
+    const unclaimTouch = claimSheetDragTouch(sheet, () => suppressHandleClick.current);
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', onKeyDown); unclaimTouch(); };
   }, [phase, mobile, close]);
 
   useEffect(() => {
