@@ -8,6 +8,9 @@ const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), '
 const backdropSource: string = readFileSync(new URL('./DialogBackdrop.tsx', import.meta.url), 'utf8');
 const strummingSource: string = readFileSync(new URL('./create-song/StrummingEditor.tsx', import.meta.url), 'utf8');
 const pickerSource: string = readFileSync(new URL('./PlaylistPicker.tsx', import.meta.url), 'utf8');
+const queueCss: string = readFileSync(new URL('./queue.css', import.meta.url), 'utf8');
+const queueSource: string = readFileSync(new URL('./song-page/QueueSheet.tsx', import.meta.url), 'utf8');
+const searchLibraryCss: string = readFileSync(new URL('./search-library.css', import.meta.url), 'utf8');
 
 describe('mobile dialog sheets', () => {
   it('dismisses on distance or downward flick, not on short slow drags', () => {
@@ -58,6 +61,24 @@ describe('mobile dialog sheets', () => {
     expect(backdropSource).toContain('document.body.appendChild(clone)');
     expect(backdropSource).not.toContain('setTimeout(() => onClose.current(), 240)');
     expect(emberCss).toMatch(/\.is-sheet-dismissing \{[^}]*pointer-events: none;/);
+  });
+
+  it('dismiss clone subtree is fully non-interactive', () => {
+    // Regression: pointer-events:none on the clone root alone left the first
+    // tap after swipe-close dead while the clone animated out.
+    expect(backdropSource).toContain("clone.classList.add('is-sheet-dismiss-clone')");
+    expect(backdropSource).toContain('clone.inert = true');
+    expect(emberCss).toMatch(/\.is-sheet-dismiss-clone,\s*\.is-sheet-dismiss-clone \* \{[^}]*pointer-events: none !important;/);
+    // Drag-click suppression must not eat a real tap on a connected element.
+    expect(backdropSource).toContain("target.closest('.is-sheet-dismiss-clone')");
+  });
+
+  it('queue and actions closing backdrops are tap-transparent', () => {
+    expect(queueCss).toMatch(/\.modal-backdrop\.queue-backdrop\.is-closing \{[^}]*pointer-events: none;/);
+    expect(queueCss).toMatch(/\.modal-backdrop\.queue-backdrop\.is-closing \* \{[^}]*pointer-events: none !important;/);
+    expect(queueSource).toContain('backdropRef.current?.classList.add("is-closing")');
+    expect(searchLibraryCss).toMatch(/\.is-closing \.song-actions-backdrop\{[^}]*pointer-events:none\}/);
+    expect(searchLibraryCss).toMatch(/\.is-closing \.song-actions-panel \*\{pointer-events:none!important\}/);
   });
 
   it('suppresses only the drag own click, never a later tap', () => {

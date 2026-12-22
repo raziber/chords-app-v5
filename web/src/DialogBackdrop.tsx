@@ -151,6 +151,13 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
       if (drag.moved > 10) {
         const dragEndTime = event.timeStamp;
         const suppressDragClick = (click: MouseEvent) => {
+          // A real next tap lands on a connected page element; only the drag's
+          // own synthetic click (retargeted to the removed backdrop/clone) is eaten.
+          const target = click.target as Node | null;
+          if (target?.isConnected && !(target instanceof Element && target.closest('.is-sheet-dismiss-clone'))) {
+            document.removeEventListener('click', suppressDragClick, true);
+            return;
+          }
           if (!shouldSuppressDragClick(click.timeStamp, dragEndTime, click.detail)) return;
           click.preventDefault();
           click.stopPropagation();
@@ -162,6 +169,8 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
       if (node && root.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const clone = root.current.cloneNode(true) as HTMLElement;
         clone.setAttribute('aria-hidden', 'true');
+        clone.classList.add('is-sheet-dismiss-clone');
+        clone.inert = true;
         clone.style.pointerEvents = 'none';
         clone.style.transition = 'background-color 230ms ease';
         const cloneSheet = clone.firstElementChild as HTMLElement | null;

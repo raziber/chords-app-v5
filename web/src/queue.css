@@ -59,6 +59,11 @@
 
 .modal-backdrop.queue-backdrop.is-closing {
   animation: queue-fade-out 180ms ease both;
+  pointer-events: none;
+}
+
+.modal-backdrop.queue-backdrop.is-closing * {
+  pointer-events: none !important;
 }
 
 .queue-sheet {

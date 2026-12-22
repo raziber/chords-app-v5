@@ -50,7 +50,8 @@
 
 @media(max-width:759px){
   .song-versions-menu.is-closing .song-actions-panel{animation:song-actions-slide-out 220ms ease both;pointer-events:none}
-  .song-versions-menu.is-closing .song-actions-backdrop{animation:song-actions-fade-out 220ms ease both}
+  .song-versions-menu.is-closing .song-actions-panel *{pointer-events:none!important}
+  .song-versions-menu.is-closing .song-actions-backdrop{animation:song-actions-fade-out 220ms ease both;pointer-events:none}
   @keyframes song-actions-slide-in{from{transform:translateY(100%)}to{transform:translateY(0)}}
   @keyframes song-actions-slide-out{from{transform:translateY(var(--sheet-drag,0px))}to{transform:translateY(100%)}}
   @keyframes song-actions-fade-in{from{opacity:0}to{opacity:1}}
