@@ -6,7 +6,8 @@ export type TabLyrics = { text: string; placement: 'above' | 'below'; synced: bo
 export type Line = { type: 'chords' | 'lyrics' | 'tab' | 'empty'; text?: string; lines?: string[]; chords?: Chord[]; staff?: TabStaffData; lyrics?: TabLyrics; repeat?: string };
 export type ChordShapeCapo = { fret?: number; startString?: number; lastString?: number; start_string?: number; last_string?: number; finger?: number };
 export type ChordShape = { frets?: number[]; fingers?: number[]; fret?: number; base_fret?: number; type?: string; name?: string; list_capos?: ChordShapeCapo[]; listCapos?: ChordShapeCapo[] };
-export type StrummingPattern = { part: string; denominator: number; bpm: number; is_triplet: boolean; measures: number[] };
+/** A strumming pattern. Absent `bpm` inherits the song BPM. */
+export type StrummingPattern = { part: string; denominator: number; bpm?: number; is_triplet: boolean; measures: number[] };
 export type SongVersion = { id: string | number; song_name?: string; artist_name?: string; type?: string; version?: number; votes?: number; tab_url?: string; tonality_name?: string };
 export type SongSource = 'catalog' | 'ultimate-guitar' | 'tab4u';
 export type SongStatus = 'draft' | 'published';

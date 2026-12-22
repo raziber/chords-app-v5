@@ -602,5 +602,7 @@
   }
 }
 
-.queue-sheet.is-sheet-dragging { animation: none; transition: none; }
-.queue-sheet:not(.is-sheet-dragging) { transition: transform 180ms ease; }
+.queue-sheet.is-sheet-dragging { animation: none; transition: none; will-change: transform; }
+.queue-sheet.is-sheet-snapping { animation: none; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
+.queue-sheet.is-sheet-dismissing { animation: none; transition: transform 230ms cubic-bezier(0.32, 0.72, 0.24, 1); will-change: transform; pointer-events: none; }
+.queue-backdrop { transition: opacity 230ms ease; }

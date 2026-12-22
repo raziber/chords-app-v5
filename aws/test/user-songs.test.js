@@ -568,6 +568,18 @@ test("POST /songs stores uploaded cover data URL and strumming patterns, rejecti
   assert.equal(song.album_cover_url, cover);
   assert.deepEqual(song.strummings[0].measures, [3, 202, 1, 103, 1, 101, 2, 202]);
 
+  const inherited = await handler(request("POST", "/songs", {
+    song: {
+      ...validPayload,
+      bpm: 90,
+      strummings: [{ part: "", denominator: 8, is_triplet: false, measures: [1, 202, 101, 202, 1, 202, 101, 202] }],
+    },
+  }));
+  assert.equal(inherited.statusCode, 201);
+  const inheritedSong = JSON.parse(inherited.body).song;
+  assert.equal(inheritedSong.strummings[0].part, "");
+  assert.equal("bpm" in inheritedSong.strummings[0], false);
+
   const badCover = await handler(request("POST", "/songs", {
     song: { ...validPayload, album_cover_url: "https://example.com/x.jpg" },
   }));

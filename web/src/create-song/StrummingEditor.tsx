@@ -1,13 +1,23 @@
 /**
- * Strumming pattern editor for the song editor.
+ * Strumming pattern editing for the song editor.
  *
- * Each pattern is a grid of slots; tapping a slot cycles rest → down → up →
- * accented down → accented up → muted down, stored with the same UG measure
- * codes the reader renders (202, 1, 101, 3, 103, 2).
+ * Patterns are edited one at a time in a dialog opened from the editor
+ * toolbar; existing patterns show as a compact list with edit/remove.
+ * A stroke palette acts as a brush: pick a stroke, then tap or drag across
+ * slots to paint it. Keyboard users can tab to a slot and press Enter to
+ * cycle strokes. Codes match the UG measure codes the reader renders
+ * (202 rest, 1 down, 101 up, 3 accented down, 103 accented up, 2 muted).
+ *
+ * A pattern without a `bpm` inherits the song BPM; only an explicit
+ * override is stored.
  */
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { StrummingPattern } from '../types';
 
 export const STRUM_CYCLE = [202, 1, 101, 3, 103, 2] as const;
+
+/** Palette order: most-used strokes first. */
+export const STRUM_PALETTE = [1, 101, 202, 3, 103, 2] as const;
 
 export const STRUM_GLYPHS: Record<number, { glyph: string; label: string }> = {
   202: { glyph: '–', label: 'rest' },
@@ -35,133 +45,325 @@ export function resizeMeasures(pattern: StrummingPattern, bars: number): number[
   return Array.from({ length: total }, (_, index) => pattern.measures[index] ?? 202);
 }
 
-export function newStrummingPattern(bpm: number): StrummingPattern {
-  return { part: 'Pattern', denominator: 8, bpm, is_triplet: false, measures: Array(8).fill(202) };
+/** New pattern: no part name yet, BPM inherited from the song. */
+export function newStrummingPattern(): StrummingPattern {
+  return { part: '', denominator: 8, is_triplet: false, measures: Array(8).fill(202) };
 }
 
-export function StrummingEditor({
-  patterns,
-  defaultBpm,
+/** Paints `code` into one slot, returning a new measures array. */
+export function paintStrumSlot(measures: number[], slotIndex: number, code: number): number[] {
+  if (measures[slotIndex] === code) return measures;
+  return measures.map((value, index) => (index === slotIndex ? code : value));
+}
+
+/** Compact glyph summary of a pattern for list rows, e.g. ">↓ – ↓ ↑". */
+export function strummingSummary(pattern: StrummingPattern): string {
+  return pattern.measures.map((code) => STRUM_GLYPHS[code]?.glyph ?? '–').join(' ');
+}
+
+function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
   onChange,
 }: {
-  patterns: StrummingPattern[];
-  defaultBpm: number;
-  onChange: (patterns: StrummingPattern[]) => void;
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
 }) {
-  const update = (index: number, next: StrummingPattern) =>
-    onChange(patterns.map((pattern, i) => (i === index ? next : pattern)));
+  return (
+    <div className="strumming-field">
+      <span className="strumming-field-label">{label}</span>
+      <div className="strumming-segmented" role="group" aria-label={label}>
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            aria-pressed={option.value === value}
+            className={option.value === value ? 'is-active' : ''}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Modal editor for a single pattern. Edits apply live through `onChange`;
+ * Done, Escape, or the backdrop closes.
+ */
+export function StrummingPatternDialog({
+  pattern,
+  songBpm,
+  onChange,
+  onRemove,
+  onClose,
+}: {
+  pattern: StrummingPattern;
+  /** Current song BPM, inherited unless the pattern overrides it. */
+  songBpm: number;
+  onChange: (pattern: StrummingPattern) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const [brush, setBrush] = useState<number>(1);
+  const paintingRef = useRef(false);
+  const paintedRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const perBar = slotsPerBar(pattern.denominator, pattern.is_triplet);
+  const bars = Math.max(1, Math.round(pattern.measures.length / perBar));
+  const overridesBpm = pattern.bpm != null;
+
+  useEffect(() => {
+    dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const paint = (slotIndex: number) => {
+    const measures = paintStrumSlot(pattern.measures, slotIndex, brush);
+    if (measures !== pattern.measures) onChange({ ...pattern, measures });
+  };
+
+  const slotIndexFromPoint = (clientX: number, clientY: number): number | null => {
+    const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-strum-slot]');
+    if (!node || !dialogRef.current?.contains(node)) return null;
+    const index = Number(node.dataset.strumSlot);
+    return Number.isInteger(index) ? index : null;
+  };
+
+  const startPaint = (event: ReactPointerEvent, slotIndex: number) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    paintingRef.current = true;
+    paintedRef.current = true;
+    paint(slotIndex);
+  };
+  const movePaint = (event: ReactPointerEvent) => {
+    if (!paintingRef.current) return;
+    const slotIndex = slotIndexFromPoint(event.clientX, event.clientY);
+    if (slotIndex !== null) paint(slotIndex);
+  };
+  const endPaint = () => {
+    paintingRef.current = false;
+  };
 
   return (
-    <section className="strumming-editor" aria-label="Strumming patterns">
-      <div className="strumming-editor-head">
-        <h3>Strumming patterns</h3>
-        <button
-          type="button"
-          className="create-tool-btn"
-          onClick={() => onChange([...patterns, newStrummingPattern(defaultBpm)])}
-        >
-          + Pattern
-        </button>
-      </div>
-      {patterns.length === 0 && (
-        <p className="strumming-editor-hint">Add a pattern, then tap slots to cycle rest, down, up, accents, and muted strokes.</p>
-      )}
-      {patterns.map((pattern, patternIndex) => {
-        const perBar = slotsPerBar(pattern.denominator, pattern.is_triplet);
-        const bars = Math.max(1, Math.round(pattern.measures.length / perBar));
-        return (
-          <div className="strumming-editor-pattern" key={patternIndex}>
-            <div className="strumming-editor-controls">
-              <input
-                type="text"
-                aria-label="Pattern part name"
-                value={pattern.part}
-                maxLength={60}
-                placeholder="Part (e.g. Chorus)"
-                onChange={(event) => update(patternIndex, { ...pattern, part: event.target.value })}
-              />
-              <label>
-                BPM
-                <input
-                  type="number"
-                  min={30}
-                  max={300}
-                  value={pattern.bpm}
-                  onChange={(event) => {
-                    const bpm = Number(event.target.value);
-                    if (Number.isInteger(bpm)) update(patternIndex, { ...pattern, bpm: Math.min(300, Math.max(30, bpm)) });
-                  }}
-                />
-              </label>
-              <label>
-                Slots
-                <select
-                  value={pattern.denominator}
-                  onChange={(event) => {
-                    const next = { ...pattern, denominator: Number(event.target.value) };
-                    update(patternIndex, { ...next, measures: resizeMeasures(next, bars) });
-                  }}
-                >
-                  <option value={4}>4 (quarters)</option>
-                  <option value={8}>8 (eighths)</option>
-                  <option value={16}>16 (sixteenths)</option>
-                </select>
-              </label>
-              <label className="strumming-editor-check">
-                <input
-                  type="checkbox"
-                  checked={pattern.is_triplet}
-                  onChange={(event) => {
-                    const next = { ...pattern, is_triplet: event.target.checked };
-                    update(patternIndex, { ...next, measures: resizeMeasures(next, bars) });
-                  }}
-                />
-                Triplets
-              </label>
-              <label>
-                Bars
-                <select
-                  value={bars}
-                  onChange={(event) => update(patternIndex, { ...pattern, measures: resizeMeasures(pattern, Number(event.target.value)) })}
-                >
-                  {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="strumming-editor-remove"
-                aria-label={`Remove ${pattern.part || 'pattern'}`}
-                onClick={() => onChange(patterns.filter((_, i) => i !== patternIndex))}
-              >
-                Remove
-              </button>
-            </div>
-            <div
-              className="strumming-editor-grid"
-              dir="ltr"
-              style={{ gridTemplateColumns: `repeat(${perBar}, minmax(0, 1fr))` }}
+    <div className="strumming-dialog-backdrop" onClick={onClose}>
+      <div
+        ref={dialogRef}
+        className="strumming-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit strumming pattern"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="strumming-dialog-head">
+          <h3>Strumming pattern</h3>
+          <button type="button" className="strumming-dialog-close" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="strumming-dialog-controls">
+          <label className="strumming-field strumming-part-field">
+            <span className="strumming-field-label">Part</span>
+            <input
+              type="text"
+              value={pattern.part}
+              maxLength={60}
+              placeholder="Part name (e.g. Chorus)"
+              onChange={(event) => onChange({ ...pattern, part: event.target.value })}
+            />
+          </label>
+          <Segmented
+            label="Slots per bar"
+            value={pattern.denominator}
+            options={[
+              { value: 4, label: '4' },
+              { value: 8, label: '8' },
+              { value: 16, label: '16' },
+            ]}
+            onChange={(denominator) => {
+              const next = { ...pattern, denominator };
+              onChange({ ...next, measures: resizeMeasures(next, bars) });
+            }}
+          />
+          <Segmented
+            label="Bars"
+            value={bars}
+            options={[1, 2, 3, 4].map((count) => ({ value: count, label: String(count) }))}
+            onChange={(count) => onChange({ ...pattern, measures: resizeMeasures(pattern, count) })}
+          />
+          <div className="strumming-field">
+            <span className="strumming-field-label">Feel</span>
+            <button
+              type="button"
+              className={`strumming-toggle${pattern.is_triplet ? ' is-active' : ''}`}
+              aria-pressed={pattern.is_triplet}
+              onClick={() => {
+                const next = { ...pattern, is_triplet: !pattern.is_triplet };
+                onChange({ ...next, measures: resizeMeasures(next, bars) });
+              }}
             >
-              {pattern.measures.map((code, slotIndex) => {
-                const info = STRUM_GLYPHS[code] ?? STRUM_GLYPHS[202];
-                return (
-                  <button
-                    key={slotIndex}
-                    type="button"
-                    className={`strumming-editor-slot${code === 202 ? ' is-rest' : ''}`}
-                    aria-label={`Slot ${slotIndex + 1}: ${info.label}. Tap to change.`}
-                    onClick={() => update(patternIndex, {
-                      ...pattern,
-                      measures: pattern.measures.map((value, i) => (i === slotIndex ? nextStrumCode(value) : value)),
-                    })}
-                  >
-                    {info.glyph}
-                  </button>
-                );
-              })}
-            </div>
+              Triplets
+            </button>
           </div>
-        );
-      })}
-    </section>
+        </div>
+
+        <div className="strumming-bpm-row">
+          <label className="strumming-override">
+            <input
+              type="checkbox"
+              checked={overridesBpm}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? { ...pattern, bpm: songBpm }
+                    : { ...pattern, bpm: undefined },
+                )
+              }
+            />
+            Override BPM
+          </label>
+          {overridesBpm ? (
+            <input
+              type="number"
+              className="strumming-bpm-input"
+              aria-label="Pattern BPM"
+              min={30}
+              max={300}
+              value={pattern.bpm}
+              onChange={(event) => {
+                const bpm = Number(event.target.value);
+                if (Number.isInteger(bpm)) {
+                  onChange({ ...pattern, bpm: Math.min(300, Math.max(30, bpm)) });
+                }
+              }}
+            />
+          ) : (
+            <span className="strumming-bpm-inherited">Uses song BPM ({songBpm})</span>
+          )}
+        </div>
+
+        <div className="strumming-palette" role="group" aria-label="Stroke brush">
+          {STRUM_PALETTE.map((code) => {
+            const info = STRUM_GLYPHS[code];
+            return (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={brush === code}
+                aria-label={`Paint ${info.label}`}
+                className={`strumming-brush${brush === code ? ' is-active' : ''}`}
+                onClick={() => setBrush(code)}
+              >
+                <span className="strumming-brush-glyph">{info.glyph}</span>
+                <span className="strumming-brush-label">{info.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="strumming-dialog-hint">
+          Pick a stroke, then tap or drag across slots to paint. Enter on a slot cycles it.
+        </p>
+
+        <div
+          className="strumming-editor-grid"
+          dir="ltr"
+          style={{ gridTemplateColumns: `repeat(${perBar}, minmax(0, 1fr))` }}
+          onPointerMove={movePaint}
+          onPointerUp={endPaint}
+          onPointerCancel={endPaint}
+          onPointerLeave={endPaint}
+        >
+          {pattern.measures.map((code, slotIndex) => {
+            const info = STRUM_GLYPHS[code] ?? STRUM_GLYPHS[202];
+            return (
+              <button
+                key={slotIndex}
+                type="button"
+                data-strum-slot={slotIndex}
+                className={`strumming-editor-slot${code === 202 ? ' is-rest' : ''}${slotIndex > 0 && slotIndex % perBar === 0 ? ' is-bar-start' : ''}`}
+                aria-label={`Slot ${slotIndex + 1}: ${info.label}. Paint ${STRUM_GLYPHS[brush].label}, or press Enter to cycle.`}
+                onPointerDown={(event) => startPaint(event, slotIndex)}
+                onClick={() => {
+                  // Pointer painting already applied; keyboard activation cycles.
+                  if (paintedRef.current) {
+                    paintedRef.current = false;
+                    return;
+                  }
+                  onChange({
+                    ...pattern,
+                    measures: paintStrumSlot(pattern.measures, slotIndex, nextStrumCode(code)),
+                  });
+                }}
+              >
+                {info.glyph}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="strumming-dialog-actions">
+          <button type="button" className="strumming-remove" onClick={onRemove}>
+            Remove pattern
+          </button>
+          <button type="button" className="primary strumming-done" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Compact list of existing patterns with edit/remove, shown near the toolbar. */
+export function StrummingPatternList({
+  patterns,
+  songBpm,
+  onEdit,
+  onRemove,
+}: {
+  patterns: StrummingPattern[];
+  songBpm: number;
+  onEdit: (index: number) => void;
+  onRemove: (index: number) => void;
+}) {
+  if (patterns.length === 0) return null;
+  return (
+    <ul className="strumming-pattern-list" aria-label="Strumming patterns">
+      {patterns.map((pattern, index) => (
+        <li key={index} className="strumming-pattern-row">
+          <button
+            type="button"
+            className="strumming-pattern-open"
+            aria-label={`Edit strumming pattern ${pattern.part || index + 1}`}
+            onClick={() => onEdit(index)}
+          >
+            <span className="strumming-pattern-name">{pattern.part || 'Strumming pattern'}</span>
+            <span className="strumming-pattern-summary" dir="ltr">{strummingSummary(pattern)}</span>
+            <span className="strumming-pattern-bpm">{pattern.bpm ?? songBpm} bpm</span>
+          </button>
+          <button
+            type="button"
+            className="strumming-pattern-remove"
+            aria-label={`Remove strumming pattern ${pattern.part || index + 1}`}
+            onClick={() => onRemove(index)}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

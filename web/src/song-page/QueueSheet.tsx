@@ -20,6 +20,13 @@ export const QUEUE_AUTOSCROLL_EDGE = 56;
 export const QUEUE_AUTOSCROLL_MAX_STEP = 12;
 /** Swipe-down distance on the sheet handle/header that closes the queue. */
 export const QUEUE_SHEET_DISMISS_DISTANCE = 80;
+/** Downward flick velocity (px/ms) that dismisses even on a short drag. */
+export const QUEUE_SHEET_FLICK_VELOCITY = 0.55;
+
+/** Whether a sheet drag release should dismiss: far enough, or flicked down. */
+export function shouldDismissQueueSheet(distance: number, velocity: number): boolean {
+  return shouldDismissSheetDrag(distance) || (velocity > QUEUE_SHEET_FLICK_VELOCITY && distance > 24);
+}
 
 export type QueueIndexedSong = { song: Song; index: number };
 
@@ -224,8 +231,18 @@ export function QueueSheet({
   const { nowPlaying, upNext, recentlyPlayed, minReorderIndex } =
     partitionQueueForDisplay(queue);
   const [closing, setClosing] = useState(false);
-  const [sheetDrag, setSheetDrag] = useState(0);
-  const sheetDragStart = useRef<number | null>(null);
+  // Sheet drag is driven through refs + direct DOM transforms so pointer
+  // moves never re-render the queue list.
+  const sheetDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
+    distance: number;
+    rafId: number;
+  } | null>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const [dragSource, setDragSource] = useState<QueueDragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<QueueDropTarget | null>(null);
   const [touchDrag, setTouchDrag] = useState<TouchDragVisual | null>(null);
@@ -256,22 +273,86 @@ export function QueueSheet({
     timer.current = setTimeout(afterClose, 200);
   };
 
+  /** Closes by continuing the drag motion off-screen instead of restarting
+   *  the close keyframes from translateY(0). */
+  const dismissFromDrag = () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    touchSessionRef.current?.cleanup();
+    const node = sheet.current;
+    if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      close();
+      return;
+    }
+    node.classList.remove("is-sheet-dragging");
+    node.classList.add("is-sheet-dismissing");
+    // Force a style flush so the transition runs from the drag position.
+    void node.offsetHeight;
+    node.style.transform = "translateY(105%)";
+    if (backdropRef.current) backdropRef.current.style.opacity = "0";
+    timer.current = setTimeout(close, 240);
+  };
+
+  const applySheetDragTransform = () => {
+    const drag = sheetDragRef.current;
+    const node = sheet.current;
+    if (!drag || !node) return;
+    drag.rafId = 0;
+    node.style.transform = `translateY(${drag.distance}px)`;
+    if (backdropRef.current) {
+      const height = node.offsetHeight || 1;
+      backdropRef.current.style.opacity = String(Math.max(0.25, 1 - drag.distance / height));
+    }
+  };
+
   const startSheetDrag = (event: ReactPointerEvent) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || closingRef.current) return;
     if ((event.target as HTMLElement).closest("button")) return;
-    sheetDragStart.current = event.clientY;
+    sheetDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      lastY: event.clientY,
+      lastTime: event.timeStamp,
+      velocity: 0,
+      distance: 0,
+      rafId: 0,
+    };
+    sheet.current?.classList.add("is-sheet-dragging");
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const moveSheetDrag = (event: ReactPointerEvent) => {
-    if (sheetDragStart.current === null) return;
-    setSheetDrag(Math.max(0, event.clientY - sheetDragStart.current));
+    const drag = sheetDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const dt = Math.max(1, event.timeStamp - drag.lastTime);
+    drag.velocity = (event.clientY - drag.lastY) / dt;
+    drag.lastY = event.clientY;
+    drag.lastTime = event.timeStamp;
+    drag.distance = Math.max(0, event.clientY - drag.startY);
+    if (!drag.rafId) drag.rafId = window.requestAnimationFrame(applySheetDragTransform);
   };
   const endSheetDrag = (event: ReactPointerEvent, cancelled = false) => {
-    if (sheetDragStart.current === null) return;
-    const distance = Math.max(0, event.clientY - sheetDragStart.current);
-    sheetDragStart.current = null;
-    setSheetDrag(0);
-    if (!cancelled && shouldDismissSheetDrag(distance)) dismiss();
+    const drag = sheetDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    sheetDragRef.current = null;
+    if (drag.rafId) window.cancelAnimationFrame(drag.rafId);
+    const distance = Math.max(0, event.clientY - drag.startY);
+    const node = sheet.current;
+    if (!cancelled && shouldDismissQueueSheet(distance, drag.velocity)) {
+      if (node) node.style.transform = `translateY(${distance}px)`;
+      dismissFromDrag();
+      return;
+    }
+    if (node) {
+      node.classList.remove("is-sheet-dragging");
+      node.classList.add("is-sheet-snapping");
+      void node.offsetHeight;
+      node.style.transform = "translateY(0px)";
+      window.setTimeout(() => {
+        node.classList.remove("is-sheet-snapping");
+        node.style.transform = "";
+      }, 220);
+    }
+    if (backdropRef.current) backdropRef.current.style.opacity = "";
   };
   const sheetDragHandlers = {
     onPointerDown: startSheetDrag,
@@ -578,14 +659,14 @@ export function QueueSheet({
 
   return (
     <div
+      ref={backdropRef}
       className={`modal-backdrop queue-backdrop${closing ? " is-closing" : ""}`}
       onClick={() => dismiss()}
     >
       <section
         ref={sheet}
         tabIndex={-1}
-        className={`queue-sheet${touchDrag ? " is-touch-dragging" : ""}${sheetDrag > 0 ? " is-sheet-dragging" : ""}`}
-        style={sheetDrag > 0 ? { transform: `translateY(${sheetDrag}px)` } : undefined}
+        className={`queue-sheet${touchDrag ? " is-touch-dragging" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="queue-title"

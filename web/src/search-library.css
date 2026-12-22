@@ -44,6 +44,7 @@
   .song-actions-panel>button.song-action-artist::before{background-image:var(--icon-image-3)}
   .song-actions-panel>button.song-action-version::before{background-image:var(--icon-image-4)}
   .song-actions-panel>button.song-action-remove::before{background-image:var(--icon-image-5)}
+  .song-actions-panel>button.song-action-edit::before{background-image:var(--icon-image-7)}
   .song-actions-panel .playlist-picker-inline .add-menu button{min-height:44px;padding-left:57px;font-size:14px}
 }
 
@@ -70,6 +71,7 @@
   .song-actions-panel>button.song-action-artist::before{background-image:var(--icon-image-3)}
   .song-actions-panel>button.song-action-version::before{background-image:var(--icon-image-4)}
   .song-actions-panel>button.song-action-remove::before{background-image:var(--icon-image-5)}
+  .song-actions-panel>button.song-action-edit::before{background-image:var(--icon-image-7)}
   .song-versions-menu .song-action-version small{margin-left:auto;color:#aaa;font-size:12px}
   .song-versions-menu>.song-actions-panel>strong{margin:4px 0 0;padding:9px 12px 5px;border-top:1px solid #414141;color:#aaa;font-size:11px}
   .song-versions-menu .song-action-remove{margin-top:4px;border-top:1px solid #414141;border-radius:0;color:#ffb4aa!important}

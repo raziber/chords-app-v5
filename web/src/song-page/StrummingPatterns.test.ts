@@ -207,6 +207,15 @@ describe("normalizeStrummingPatterns", () => {
     ).toEqual([]);
   });
 
+  it("inherits song BPM when the pattern has no override", () => {
+    const inherited = normalizeStrummingPattern({ part: "Verse", denominator: 8, measures: [1, 202, 101, 202, 1, 202, 101, 202] }, 90);
+    expect(inherited!.bpm).toBe(90);
+    const overridden = normalizeStrummingPattern({ part: "Chorus", denominator: 8, bpm: 140, measures: [1, 202, 101, 202, 1, 202, 101, 202] }, 90);
+    expect(overridden!.bpm).toBe(140);
+    const noSongBpm = normalizeStrummingPattern({ denominator: 8, measures: [1, 202, 101, 202, 1, 202, 101, 202] });
+    expect(noSongBpm!.bpm).toBeUndefined();
+  });
+
   it("handles missing optional fields and zero/invalid bpm defensively", () => {
     const pattern = normalizeStrummingPattern({
       bpm: 0,

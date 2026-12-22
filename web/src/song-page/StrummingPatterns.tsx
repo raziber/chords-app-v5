@@ -234,7 +234,7 @@ function resolveBaseDenominator(
  * Defensively validates and normalizes a single raw strumming pattern payload.
  * Returns `null` when measures are missing, empty, or contain no finite numeric codes.
  */
-export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPattern | null {
+export function normalizeStrummingPattern(raw: unknown, songBpmFallback?: number): NormalizedStrummingPattern | null {
   if (!raw || typeof raw !== "object") return null;
   const candidate = raw as {
     part?: unknown;
@@ -250,7 +250,7 @@ export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPatt
   }
 
   const part = typeof candidate.part === "string" ? candidate.part.trim() : "";
-  const bpm = typeof candidate.bpm === "number" ? songBpm(candidate.bpm) : undefined;
+  const bpm = typeof candidate.bpm === "number" ? songBpm(candidate.bpm) : songBpm(songBpmFallback);
   const isTriplet = Boolean(candidate.is_triplet);
   const denominator = resolveBaseDenominator(candidate.denominator, rawMeasures.length, isTriplet);
   const slotsPerBar = effectiveSlotsPerBar(denominator, isTriplet);
@@ -294,11 +294,11 @@ export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPatt
 }
 
 /** Filters and normalizes a raw `song.strummings` payload, dropping invalid entries. */
-export function normalizeStrummingPatterns(raw: unknown): NormalizedStrummingPattern[] {
+export function normalizeStrummingPatterns(raw: unknown, songBpmFallback?: number): NormalizedStrummingPattern[] {
   if (!Array.isArray(raw)) return [];
   const patterns: NormalizedStrummingPattern[] = [];
   for (const item of raw) {
-    const normalized = normalizeStrummingPattern(item);
+    const normalized = normalizeStrummingPattern(item, songBpmFallback);
     if (normalized) patterns.push(normalized);
   }
   return patterns;
@@ -357,6 +357,8 @@ export function strummingPlayButtonLabel(
 
 type Props = {
   strummings?: StrummingPattern[] | unknown;
+  /** Song BPM inherited by patterns without their own override. */
+  songBpm?: number;
   /** Changes when the active song or version changes so active playback stops cleanly. */
   songKey?: string;
   /** Incremented by the parent when another audio source (such as the metronome) starts playing. */
@@ -370,12 +372,13 @@ type Props = {
 /** Displays valid strumming patterns for the active song, hidden when none are usable. */
 export function StrummingPatterns({
   strummings,
+  songBpm: songBpmProp,
   songKey,
   stopSignal = 0,
   onPlayStart,
   playbackState,
 }: Props) {
-  const patterns = normalizeStrummingPatterns(strummings);
+  const patterns = normalizeStrummingPatterns(strummings, songBpmProp);
   const [internalPlayback, setInternalPlayback] =
     useState<StrummingPlaybackState>(IDLE_PLAYBACK_STATE);
   const [patternsOpen, setPatternsOpen] = useState(false);

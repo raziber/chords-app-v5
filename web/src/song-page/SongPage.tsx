@@ -467,7 +467,7 @@ export function SongPage({
                   onEditSong ? (
                     <button
                       type="button"
-                      className="song-action-version"
+                      className="song-action-edit"
                       onClick={() => {
                         close();
                         onEditSong(activeSong);
@@ -591,6 +591,7 @@ export function SongPage({
           )}
           <StrummingPatterns
             strummings={activeSong.strummings}
+            songBpm={activeSong.bpm}
             songKey={`${activeSong.id}\0${activeSong.source_url ?? ""}\0${viewingOriginal ? "original" : "current"}`}
             stopSignal={strummingStopSignal}
             onPlayStart={() => setMetronomeStopSignal((current) => current + 1)}

@@ -26,7 +26,7 @@ import { ArtistCombobox } from './ArtistCombobox';
 import { SongCover } from '../SongCover';
 import { StrummingPatterns } from '../song-page/StrummingPatterns';
 import { prepareCoverImage } from './coverImage';
-import { StrummingEditor } from './StrummingEditor';
+import { newStrummingPattern, StrummingPatternDialog, StrummingPatternList } from './StrummingEditor';
 import {
   canRedoHistory,
   canUndoHistory,
@@ -162,6 +162,7 @@ export function CreateSongScreen({
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const [selectionTick, setSelectionTick] = useState(0);
   const [cursorStart, setCursorStart] = useState(startingBody.length);
+  const [strummingDialogIndex, setStrummingDialogIndex] = useState<number | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
@@ -974,6 +975,17 @@ export function CreateSongScreen({
             </button>
             <button
               type="button"
+              className="create-tool-btn create-strumming-btn"
+              onClick={() => {
+                const patterns = draft.strummings ?? [];
+                updateField('strummings', [...patterns, newStrummingPattern()]);
+                setStrummingDialogIndex(patterns.length);
+              }}
+            >
+              + Strumming pattern
+            </button>
+            <button
+              type="button"
               className={`create-tool-btn create-ltr-btn${activeSection.direction ? ' is-open' : ''}`}
               aria-pressed={Boolean(activeSection.direction)}
               aria-label={toolbarDirectionLabel}
@@ -1013,6 +1025,15 @@ export function CreateSongScreen({
               ? Guide
             </button>
           </div>
+
+          <StrummingPatternList
+            patterns={draft.strummings ?? []}
+            songBpm={Number(draft.bpm) || 120}
+            onEdit={setStrummingDialogIndex}
+            onRemove={(index) =>
+              updateField('strummings', (draft.strummings ?? []).filter((_, i) => i !== index))
+            }
+          />
 
           {activePanel === 'section' && (
             <div className="create-insert-panel" role="group" aria-label="Insert section">
@@ -1175,11 +1196,6 @@ export function CreateSongScreen({
               Monospace alignment preserved · Tab inserts spaces · Ctrl/Cmd+Z undo · Ctrl/Cmd+S saves draft
             </small>
           )}
-          <StrummingEditor
-            patterns={draft.strummings ?? []}
-            defaultBpm={Number(draft.bpm) || 120}
-            onChange={(strummings) => updateField('strummings', strummings)}
-          />
         </section>
 
         <section className="create-preview-pane" aria-label="Live song preview">
@@ -1277,10 +1293,30 @@ export function CreateSongScreen({
             )}
           </div>
           {(previewSong.strummings?.length ?? 0) > 0 && (
-            <StrummingPatterns strummings={previewSong.strummings} songKey="create-preview" />
+            <StrummingPatterns strummings={previewSong.strummings} songBpm={previewSong.bpm} songKey="create-preview" />
           )}
         </section>
       </div>
+      {strummingDialogIndex !== null && (draft.strummings ?? [])[strummingDialogIndex] && (
+        <StrummingPatternDialog
+          pattern={(draft.strummings ?? [])[strummingDialogIndex]}
+          songBpm={Number(draft.bpm) || 120}
+          onChange={(next) =>
+            updateField(
+              'strummings',
+              (draft.strummings ?? []).map((pattern, i) => (i === strummingDialogIndex ? next : pattern)),
+            )
+          }
+          onRemove={() => {
+            updateField(
+              'strummings',
+              (draft.strummings ?? []).filter((_, i) => i !== strummingDialogIndex),
+            );
+            setStrummingDialogIndex(null);
+          }}
+          onClose={() => setStrummingDialogIndex(null)}
+        />
+      )}
     </div>
   );
 }

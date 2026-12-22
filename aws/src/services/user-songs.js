@@ -117,16 +117,17 @@ function validateStrummings(rawStrummings) {
     if (!pattern || typeof pattern !== "object" || Array.isArray(pattern)) {
       throw badRequest("each strumming pattern must be an object");
     }
-    const part = String(pattern.part ?? "").trim() || "Pattern";
+    const part = String(pattern.part ?? "").trim();
     if (part.length > 60) throw badRequest("strumming part name is too long");
     const denominator = validateOptionalInteger(pattern.denominator, "denominator", 4, 32);
     if (!VALID_DENOMINATORS.has(denominator)) throw badRequest("denominator is not supported");
-    const bpm = validateOptionalInteger(pattern.bpm, "bpm", 30, 300) ?? 120;
+    // Absent bpm inherits the song BPM at display/playback time.
+    const bpm = validateOptionalInteger(pattern.bpm, "bpm", 30, 300);
     if (!Array.isArray(pattern.measures) || pattern.measures.length === 0 || pattern.measures.length > 128 ||
         !pattern.measures.every((code) => VALID_STRUM_CODES.has(code))) {
       throw badRequest("strumming measures contain an unsupported code");
     }
-    return { part, denominator, bpm, is_triplet: pattern.is_triplet === true, measures: [...pattern.measures] };
+    return { part, denominator, ...(bpm ? { bpm } : {}), is_triplet: pattern.is_triplet === true, measures: [...pattern.measures] };
   });
 }
 

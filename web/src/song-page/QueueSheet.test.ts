@@ -11,6 +11,7 @@ import {
   resolveQueueDropIndex,
   resolveQueueHistoryDropIndex,
   resolveQueueKeyboardReorder,
+  shouldDismissQueueSheet,
 } from './QueueSheet';
 import { addSongToQueue, type SongQueue } from '../songQueue';
 import type { Song } from '../types';
@@ -25,6 +26,13 @@ const song = (id: string, title = `Song ${id}`, artist = `Artist ${id}`): Song =
 });
 
 describe('QueueSheet data helpers', () => {
+  it('dismisses the sheet on a long drag or a downward flick', () => {
+    expect(shouldDismissQueueSheet(80, 0)).toBe(true);
+    expect(shouldDismissQueueSheet(40, 0.8)).toBe(true);
+    expect(shouldDismissQueueSheet(40, 0.2)).toBe(false);
+    expect(shouldDismissQueueSheet(10, 2)).toBe(false);
+  });
+
   it('partitions active queue into Now Playing, Up Next, and newest-first Recently Played', () => {
     const queue: SongQueue = {
       songs: [song('a', 'Current Track'), song('b', 'Next One'), song('c', 'After That')],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coverCropRect, isCoverDataUrl } from './coverImage';
-import { nextStrumCode, resizeMeasures, slotsPerBar } from './StrummingEditor';
+import { newStrummingPattern, nextStrumCode, paintStrumSlot, resizeMeasures, slotsPerBar, strummingSummary } from './StrummingEditor';
 import { buildCreateSongInput, draftFromSong, EMPTY_SONG_DRAFT } from './songEditorModel';
 import { validAlbumCoverUrl } from '../SongCover';
 
@@ -28,6 +28,19 @@ describe('uploaded cover + strumming patterns in the editor model', () => {
     expect(isCoverDataUrl('data:image/gif;base64,AAAA')).toBe(false);
     expect(validAlbumCoverUrl(cover)).toBe(cover);
     expect(coverCropRect(1000, 600)).toEqual({ x: 200, y: 0, size: 600 });
+  });
+
+  it('new patterns start unnamed and inherit song BPM; brush paints slots', () => {
+    const fresh = newStrummingPattern();
+    expect(fresh.part).toBe('');
+    expect(fresh.bpm).toBeUndefined();
+    expect(paintStrumSlot(fresh.measures, 2, 1)).toEqual([202, 202, 1, 202, 202, 202, 202, 202]);
+    expect(paintStrumSlot(fresh.measures, 0, 202)).toBe(fresh.measures);
+    expect(strummingSummary(pattern)).toBe('>↓ – ↓ >↑ ↓ ↑ x↓ –');
+    const inherited = { ...pattern, bpm: undefined };
+    const input = buildCreateSongInput({ ...EMPTY_SONG_DRAFT, title: 'Mine', body: '[Verse]\nAm\nHi', bpm: '90', strummings: [inherited] });
+    expect(input.bpm).toBe(90);
+    expect(input.strummings?.[0].bpm).toBeUndefined();
   });
 
   it('cycles strum codes and resizes measures preserving strokes', () => {
