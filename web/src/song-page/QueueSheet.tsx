@@ -286,6 +286,8 @@ export function QueueSheet({
     }
     node.classList.remove("is-sheet-dragging");
     node.classList.add("is-sheet-dismissing");
+    // Backdrop stays mounted for the slide-out; make it tap-transparent.
+    backdropRef.current?.classList.add("is-closing");
     // Force a style flush so the transition runs from the drag position.
     void node.offsetHeight;
     node.style.transform = "translateY(105%)";
