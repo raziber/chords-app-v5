@@ -31,6 +31,14 @@ export function sheetDragOffset(rawDelta: number, startScrollTop: number): { dis
   };
 }
 
+/** Window after a drag release in which its own synthetic click may arrive. */
+export const DRAG_CLICK_SUPPRESS_MS = 100;
+
+/** Only the drag's own click (immediately after release) is suppressed, never a later tap. */
+export function shouldSuppressDragClick(clickTime: number, dragEndTime: number, detail: number): boolean {
+  return detail > 0 && clickTime >= dragEndTime && clickTime - dragEndTime <= DRAG_CLICK_SUPPRESS_MS;
+}
+
 type Drag = {
   pointerId: number;
   startY: number;
@@ -127,22 +135,48 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     dragRef.current = null;
     if (drag.rafId) window.cancelAnimationFrame(drag.rafId);
     const distance = sheetDragOffset(event.clientY - drag.startY, drag.startScrollTop).distance;
-    // A drag that started on a button must not also trigger its click.
-    if (drag.moved > 10) suppressClickRef.current = true;
+    // A drag that started on a button must not also trigger its click. The
+    // suppression is short-lived so it can never eat the user's next tap.
+    if (drag.moved > 10) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 350);
+    }
     const node = sheet();
     if (!cancelled && shouldDismissDialogSheet(distance, drag.velocity)) {
       closingRef.current = true;
-      if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        onClose.current();
-        return;
+      // Close immediately and animate a detached, pointer-transparent clone:
+      // keeping the real backdrop mounted for the slide-out would intercept
+      // (and swallow) taps on the page beneath it, and a reopened dialog
+      // could be closed again by the pending dismissal.
+      if (drag.moved > 10) {
+        const dragEndTime = event.timeStamp;
+        const suppressDragClick = (click: MouseEvent) => {
+          if (!shouldSuppressDragClick(click.timeStamp, dragEndTime, click.detail)) return;
+          click.preventDefault();
+          click.stopPropagation();
+          document.removeEventListener('click', suppressDragClick, true);
+        };
+        document.addEventListener('click', suppressDragClick, true);
+        window.setTimeout(() => document.removeEventListener('click', suppressDragClick, true), 350);
       }
-      node.style.transform = `translateY(${distance}px)`;
-      node.classList.remove('is-sheet-dragging');
-      node.classList.add('is-sheet-dismissing');
-      void node.offsetHeight;
-      node.style.transform = 'translateY(105%)';
-      if (root.current) root.current.style.backgroundColor = 'rgba(0, 0, 0, 0)';
-      window.setTimeout(() => onClose.current(), 240);
+      if (node && root.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const clone = root.current.cloneNode(true) as HTMLElement;
+        clone.setAttribute('aria-hidden', 'true');
+        clone.style.pointerEvents = 'none';
+        clone.style.transition = 'background-color 230ms ease';
+        const cloneSheet = clone.firstElementChild as HTMLElement | null;
+        if (cloneSheet) {
+          cloneSheet.classList.remove('is-sheet-dragging');
+          cloneSheet.classList.add('is-sheet-dismissing');
+          cloneSheet.style.transform = `translateY(${distance}px)`;
+        }
+        document.body.appendChild(clone);
+        void clone.offsetHeight;
+        if (cloneSheet) cloneSheet.style.transform = 'translateY(105%)';
+        clone.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+        window.setTimeout(() => clone.remove(), 260);
+      }
+      onClose.current();
       return;
     }
     if (node) {

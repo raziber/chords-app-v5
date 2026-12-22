@@ -1,7 +1,7 @@
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sheetDragOffset, shouldDismissDialogSheet } from './DialogBackdrop';
+import { sheetDragOffset, shouldDismissDialogSheet, shouldSuppressDragClick } from './DialogBackdrop';
 import { transposeStepsLabel } from './song-page/SongHeader';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
@@ -48,6 +48,22 @@ describe('mobile dialog sheets', () => {
   it('allows drags from buttons but not text entry or paint grids', () => {
     expect(backdropSource).toContain("closest('input, textarea, select, [contenteditable], [role=\"grid\"], [data-no-sheet-drag]')");
     expect(backdropSource).not.toContain("closest('button");
+  });
+
+  it('closes immediately on swipe-dismiss so the next tap is not swallowed', () => {
+    // Regression: the backdrop stayed mounted for the 240ms slide-out and
+    // intercepted the first tap on a chord beneath it. Dismissal now closes
+    // at once and animates a pointer-transparent detached clone.
+    expect(backdropSource).toContain("clone.style.pointerEvents = 'none'");
+    expect(backdropSource).toContain('document.body.appendChild(clone)');
+    expect(backdropSource).not.toContain('setTimeout(() => onClose.current(), 240)');
+    expect(emberCss).toMatch(/\.is-sheet-dismissing \{[^}]*pointer-events: none;/);
+  });
+
+  it('suppresses only the drag own click, never a later tap', () => {
+    expect(shouldSuppressDragClick(1050, 1000, 1)).toBe(true);
+    expect(shouldSuppressDragClick(1500, 1000, 1)).toBe(false);
+    expect(shouldSuppressDragClick(1050, 1000, 0)).toBe(false);
   });
 
   it('routes strumming dialog and mobile playlist picker through the shared sheet', () => {

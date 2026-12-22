@@ -3078,6 +3078,7 @@ header.app-header::before {
 .is-sheet-dismissing {
   transition: transform 230ms ease !important;
   animation: none !important;
+  pointer-events: none;
 }
 
 .is-sheet-settled {
