@@ -7,7 +7,7 @@
  * scales down uniformly via SVG viewBox so the staff never overflows.
  */
 import { useEffect, useRef, useState } from "react";
-import { tabLabelsForTuning, transposeChord } from "../music";
+import { displayChordName, tabLabelsForTuning } from "../music";
 import { embeddedShapesForChord } from "./songPageUtils";
 import type { Chord, ChordShape, Instrument, Line, TabStaffData } from "../types";
 
@@ -384,7 +384,7 @@ export function layoutTabStaff({
     );
     rowChords[rowIndex].push({
       chord: chord.chord,
-      name: transposeChord(chord.chord, steps),
+      name: displayChordName(chord.chord, steps),
       index,
       x,
     });

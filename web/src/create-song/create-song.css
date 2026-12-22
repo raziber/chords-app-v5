@@ -224,6 +224,7 @@
   max-height: 260px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 4px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-strong);
@@ -606,8 +607,9 @@
   flex-direction: column;
   align-items: flex-end;
   min-width: 38px;
-  padding: 12px 8px 12px 6px;
-  border-right: 1px solid var(--border-subtle);
+  padding-block: 12px;
+  padding-inline: 6px 8px;
+  border-inline-end: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.02);
   color: var(--subtle);
   font-size: 13px;
@@ -635,7 +637,20 @@
   tab-size: 2;
   white-space: pre;
   overflow: auto;
+  scrollbar-gutter: stable;
   resize: none;
+}
+
+.create-editor-frame.is-rtl .create-editor-gutter {
+  align-items: flex-start;
+  font-family: 'Cousine', var(--font-mono);
+}
+
+.create-editor-frame.is-rtl .create-editor-textarea {
+  font-family: 'Cousine', var(--font-mono);
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: plaintext;
 }
 
 .create-editor-textarea:focus {
@@ -690,11 +705,17 @@
   font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
 }
 
 .create-preview-identity small {
   color: var(--muted);
   font-size: 12px;
+  unicode-bidi: plaintext;
+}
+
+.create-preview-header[dir="rtl"] .create-preview-identity {
+  text-align: right;
 }
 
 .create-preview-badges {
@@ -797,5 +818,6 @@
   .create-preview-pane {
     max-height: clamp(480px, 70dvh, 780px);
     overflow-y: auto;
+    scrollbar-gutter: stable;
   }
 }

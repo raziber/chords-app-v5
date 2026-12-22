@@ -1,6 +1,7 @@
 import { CloseButton } from '../SharedUI';
 import { DialogBackdrop } from '../DialogBackdrop';
 /** Chord shape picker and fretboard diagram. */
+import { displayChordName } from "../music";
 import { chordShapeDisplay, type ChordShapeDisplay } from "./songPageUtils";
 import type { ChordShape } from "../types";
 
@@ -19,28 +20,31 @@ export function ShapeModal({
   select: (index: number) => void;
   close: () => void;
 }) {
+  const displayTitle = displayChordName(title);
   const safeIndex = shapes.length ? Math.max(0, Math.min(index, shapes.length - 1)) : 0;
   const shape = shapes[safeIndex];
   const display = shape ? chordShapeDisplay(shape) : undefined;
   const shapeName = shape?.name?.trim();
   const fullName =
-    shapeName && shapeName.toLowerCase() !== title.trim().toLowerCase() ? shapeName : undefined;
+    shapeName && shapeName.toLowerCase() !== displayTitle.trim().toLowerCase()
+      ? shapeName
+      : undefined;
   return (
     <DialogBackdrop close={close}>
       <div
         className="modal chord-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label={`${title} chord shape`}
+        aria-label={`${displayTitle} chord shape`}
         onClick={(event) => event.stopPropagation()}
       >
         <CloseButton onClick={close} label="Close" />
         <p>CHORD</p>
-        <h2>{title}</h2>
+        <h2>{displayTitle}</h2>
         {fullName && <small className="chord-full-name">{fullName}</small>}
         <div className="chord-diagram-slot" aria-busy={loading && !display ? true : undefined}>
           {display ? (
-            <ChordDiagram title={title} display={display} />
+            <ChordDiagram title={displayTitle} display={display} />
           ) : loading ? (
             <div className="chord-diagram-placeholder" aria-hidden="true" />
           ) : (

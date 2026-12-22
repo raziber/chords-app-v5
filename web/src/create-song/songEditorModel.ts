@@ -5,7 +5,7 @@
  * pasted ChordPro-style inline bracket chord parsing, and ASCII tab parsing stay
  * deterministic and testable.
  */
-import { tabLabelsForTuning } from '../music';
+import { isChordToken, tabLabelsForTuning } from '../music';
 import {
   extractSectionDirectionSuffix,
   formatSectionHeader,
@@ -220,16 +220,9 @@ Write the chords right over words
 G               Am
 Aligned cleanly as you play`;
 
-const CHORD_TOKEN_PATTERN =
-  /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
+export { isChordToken };
 
 const INLINE_BRACKET_PATTERN = /\[([^\[\]]+)\]/g;
-
-/** Returns true when a whitespace-free token is a valid chord symbol. */
-export function isChordToken(value: string): boolean {
-  const trimmed = value.trim();
-  return Boolean(trimmed) && CHORD_TOKEN_PATTERN.test(trimmed);
-}
 
 /** Returns true when every non-whitespace token on a line is a chord symbol. */
 export function isChordOnlyLine(line: string): boolean {
@@ -486,6 +479,47 @@ export function toggleSectionDirectionAtCursor(
 
 export const toggleSectionLtrAtCursor = toggleSectionDirectionAtCursor;
 
+/**
+ * Detects whether an editor draft should edit and render right-to-left (Hebrew)
+ * or left-to-right. Ignores placeholder defaults ("Original"), chord-only rows,
+ * tablature lines, and Latin section header names so Hebrew songs flip to RTL
+ * immediately without waiting for Hebrew text to outnumber English scaffolding.
+ */
+export function draftDirection(
+  draft: Pick<SongDraft, 'title' | 'artist' | 'body'>,
+): SectionDirection {
+  const title = draft.title.trim();
+  const artist = draft.artist.trim();
+  const artistText = artist.toLowerCase() === 'original' ? '' : artist;
+  let hebrew = 0;
+  let latin = 0;
+  const countText = (text: string, includeLatin = true) => {
+    hebrew += text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
+    if (includeLatin) latin += text.match(/[a-z]/gi)?.length ?? 0;
+  };
+  countText(title, true);
+  countText(artistText, true);
+
+  for (const rawLine of draft.body.replaceAll('\r', '').split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const header = parseSectionHeader(trimmed);
+    if (header && !isChordToken(header.name)) {
+      countText(header.name, false);
+      continue;
+    }
+    if (isTabStaffLine(rawLine) || isChordOnlyLine(rawLine)) continue;
+    const inline = parseInlineChordLine(rawLine);
+    if (inline) {
+      countText(inline.lyrics, true);
+      continue;
+    }
+    countText(rawLine, true);
+  }
+
+  return hebrew > latin ? 'rtl' : 'ltr';
+}
+
 function placeChordOnLine(line: string, column: number, token: string): string {
   const targetCol = Math.max(0, column);
   if (targetCol >= line.length) {
@@ -500,16 +534,44 @@ function placeChordOnLine(line: string, column: number, token: string): string {
   return `${before}${prefixSpace}${token}${suffixSpace}${after}`;
 }
 
+function placeChordOnRtlLine(
+  line: string,
+  targetCol: number,
+  token: string,
+  lyricLength: number,
+): string {
+  const col = Math.max(0, targetCol);
+  const width = Math.max(line.length, lyricLength, col + token.length);
+  const chars = [...line.padEnd(width, ' ')];
+  const leftClear = col === 0 || chars[col - 1] === ' ';
+  const rightClear = col + token.length >= width || chars[col + token.length] === ' ';
+  let slotClear = leftClear && rightClear;
+  for (let offset = 0; slotClear && offset < token.length; offset += 1) {
+    if (chars[col + offset] !== ' ') slotClear = false;
+  }
+  if (slotClear) {
+    for (let offset = 0; offset < token.length; offset += 1) {
+      chars[col + offset] = token[offset];
+    }
+    return chars.join('');
+  }
+  return placeChordOnLine(line.trimEnd(), col, token);
+}
+
 /**
  * Inserts a chord token in chord-over-lyrics format at the cursor.
  * Places the chord on the chord line directly above the current lyric column,
  * or directly at the cursor when already editing a blank or chord-only line.
+ * When `options.rtl` is true, mirrors the cursor column against the lyric line
+ * length so the chord aligns over the Hebrew character in both the right-aligned
+ * editor and the RTL song reader.
  */
 export function insertChordAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   chord: string,
+  options: { rtl?: boolean } = {},
 ): TextEditResult {
   const token = chord.trim();
   if (!token) return { value, selectionStart, selectionEnd };
@@ -531,12 +593,17 @@ export function insertChordAtCursor(
     return { value: nextValue, selectionStart: caret, selectionEnd: caret };
   }
 
+  const rtl = Boolean(options.rtl);
+  const targetCol = rtl ? Math.max(0, currentLine.length - column - token.length) : column;
+
   if (lineStart > 0) {
     const prevEnd = lineStart - 1;
     const prevStart = value.lastIndexOf('\n', Math.max(0, prevEnd - 1)) + 1;
     const prevLine = value.slice(prevStart, prevEnd);
     if (isChordOnlyLine(prevLine)) {
-      const updatedPrev = placeChordOnLine(prevLine, column, token);
+      const updatedPrev = rtl
+        ? placeChordOnRtlLine(prevLine, targetCol, token, currentLine.length)
+        : placeChordOnLine(prevLine, targetCol, token);
       const delta = updatedPrev.length - prevLine.length;
       const nextValue = `${value.slice(0, prevStart)}${updatedPrev}${value.slice(prevEnd)}`;
       return {
@@ -547,7 +614,8 @@ export function insertChordAtCursor(
     }
   }
 
-  const chordRow = `${' '.repeat(column)}${token}\n`;
+  const trailingSpaces = rtl ? Math.max(0, currentLine.length - targetCol - token.length) : 0;
+  const chordRow = `${' '.repeat(targetCol)}${token}${' '.repeat(trailingSpaces)}\n`;
   const nextValue = `${value.slice(0, lineStart)}${chordRow}${value.slice(lineStart)}`;
   return {
     value: nextValue,
@@ -761,7 +829,7 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
   const hasLyricsOrChords = sections.some((section) =>
     section.lines.some((line) => line.type === 'lyrics' || line.type === 'chords'),
   );
-  const direction = songDirection({ id: 'draft', title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
     title,
@@ -902,7 +970,7 @@ export function buildPreviewSong(draft: SongDraft): Song {
   const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= CAPO_MAX ? parsedCapo : undefined;
   const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
   const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
-  const direction = songDirection({ id: 'draft-preview', title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
     id: DRAFT_PREVIEW_SONG_ID,
@@ -936,7 +1004,7 @@ export function buildDraftReaderSong(draft: SongDraft, sourceSong?: Song): Song 
     section.lines.some((line) => line.type === 'lyrics' || line.type === 'chords'),
   );
   const id = draft.id?.trim() || DRAFT_PREVIEW_SONG_ID;
-  const direction = songDirection({ id, title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
     ...(sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),

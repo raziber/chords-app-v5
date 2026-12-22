@@ -1,16 +1,23 @@
 /**
  * Accessible, responsive Queue overlay: bottom sheet on mobile, docked panel on desktop.
  *
- * Separates Now Playing, drag-reorderable Up Next (with keyboard handle reordering),
- * and vertical compact Recently Played with drag-to-queue and one-tap append controls.
+ * Separates Now Playing, drag-reorderable Up Next (HTML5 DnD on desktop, pointer
+ * handle-drag and long-press drag with autoscroll on touch devices, plus keyboard
+ * handle reordering), and vertical compact Recently Played with drag-to-queue and
+ * one-tap append controls.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CloseIcon, PlusIcon } from "../icons";
 import { lockPageScroll } from "../SongActionsMenu";
 import { SongCover } from "../SongCover";
-import type { SongQueue } from "../songQueue";
+import { queueEntryKey, type SongQueue } from "../songQueue";
 import type { Song } from "../types";
 import "../queue.css";
+
+export const QUEUE_LONG_PRESS_MS = 320;
+export const QUEUE_LONG_PRESS_SLOP = 8;
+export const QUEUE_AUTOSCROLL_EDGE = 56;
+export const QUEUE_AUTOSCROLL_MAX_STEP = 12;
 
 export type QueueIndexedSong = { song: Song; index: number };
 
@@ -21,13 +28,41 @@ export type QueueDisplaySections = {
   minReorderIndex: number;
 };
 
+export type QueueRowRect = { index: number; top: number; height: number };
+
 type QueueDragSource =
   | { kind: "up-next"; index: number }
   | { kind: "history"; index: number };
 
-type QueueDropTarget =
+export type QueueDropTarget =
   | { kind: "row"; index: number; after: boolean }
   | { kind: "list-end" };
+
+type TouchDragVisual = {
+  source: QueueDragSource;
+  song: Song;
+  clientY: number;
+  offsetY: number;
+  left: number;
+  width: number;
+};
+
+type TouchDragSession = {
+  pointerId: number;
+  source: QueueDragSource;
+  song: Song;
+  startX: number;
+  startY: number;
+  latestY: number;
+  offsetY: number;
+  left: number;
+  width: number;
+  active: boolean;
+  dropTarget: QueueDropTarget | null;
+  longPressTimer?: ReturnType<typeof setTimeout>;
+  rafId?: number;
+  cleanup: () => void;
+};
 
 /** Splits queue state into Now Playing, Up Next, and newest-first Recently Played. */
 export function partitionQueueForDisplay(queue: SongQueue): QueueDisplaySections {
@@ -88,8 +123,82 @@ export function resolveQueueKeyboardReorder(
   return null;
 }
 
-const sameQueueSong = (left: Song, right: Song) =>
-  left.id === right.id && left.source_url === right.source_url;
+/**
+ * Resolves the active drop target from a pointer Y coordinate and the live
+ * Up Next row rectangles (or empty-list drop zone when dragging from history).
+ */
+export function resolvePointerDropTarget(
+  clientY: number,
+  rows: readonly QueueRowRect[],
+  sourceKind: "up-next" | "history",
+  emptyZone?: { top: number; bottom: number } | null,
+): QueueDropTarget | null {
+  if (rows.length === 0) {
+    if (
+      sourceKind === "history" &&
+      emptyZone &&
+      clientY >= emptyZone.top - 24 &&
+      clientY <= emptyZone.bottom + 24
+    ) {
+      return { kind: "list-end" };
+    }
+    return null;
+  }
+  if (clientY <= rows[0].top + rows[0].height / 2) {
+    return { kind: "row", index: rows[0].index, after: false };
+  }
+  const last = rows[rows.length - 1];
+  if (clientY >= last.top + last.height / 2) {
+    return { kind: "row", index: last.index, after: true };
+  }
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const mid = row.top + row.height / 2;
+    if (clientY < row.top + row.height) {
+      return { kind: "row", index: row.index, after: clientY > mid };
+    }
+    const next = rows[i + 1];
+    if (next && clientY < next.top) {
+      return { kind: "row", index: row.index, after: true };
+    }
+  }
+  return { kind: "row", index: last.index, after: true };
+}
+
+/**
+ * Computes the per-frame vertical scroll delta while pointer-dragging near the
+ * top or bottom edge of the scrollable queue body.
+ */
+export function computeDragAutoScrollDelta(
+  clientY: number,
+  containerTop: number,
+  containerBottom: number,
+  edgeSize = QUEUE_AUTOSCROLL_EDGE,
+  maxStep = QUEUE_AUTOSCROLL_MAX_STEP,
+): number {
+  if (containerBottom <= containerTop || edgeSize <= 0) return 0;
+  if (clientY < containerTop + edgeSize) {
+    const ratio = Math.min(1, Math.max(0, (containerTop + edgeSize - clientY) / edgeSize));
+    return -Math.ceil(ratio * maxStep);
+  }
+  if (clientY > containerBottom - edgeSize) {
+    const ratio = Math.min(1, Math.max(0, (clientY - (containerBottom - edgeSize)) / edgeSize));
+    return Math.ceil(ratio * maxStep);
+  }
+  return 0;
+}
+
+function dropTargetsEqual(left: QueueDropTarget | null, right: QueueDropTarget | null): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.kind !== right.kind) return false;
+  if (left.kind === "list-end" && right.kind === "list-end") return true;
+  return (
+    left.kind === "row" &&
+    right.kind === "row" &&
+    left.index === right.index &&
+    left.after === right.after
+  );
+}
 
 export function QueueSheet({
   queue,
@@ -115,15 +224,26 @@ export function QueueSheet({
   const [closing, setClosing] = useState(false);
   const [dragSource, setDragSource] = useState<QueueDragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<QueueDropTarget | null>(null);
+  const [touchDrag, setTouchDrag] = useState<TouchDragVisual | null>(null);
   const closingRef = useRef(false);
   const sheet = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const emptyDropRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<number, HTMLLIElement>());
   const handleRefs = useRef(new Map<number, HTMLButtonElement>());
   const pendingFocusIndex = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const touchSessionRef = useRef<TouchDragSession | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  const latestRef = useRef({ queue, minReorderIndex, reorder, addFromHistory });
+  latestRef.current = { queue, minReorderIndex, reorder, addFromHistory };
 
   const dismiss = (afterClose: () => void = close) => {
     if (closingRef.current) return;
     closingRef.current = true;
+    touchSessionRef.current?.cleanup();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       afterClose();
       return;
@@ -176,6 +296,8 @@ export function QueueSheet({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       clearTimeout(timer.current);
+      clearTimeout(suppressClickTimerRef.current);
+      touchSessionRef.current?.cleanup();
       document.removeEventListener("keydown", onKeyDown);
       unlock();
       previousFocus?.focus({ preventScroll: true });
@@ -185,49 +307,225 @@ export function QueueSheet({
   const clearDragState = () => {
     setDragSource(null);
     setDropTarget(null);
+    setTouchDrag(null);
+  };
+
+  const commitDrop = (source: QueueDragSource, target: QueueDropTarget | null) => {
+    const {
+      queue: liveQueue,
+      minReorderIndex: liveMin,
+      reorder: liveReorder,
+      addFromHistory: liveAddFromHistory,
+    } = latestRef.current;
+    clearDragState();
+    if (!target) return;
+    if (target.kind === "list-end") {
+      if (source.kind === "history") liveAddFromHistory?.(source.index);
+      return;
+    }
+    if (source.kind === "up-next") {
+      const destination = resolveQueueDropIndex(
+        source.index,
+        target.index,
+        target.after,
+        liveMin,
+        liveQueue.songs.length - 1,
+      );
+      if (destination !== source.index) liveReorder(source.index, destination);
+      return;
+    }
+    const destination = resolveQueueHistoryDropIndex(
+      target.index,
+      target.after,
+      liveMin,
+      liveQueue.songs.length,
+    );
+    liveAddFromHistory?.(source.index, destination);
   };
 
   const commitRowDrop = (targetIndex: number, after: boolean) => {
     if (!dragSource) return;
-    if (dragSource.kind === "up-next") {
-      const target = resolveQueueDropIndex(
-        dragSource.index,
-        targetIndex,
-        after,
-        minReorderIndex,
-        queue.songs.length - 1,
-      );
-      clearDragState();
-      if (target !== dragSource.index) reorder(dragSource.index, target);
-      return;
-    }
-    const historySong = queue.history[dragSource.index];
-    const existingIndex = historySong
-      ? queue.songs.findIndex((item) => sameQueueSong(item, historySong))
-      : -1;
-    const destination =
-      existingIndex >= minReorderIndex
-        ? resolveQueueDropIndex(
-            existingIndex,
-            targetIndex,
-            after,
-            minReorderIndex,
-            queue.songs.length - 1,
-          )
-        : resolveQueueHistoryDropIndex(targetIndex, after, minReorderIndex, queue.songs.length);
-    const historyIndex = dragSource.index;
-    clearDragState();
-    addFromHistory?.(historyIndex, destination);
+    commitDrop(dragSource, { kind: "row", index: targetIndex, after });
   };
 
   const commitListEndDrop = () => {
-    if (dragSource?.kind !== "history") {
+    if (!dragSource) {
       clearDragState();
       return;
     }
-    const historyIndex = dragSource.index;
-    clearDragState();
-    addFromHistory?.(historyIndex);
+    commitDrop(dragSource, { kind: "list-end" });
+  };
+
+  const computeLiveDropTarget = (
+    clientY: number,
+    sourceKind: "up-next" | "history",
+  ): QueueDropTarget | null => {
+    const rows: QueueRowRect[] = [];
+    for (const [index, node] of rowRefs.current.entries()) {
+      const rect = node.getBoundingClientRect();
+      rows.push({ index, top: rect.top, height: rect.height });
+    }
+    rows.sort((left, right) => left.index - right.index);
+    const emptyRect = emptyDropRef.current?.getBoundingClientRect();
+    const emptyZone = emptyRect ? { top: emptyRect.top, bottom: emptyRect.bottom } : null;
+    return resolvePointerDropTarget(clientY, rows, sourceKind, emptyZone);
+  };
+
+  const startTouchDragCandidate = (
+    event: ReactPointerEvent<HTMLElement>,
+    source: QueueDragSource,
+    song: Song,
+    rowElement: HTMLLIElement | null,
+    immediate: boolean,
+  ) => {
+    if (!event.isPrimary || event.pointerType === "mouse" || !rowElement) return;
+    touchSessionRef.current?.cleanup();
+
+    const rowRect = rowElement.getBoundingClientRect();
+    const session: TouchDragSession = {
+      pointerId: event.pointerId,
+      source,
+      song,
+      startX: event.clientX,
+      startY: event.clientY,
+      latestY: event.clientY,
+      offsetY: Math.max(0, Math.min(rowRect.height, event.clientY - rowRect.top)),
+      left: rowRect.left,
+      width: rowRect.width,
+      active: false,
+      dropTarget: null,
+      cleanup: () => undefined,
+    };
+
+    const preventTouchScroll = (touchEvent: TouchEvent) => {
+      if (session.active) touchEvent.preventDefault();
+    };
+
+    const updateTarget = (clientY: number) => {
+      const next = computeLiveDropTarget(clientY, session.source.kind);
+      if (!dropTargetsEqual(session.dropTarget, next)) {
+        session.dropTarget = next;
+        setDropTarget(next);
+      }
+    };
+
+    const stepAutoScroll = () => {
+      if (!session.active) return;
+      const container = bodyRef.current;
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        const delta = computeDragAutoScrollDelta(session.latestY, rect.top, rect.bottom);
+        if (delta !== 0) {
+          const before = container.scrollTop;
+          container.scrollTop += delta;
+          if (container.scrollTop !== before) {
+            updateTarget(session.latestY);
+          }
+        }
+      }
+      session.rafId = window.requestAnimationFrame(stepAutoScroll);
+    };
+
+    const activate = () => {
+      if (session.active || touchSessionRef.current !== session) return;
+      session.active = true;
+      session.longPressTimer = undefined;
+      suppressClickRef.current = true;
+      clearTimeout(suppressClickTimerRef.current);
+      try {
+        navigator.vibrate?.(immediate ? 8 : 12);
+      } catch {
+        /* Haptic feedback is optional. */
+      }
+      setDragSource(session.source);
+      setTouchDrag({
+        source: session.source,
+        song: session.song,
+        clientY: session.latestY,
+        offsetY: session.offsetY,
+        left: session.left,
+        width: session.width,
+      });
+      window.addEventListener("touchmove", preventTouchScroll, { passive: false });
+      updateTarget(session.latestY);
+      session.rafId = window.requestAnimationFrame(stepAutoScroll);
+    };
+
+    const finish = (commit: boolean) => {
+      if (touchSessionRef.current !== session) return;
+      const wasActive = session.active;
+      const committedSource = session.source;
+      const committedTarget = session.dropTarget;
+      session.cleanup();
+      if (!wasActive) return;
+      suppressClickTimerRef.current = setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 350);
+      if (commit) commitDrop(committedSource, committedTarget);
+      else clearDragState();
+    };
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== session.pointerId) return;
+      session.latestY = moveEvent.clientY;
+      if (!session.active) {
+        const moved = Math.hypot(
+          moveEvent.clientX - session.startX,
+          moveEvent.clientY - session.startY,
+        );
+        if (moved > QUEUE_LONG_PRESS_SLOP) {
+          session.cleanup();
+        }
+        return;
+      }
+      moveEvent.preventDefault();
+      setTouchDrag((current) =>
+        current ? { ...current, clientY: moveEvent.clientY } : current,
+      );
+      updateTarget(moveEvent.clientY);
+    };
+
+    const onPointerUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== session.pointerId) return;
+      finish(true);
+    };
+
+    const onPointerCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== session.pointerId) return;
+      finish(false);
+    };
+
+    const onBlur = () => finish(false);
+
+    session.cleanup = () => {
+      clearTimeout(session.longPressTimer);
+      session.longPressTimer = undefined;
+      if (session.rafId !== undefined) {
+        window.cancelAnimationFrame(session.rafId);
+        session.rafId = undefined;
+      }
+      session.active = false;
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("touchmove", preventTouchScroll);
+      window.removeEventListener("blur", onBlur);
+      if (touchSessionRef.current === session) {
+        touchSessionRef.current = null;
+      }
+    };
+
+    touchSessionRef.current = session;
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("blur", onBlur);
+
+    if (immediate) {
+      activate();
+    } else {
+      session.longPressTimer = setTimeout(activate, QUEUE_LONG_PRESS_MS);
+    }
   };
 
   const handleKeyboardReorder = (key: string, index: number) => {
@@ -258,11 +556,17 @@ export function QueueSheet({
       <section
         ref={sheet}
         tabIndex={-1}
-        className="queue-sheet"
+        className={`queue-sheet${touchDrag ? " is-touch-dragging" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="queue-title"
         onClick={(event) => event.stopPropagation()}
+        onClickCapture={(event) => {
+          if (!suppressClickRef.current) return;
+          suppressClickRef.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
         <div className="queue-sheet-handle" aria-hidden="true" />
         <header className="queue-header">
@@ -280,7 +584,7 @@ export function QueueSheet({
           </button>
         </header>
 
-        <div className="queue-body">
+        <div className="queue-body" ref={bodyRef}>
           {nowPlaying && (
             <section className="queue-section" aria-labelledby="queue-now-playing-title">
               <div className="queue-section-head">
@@ -296,8 +600,10 @@ export function QueueSheet({
                   onClick={() => dismiss(() => move(nowPlaying.index))}
                 >
                   <SongCover
+                    id={nowPlaying.song.id}
                     title={nowPlaying.song.title}
                     artist={nowPlaying.song.artist}
+                    album={nowPlaying.song.album}
                     url={nowPlaying.song.album_cover_url}
                   />
                   <span className="queue-song-text">
@@ -348,6 +654,7 @@ export function QueueSheet({
 
             {upNext.length === 0 ? (
               <div
+                ref={emptyDropRef}
                 className={`queue-empty${draggingHistory && isDropEnd ? " is-drop-active" : ""}`}
                 onDragOver={(event) => {
                   if (!draggingHistory) return;
@@ -387,9 +694,25 @@ export function QueueSheet({
                     !isSelfTarget;
                   return (
                     <li
-                      key={`${song.id}-${song.source_url ?? ""}-${index}`}
+                      key={queueEntryKey(queue, index)}
+                      ref={(node) => {
+                        if (node) rowRefs.current.set(index, node);
+                        else rowRefs.current.delete(index);
+                      }}
                       className={`queue-row${isDragging ? " is-dragging" : ""}${isDropBefore ? " is-drop-before" : ""}${isDropAfter ? " is-drop-after" : ""}`}
                       draggable={canDrag}
+                      onPointerDown={(event) => {
+                        if (!canDrag) return;
+                        const target = event.target as HTMLElement | null;
+                        if (target?.closest(".queue-remove-btn, .queue-drag-handle")) return;
+                        startTouchDragCandidate(
+                          event,
+                          { kind: "up-next", index },
+                          song,
+                          event.currentTarget,
+                          false,
+                        );
+                      }}
                       onKeyDown={(event) => {
                         if (!canDrag || !event.altKey) return;
                         if (handleKeyboardReorder(event.key, index)) {
@@ -440,6 +763,15 @@ export function QueueSheet({
                           className="queue-drag-handle"
                           aria-label={`Reorder ${song.title}, use Up or Down arrow keys`}
                           title="Drag or use Up/Down arrows to reorder"
+                          onPointerDown={(event) => {
+                            startTouchDragCandidate(
+                              event,
+                              { kind: "up-next", index },
+                              song,
+                              rowRefs.current.get(index) ?? null,
+                              true,
+                            );
+                          }}
                           onKeyDown={(event) => {
                             if (handleKeyboardReorder(event.key, index)) {
                               event.preventDefault();
@@ -455,8 +787,10 @@ export function QueueSheet({
                         onClick={() => dismiss(() => move(index))}
                       >
                         <SongCover
+                          id={song.id}
                           title={song.title}
                           artist={song.artist}
+                          album={song.album}
                           url={song.album_cover_url}
                         />
                         <span className="queue-song-text">
@@ -498,6 +832,17 @@ export function QueueSheet({
                       key={`${song.id}-${song.source_url ?? ""}-${index}`}
                       className={`queue-history-row${isDragging ? " is-dragging" : ""}`}
                       draggable
+                      onPointerDown={(event) => {
+                        const target = event.target as HTMLElement | null;
+                        if (target?.closest(".queue-add-btn, .queue-drag-handle")) return;
+                        startTouchDragCandidate(
+                          event,
+                          { kind: "history", index },
+                          song,
+                          event.currentTarget,
+                          false,
+                        );
+                      }}
                       onDragStart={(event) => {
                         event.dataTransfer.effectAllowed = "copyMove";
                         event.dataTransfer.setData("text/plain", `history:${index}`);
@@ -510,6 +855,15 @@ export function QueueSheet({
                         className="queue-drag-handle"
                         aria-hidden="true"
                         title="Drag into queue"
+                        onPointerDown={(event) => {
+                          startTouchDragCandidate(
+                            event,
+                            { kind: "history", index },
+                            song,
+                            event.currentTarget.closest("li"),
+                            true,
+                          );
+                        }}
                       >
                         ⠿
                       </span>
@@ -519,8 +873,10 @@ export function QueueSheet({
                         onClick={() => dismiss(() => restore(index))}
                       >
                         <SongCover
+                          id={song.id}
                           title={song.title}
                           artist={song.artist}
+                          album={song.album}
                           url={song.album_cover_url}
                         />
                         <span className="queue-song-text">
@@ -544,6 +900,31 @@ export function QueueSheet({
             </section>
           )}
         </div>
+
+        {touchDrag && (
+          <div
+            className="queue-drag-ghost"
+            aria-hidden="true"
+            style={{
+              left: `${touchDrag.left}px`,
+              width: `${touchDrag.width}px`,
+              transform: `translate3d(0, ${touchDrag.clientY - touchDrag.offsetY}px, 0)`,
+            }}
+          >
+            <span className="queue-drag-handle">⠿</span>
+            <SongCover
+              id={touchDrag.song.id}
+              title={touchDrag.song.title}
+              artist={touchDrag.song.artist}
+              album={touchDrag.song.album}
+              url={touchDrag.song.album_cover_url}
+            />
+            <span className="queue-song-text">
+              <strong>{touchDrag.song.title}</strong>
+              <small>{touchDrag.song.artist}</small>
+            </span>
+          </div>
+        )}
       </section>
     </div>
   );

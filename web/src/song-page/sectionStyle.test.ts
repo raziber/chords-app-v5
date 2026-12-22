@@ -141,6 +141,11 @@ describe('song section rails', () => {
 
     // Chord tokens, bare direction markers, and provider tags are rejected.
     expect(parseSectionHeader('[Am]')).toBeNull();
+    expect(parseSectionHeader('[F#m7-5]')).toBeNull();
+    expect(parseSectionHeader('[F#ø7]')).toBeNull();
+    expect(parseSectionHeader('[F#ø]')).toBeNull();
+    expect(parseSectionHeader('[C°7]')).toBeNull();
+    expect(parseSectionHeader('[CmMaj7]')).toBeNull();
     expect(parseSectionHeader('[C ->]')).toBeNull();
     expect(parseSectionHeader('[Am <-]')).toBeNull();
     expect(parseSectionHeader('[Am >-]')).toBeNull();

@@ -44,13 +44,13 @@ import './ember.css';
 
 type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
 type ReaderDraftMode = 'preview' | 'draft';
-type AppHistoryState = { view?: View; song?: Song; originalSong?: Song; draftMode?: ReaderDraftMode; draftSource?: Song; editingDraft?: Song; personalEditSong?: Song; personalOriginalSong?: Song; createDraft?: SongDraft; createBaselineDraft?: SongDraft | null; artist?: string; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string; navigationId?: number };
+type AppHistoryState = { view?: View; song?: Song; originalSong?: Song; draftMode?: ReaderDraftMode; draftSource?: Song; editingDraft?: Song; editingSong?: Song; personalEditSong?: Song; personalOriginalSong?: Song; createDraft?: SongDraft; createBaselineDraft?: SongDraft | null; artist?: string; playlistId?: string; sharedPlaylistId?: string; catalogPlaylistId?: string; navigationId?: number };
 declare global { interface Window { google?: { accounts: { id: { initialize: (config: unknown) => void; renderButton: (element: HTMLElement, config: unknown) => void; prompt: () => void; disableAutoSelect: () => void } } } } }
 
 function App() {
   const [accent, setAccent] = useState(loadAccent);
   useLayoutEffect(() => { applyAccent(accent); }, [accent]);
-const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => initialViewFromLocation()); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [readerDraftMode, setReaderDraftMode] = useState<ReaderDraftMode>(); const [readerDraftSource, setReaderDraftSource] = useState<Song>(); const [editingDraft, setEditingDraft] = useState<Song>(); const [personalEditSong, setPersonalEditSong] = useState<Song>(); const [personalOriginalSong, setPersonalOriginalSong] = useState<Song>(); const [createDraft, setCreateDraft] = useState<SongDraft>(); const [createBaselineDraft, setCreateBaselineDraft] = useState<SongDraft | null | undefined>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [authStart] = useState(() => { const opening = isDemo ? { signedIn: false, settled: true } : openingSignIn(Boolean(getToken())); const stored = peekStoredCognitoSession(); if (!isDemo && stored?.usable) setToken(stored.idToken); return opening; }); const [signedIn, setSignedIn] = useState(authStart.signedIn); const [sessionSettled, setSessionSettled] = useState(authStart.settled); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice, clearNotice] = useTransientNotice(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>(); const createDirtyRef = useRef(false);
+const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdFromLocation()); const [view, setView] = useState<View>(() => initialViewFromLocation()); const [song, setSong] = useState<Song>(); const [originalSong, setOriginalSong] = useState<Song>(); const [readerDraftMode, setReaderDraftMode] = useState<ReaderDraftMode>(); const [readerDraftSource, setReaderDraftSource] = useState<Song>(); const [editingDraft, setEditingDraft] = useState<Song>(); const [editingSong, setEditingSong] = useState<Song>(); const [personalEditSong, setPersonalEditSong] = useState<Song>(); const [personalOriginalSong, setPersonalOriginalSong] = useState<Song>(); const [createDraft, setCreateDraft] = useState<SongDraft>(); const [createBaselineDraft, setCreateBaselineDraft] = useState<SongDraft | null | undefined>(); const [artist, setArtist] = useState<string>(); const [queue, setQueue] = useState(loadQueue); const [songHistory, setSongHistory] = useState(loadSongHistory); const [queueOpen, setQueueOpen] = useState(false); const [libraryPlaylistId, setLibraryPlaylistId] = useState<string>(); const [catalogPlaylistId, setCatalogPlaylistId] = useState<string>(); const [searchSession, setSearchSession] = useState(0); const [searchQuery, setSearchQuery] = useState(''); const [library, setLibrary] = useState<Library>({ playlists: [], items: [], songs: [] }); const [authStart] = useState(() => { const opening = isDemo ? { signedIn: false, settled: true } : openingSignIn(Boolean(getToken())); const stored = peekStoredCognitoSession(); if (!isDemo && stored?.usable) setToken(stored.idToken); return opening; }); const [signedIn, setSignedIn] = useState(authStart.signedIn); const [sessionSettled, setSessionSettled] = useState(authStart.settled); const [googleReady, setGoogleReady] = useState(false); const [googleError, setGoogleError] = useState<string>(); const [notice, setNotice, clearNotice] = useTransientNotice(); const [fontPreferences, setFontPreferences] = useState<FontPreferences>(getFontPreferences); const [displayPreferences, setDisplayPreferences] = useState<ReaderDisplayPreferences>(getReaderDisplayPreferences); const [preferencesReady, setPreferencesReady] = useState(false); const pendingReaderPosition = useRef<ReaderPositionSnapshot>(); const createDirtyRef = useRef(false);
   const [recommendationDiscovery, setRecommendationDiscovery] = useState(loadRecommendationDiscovery);
   const [playlistNotice, setPlaylistNotice, clearPlaylistNotice] = useTransientNotice(undefined, 3500);
   useEffect(() => {
@@ -91,12 +91,14 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
       setReaderDraftSource(state?.view === 'reader' ? state.draftSource : undefined);
       if (state?.view === 'create') {
         setEditingDraft(state.editingDraft);
+        setEditingSong(state.editingSong);
         setPersonalEditSong(state.personalEditSong);
         setPersonalOriginalSong(state.personalOriginalSong);
         setCreateDraft(state.createDraft);
         setCreateBaselineDraft(state.createBaselineDraft);
       } else {
         setEditingDraft(undefined);
+        setEditingSong(undefined);
         setPersonalEditSong(undefined);
         setPersonalOriginalSong(undefined);
         setCreateDraft(undefined);
@@ -295,12 +297,13 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const removeQueueIndex = (index: number) => { const removingCurrent = index === queue.currentIndex; const next = removeQueuedSong(queue, index); setQueue(next); if (removingCurrent && next.currentIndex >= 0) void openSong(next.songs[next.currentIndex]); };
   const setCreateDirty = useCallback((dirty: boolean) => { createDirtyRef.current = dirty; }, []);
   const canLeaveCurrentView = (next: View) => view !== 'create' || next === 'create' || !createDirtyRef.current || window.confirm('Leave song editor? Your draft stays saved on this device.');
-  const navigate = (next: View): boolean => { if (!canLeaveCurrentView(next)) return false; setSong(undefined); setReaderDraftMode(undefined); setReaderDraftSource(undefined); setEditingDraft(undefined); setPersonalEditSong(undefined); setPersonalOriginalSong(undefined); setCreateDraft(undefined); setCreateBaselineDraft(undefined); setLibraryPlaylistId(undefined); setSharedPlaylistId(undefined); setCatalogPlaylistId(undefined); setView(next); changeRoute({ view: next }, next === 'home' ? location.pathname : `#${next}`); return true; };
+  const navigate = (next: View): boolean => { if (!canLeaveCurrentView(next)) return false; setSong(undefined); setReaderDraftMode(undefined); setReaderDraftSource(undefined); setEditingDraft(undefined); setEditingSong(undefined); setPersonalEditSong(undefined); setPersonalOriginalSong(undefined); setCreateDraft(undefined); setCreateBaselineDraft(undefined); setLibraryPlaylistId(undefined); setSharedPlaylistId(undefined); setCatalogPlaylistId(undefined); setView(next); changeRoute({ view: next }, next === 'home' ? location.pathname : `#${next}`); return true; };
   const openDraft = async (item: Song) => {
     setNotice(undefined);
     try {
       const loaded = (isDemo || item.raw_content !== undefined || item.sections !== undefined) ? item : await api.song(item.id);
       setEditingDraft(loaded);
+      setEditingSong(undefined);
       setPersonalEditSong(undefined);
       setPersonalOriginalSong(undefined);
       setCreateDraft(undefined);
@@ -350,12 +353,42 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
       setNotice(error instanceof Error ? error.message : 'Could not open this draft.');
     }
   };
+  const openOwnSongEditor = (current: Song) => {
+    // Own-song editing updates the song itself without overwriting the local Create draft.
+    setNotice(undefined);
+    setEditingSong(current);
+    setEditingDraft(undefined);
+    setPersonalEditSong(undefined);
+    setPersonalOriginalSong(undefined);
+    setCreateDraft(undefined);
+    setCreateBaselineDraft(undefined);
+    setReaderDraftMode(undefined);
+    setReaderDraftSource(undefined);
+    setView('create');
+    changeRoute({ view: 'create', editingSong: current }, '#create');
+  };
+  const handleOwnSongSaved = async (saved: Song) => {
+    createDirtyRef.current = false;
+    songCache.set({ song: saved, personal: undefined, personalLoaded: true });
+    setLibrary(current => ({ ...current, songs: [saved, ...current.songs.filter(item => item.id !== saved.id)] }));
+    void refresh();
+    setEditingSong(undefined);
+    setOriginalSong(saved);
+    setSong(saved);
+    setReaderDraftMode(undefined);
+    setReaderDraftSource(undefined);
+    setSheetPending(false);
+    setView('reader');
+    setNotice('Song saved.');
+    changeRoute({ view: 'reader', song: saved, originalSong: saved }, '#song', { keepNotice: true });
+  };
   const openPersonalEditor = (current: Song) => {
     // The local Create draft is left untouched: personal editing never autosaves over it.
     setNotice(undefined);
     setPersonalEditSong(current);
     setPersonalOriginalSong(originalSong ?? current);
     setEditingDraft(undefined);
+    setEditingSong(undefined);
     setCreateDraft(undefined);
     setCreateBaselineDraft(undefined);
     setReaderDraftMode(undefined);
@@ -386,6 +419,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const handleSongCreated = async (created: Song) => {
     createDirtyRef.current = false;
     setEditingDraft(undefined);
+    setEditingSong(undefined);
     setPersonalEditSong(undefined);
     setPersonalOriginalSong(undefined);
     setCreateDraft(undefined);
@@ -406,6 +440,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
       items: current.items.filter(item => item.song_id !== deleted.id),
     }));
     if (editingDraft?.id === deleted.id) setEditingDraft(undefined);
+    if (editingSong?.id === deleted.id) setEditingSong(undefined);
     if (song?.id === deleted.id) { setSong(undefined); setOriginalSong(undefined); }
     setNotice(`Deleted “${deleted.title || (deleted.status === 'draft' ? 'Untitled draft' : 'song')}”.`);
   };
@@ -437,8 +472,8 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     <section className="content">{sessionPending && view !== 'settings' ? <SessionSplash /> : needsAuth ? <AuthGate configured={cognitoEnabled || Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID)} ready={googleReady} error={googleError} /> : <>
       <div hidden={view !== 'home'}><SearchScreen key={searchSession} query={searchQuery} onQueryChange={setSearchQuery} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} librarySongs={library.songs.filter(item => item.status !== 'draft')} libraryItems={library.items} history={songHistory} recommendationDiscovery={recommendationDiscovery} refreshLibrary={refresh} onError={setNotice} selectedPlaylistId={catalogPlaylistId} openPlaylist={openCatalogPlaylist} closePlaylist={() => history.back()}/></div>
       <div hidden={view !== 'library'}><LibraryScreen data={library} refresh={refresh} openSong={openSong} openDraft={openDraft} openDraftInReader={openDraftInReader} openArtist={openArtist} addToQueue={addToQueue} onDeleteSong={handleUserSongDeleted} selectedPlaylistId={libraryPlaylistId} sharedPlaylistId={sharedPlaylistId} openPlaylist={openPlaylist} openSharedPlaylist={openSharedPlaylist} closePlaylist={() => history.back()}/></div>
-      {view === 'create' && <CreateSongScreen key={personalEditSong ? `personal:${personalEditSong.id}` : editingDraft ? `draft:${editingDraft.id}:${editingDraft.updated_at ?? ''}` : 'create-new'} signedIn={signedIn} displayPreferences={displayPreferences} initialSong={personalEditSong ?? editingDraft} personalVersionOf={personalEditSong} initialDraft={createDraft} initialSavedDraft={createBaselineDraft} savedArtists={library.artists ?? []} librarySongs={library.songs} onSongCreated={personalEditSong ? handlePersonalVersionSaved : handleSongCreated} onDraftSaved={handleDraftSaved} onOpenInReader={openDraftPreview} onSignIn={() => { createDirtyRef.current = false; navigate('home'); }} onDirtyChange={setCreateDirty}/>}
-      {view === 'reader' && song && originalSong && <SongPage key={songReaderKey(originalSong)} song={song} originalSong={originalSong} draftMode={readerDraftMode} onEditDraft={readerDraftMode === 'preview' ? () => history.back() : (readerDraftMode === 'draft' || song.status === 'draft') ? () => void openDraft(readerDraftSource ?? song) : undefined} onEditPersonalVersion={openPersonalEditor} sheetPending={sheetPending} history={songHistory} recommendationDiscovery={recommendationDiscovery} onSavePersonal={async edited => { const saved = await api.savePersonalSong(edited.id, edited); songCache.setPersonal(edited.id, saved, originalSong); preserveScrollOnSongUpdate.current = true; setSong(saved); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: saved, originalSong }, '', '#song'); }} onRestoreOriginal={async () => { await api.restoreOriginalSong(song.id); songCache.setPersonal(song.id, undefined, originalSong); preserveScrollOnSongUpdate.current = true; setSong(originalSong); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: originalSong, originalSong }, '', '#song'); }} onSubmitCorrection={async edited => { await api.submitSongCorrection(edited.id, edited); }} library={library} songFont={fontPreferences[songScript]} headingFont={fontPreferences.heading[songScript]} displayPreferences={displayPreferences} onLyricsSize={value => changeDisplaySize('lyrics', value)} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueAddFromHistory={addHistoryToQueue} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {artist && <div hidden={view !== 'artist'}><ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/></div>} {view === 'tuner' && <TunerScreen/>}
+      {view === 'create' && <CreateSongScreen key={personalEditSong ? `personal:${personalEditSong.id}` : editingSong ? `edit:${editingSong.id}:${editingSong.updated_at ?? ''}` : editingDraft ? `draft:${editingDraft.id}:${editingDraft.updated_at ?? ''}` : 'create-new'} signedIn={signedIn} displayPreferences={displayPreferences} initialSong={personalEditSong ?? editingSong ?? editingDraft} editingSong={editingSong} personalVersionOf={personalEditSong} initialDraft={createDraft} initialSavedDraft={createBaselineDraft} savedArtists={library.artists ?? []} librarySongs={library.songs} onSongCreated={personalEditSong ? handlePersonalVersionSaved : editingSong ? handleOwnSongSaved : handleSongCreated} onDraftSaved={handleDraftSaved} onOpenInReader={openDraftPreview} onSignIn={() => { createDirtyRef.current = false; navigate('home'); }} onDirtyChange={setCreateDirty}/>}
+      {view === 'reader' && song && originalSong && <SongPage key={songReaderKey(originalSong)} song={song} originalSong={originalSong} draftMode={readerDraftMode} onEditDraft={readerDraftMode === 'preview' ? () => history.back() : (readerDraftMode === 'draft' || song.status === 'draft') ? () => void openDraft(readerDraftSource ?? song) : undefined} onEditSong={openOwnSongEditor} onEditPersonalVersion={openPersonalEditor} sheetPending={sheetPending} history={songHistory} recommendationDiscovery={recommendationDiscovery} onSavePersonal={async edited => { const saved = await api.savePersonalSong(edited.id, edited); songCache.setPersonal(edited.id, saved, originalSong); preserveScrollOnSongUpdate.current = true; setSong(saved); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: saved, originalSong }, '', '#song'); }} onRestoreOriginal={async () => { await api.restoreOriginalSong(song.id); songCache.setPersonal(song.id, undefined, originalSong); preserveScrollOnSongUpdate.current = true; setSong(originalSong); history.replaceState({ ...(history.state ?? {}), view: 'reader', song: originalSong, originalSong }, '', '#song'); }} onSubmitCorrection={async edited => { await api.submitSongCorrection(edited.id, edited); }} library={library} songFont={fontPreferences[songScript]} headingFont={fontPreferences.heading[songScript]} displayPreferences={displayPreferences} onLyricsSize={value => changeDisplaySize('lyrics', value)} queue={queue} onBack={() => history.back()} onSong={openSong} onArtist={openArtist} onAddToQueue={addToQueue} onQueueMove={openQueueIndex} onQueueHistory={openQueueHistoryIndex} onQueueAddFromHistory={addHistoryToQueue} onQueueRemove={removeQueueIndex} onQueueReorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} onQueueClear={() => setQueue(current => clearQueue(current))} onRefresh={refresh} onError={setNotice}/>} {artist && <div hidden={view !== 'artist'}><ArtistScreen artist={artist} onBack={() => history.back()} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={library.playlists} savedArtists={library.artists ?? []} refreshLibrary={refresh} onError={setNotice}/></div>} {view === 'tuner' && <TunerScreen/>}
       {view === 'settings' && <SettingsScreen accent={accent} onAccent={setAccent} signedIn={signedIn} fontPreferences={fontPreferences} displayPreferences={displayPreferences} recommendationDiscovery={recommendationDiscovery} history={songHistory} onClearHistory={() => setSongHistory([])} onSong={item => openSong(item)} onFont={changeFont} onHeadingFont={changeHeadingFont} onDisplaySize={changeDisplaySize} onRecommendationDiscovery={changeRecommendationDiscovery} onSignOut={signOut}/>}</>}
     </section>
     {queueOpen && <QueueSheet queue={queue} move={index => { openQueueIndex(index); setQueueOpen(false); }} restore={index => { openQueueHistoryIndex(index); setQueueOpen(false); }} remove={removeQueueIndex} reorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} addFromHistory={addHistoryToQueue} clear={() => setQueue(current => clearQueue(current))} close={() => setQueueOpen(false)}/>}

@@ -26,6 +26,7 @@ import {
   CREATE_SONG_DRAFT_KEY,
   CUSTOM_TUNING_OPTION,
   DRAFT_PREVIEW_SONG_ID,
+  draftDirection,
   draftFromSong,
   editorBodyFromSong,
   draftsEqual,
@@ -110,12 +111,52 @@ function memoryStorage() {
 
 describe('song editor parser and preview conversion', () => {
   it('recognizes standard and extended chord symbols while rejecting ordinary words', () => {
-    for (const token of ['C', 'Am', 'F#m7', 'Bbmaj7', 'Dsus4', 'G/B', 'Cadd9', 'Em7b5', 'A7#9', 'C#m7/G#', 'N.C.']) {
+    for (const token of [
+      'C', 'Am', 'F#m7', 'Bbmaj7', 'Dsus4', 'G/B', 'Cadd9', 'Em7b5', 'A7#9', 'C#m7/G#', 'N.C.',
+      'F#m7-5', 'F#m7b5', 'F#m7♭5', 'F#ø7', 'F#ø', 'Cdim7', 'Co7', 'C°7', 'Caug', 'C+', 'G7#5', 'CmMaj7',
+    ]) {
       expect(isChordToken(token)).toBe(true);
     }
-    for (const word of ['Verse', 'Chorus', 'Bridge', 'Hello', 'Amen', 'Dad', 'Bad', 'Cab']) {
+    for (const word of ['Verse', 'Chorus', 'Bridge', 'Hello', 'Amen', 'Dad', 'Bad', 'Cab', 'Do', 'Go', 'AM', 'FM', 'A-5']) {
       expect(isChordToken(word)).toBe(false);
     }
+  });
+
+  it('recognizes half-diminished and variant chords in chord rows and inline brackets without misclassifying lyrics', () => {
+    const sections = parseSongEditorBody([
+      '[Verse]',
+      'F#m7-5   F#ø7   B7#5   Em',
+      'Do you go before the dawn',
+      'Play [F#ø]slowly then [C°7]rise to [CmMaj7]home',
+      '[F#m7-5]',
+      'Final line',
+    ].join('\n'));
+
+    expect(sections).toHaveLength(1);
+    expect(sections[0].name).toBe('Verse');
+    expect(sections[0].lines).toEqual([
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#m7-5', position: 0 },
+          { chord: 'F#ø7', position: 9 },
+          { chord: 'B7#5', position: 16 },
+          { chord: 'Em', position: 23 },
+        ],
+      },
+      { type: 'lyrics', text: 'Do you go before the dawn' },
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#ø', position: 5 },
+          { chord: 'C°7', position: 17 },
+          { chord: 'CmMaj7', position: 25 },
+        ],
+      },
+      { type: 'lyrics', text: 'Play slowly then rise to home' },
+      { type: 'chords', chords: [{ chord: 'F#m7-5', position: 0 }] },
+      { type: 'lyrics', text: 'Final line' },
+    ]);
   });
 
   it('parses chord-over-lyrics lines with exact column positions and section headers', () => {
@@ -419,6 +460,106 @@ describe('personal version editor conversion', () => {
     // Personal editing must not autosave over the local Create draft.
     expect(createScreenSource).toContain('if (personalMode) return;');
     expect(createScreenSource).toContain('api.savePersonalSong');
+  });
+
+  it('renders Edit song mode for user-owned published songs and saves the song directly', () => {
+    const ownSong: Song = {
+      id: 'user-own-1',
+      title: 'Campfire Original',
+      artist: 'Me',
+      tonality: 'Am',
+      user_owned: true,
+      status: 'published',
+      raw_content: '[Verse]\nAm   G\nMy own lines',
+    };
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: ownSong,
+        editingSong: ownSong,
+        onSongCreated: () => undefined,
+        onOpenInReader: () => undefined,
+      }),
+    );
+    expect(markup).toContain('>Edit song<');
+    expect(markup).toContain('>Save song<');
+    expect(markup).not.toContain('>Edit my version<');
+    expect(markup).not.toContain('>Save my version<');
+    expect(markup).not.toContain('>Save draft<');
+    expect(markup).not.toContain('>Save to library<');
+    expect(markup).not.toContain('>Open in reader</button>');
+    expect(markup).toContain('My own lines');
+    expect(createScreenSource).toContain('if (editOwnSongMode) return;');
+    expect(createScreenSource).toContain('api.updateSong(editingSong.id, payload)');
+  });
+});
+
+describe('CreateSongScreen Hebrew RTL editing and preview support', () => {
+  it('auto-detects Hebrew direction immediately even with blank title/artist or English section scaffolding', () => {
+    expect(draftDirection(EMPTY_SONG_DRAFT)).toBe('ltr');
+    expect(draftDirection({ title: 'שיר חדש', artist: '', body: '' })).toBe('rtl');
+    expect(draftDirection({ title: '', artist: 'Original', body: '[Verse]\nAm   G\nשלום עולם' })).toBe('rtl');
+    expect(draftDirection({ title: '', artist: '', body: '[פתיחה]\nAm   G' })).toBe('rtl');
+    expect(draftDirection({ title: 'English Song', artist: 'Artist', body: '[Verse]\nAm   G\nHello world' })).toBe('ltr');
+
+    // Preview and saved payloads use Cousine for Hebrew even when title/artist are short or defaulted.
+    const hebrewPreview = buildPreviewSong({ ...EMPTY_SONG_DRAFT, body: '[Verse]\nAm\nשלום' });
+    expect(hebrewPreview.source_font).toBe('cousine');
+    const hebrewSaved = buildCreateSongInput({ ...EMPTY_SONG_DRAFT, title: 'אור', artist: '', body: 'Am\nשלום' });
+    expect(hebrewSaved.source_font).toBe('cousine');
+  });
+
+  it('inserts chords at mirrored RTL columns so editor and reader align over the Hebrew cursor character', () => {
+    const lyric = 'שלום עולם';
+    // Caret at index 0 (rightmost Hebrew char ש) places Am at the right end of the chord row.
+    const atStart = insertChordAtCursor(lyric, 0, 0, 'Am', { rtl: true });
+    expect(atStart.value).toBe('       Am\nשלום עולם');
+    expect(atStart.selectionStart).toBe('       Am\n'.length);
+
+    // Caret at index 5 (before ע) places G at column 3 with 5 trailing spaces.
+    const secondCaret = '       Am\n'.length + 5;
+    const withSecond = insertChordAtCursor(atStart.value, secondCaret, secondCaret, 'G', { rtl: true });
+    expect(withSecond.value).toBe('   G   Am\nשלום עולם');
+  });
+
+  it('applies RTL dir, gutter placement, Cousine monospace font, bidi-safe textarea, and RTL preview', () => {
+    const hebrewMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: {
+          ...EMPTY_SONG_DRAFT,
+          title: 'שיר בעברית',
+          body: '[בית]\nAm   G\nמילים לשיר בעברית',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+
+    expect(hebrewMarkup).toContain('class="create-editor-frame is-rtl" dir="rtl"');
+    expect(hebrewMarkup).toMatch(/<textarea[^>]*id="create-song-body"[^>]*dir="rtl"/);
+    expect(hebrewMarkup).toContain('class="create-preview-header" dir="rtl"');
+    expect(hebrewMarkup).toMatch(/class="sheet hebrew-font-cousine song-font-cousine" dir="rtl"/);
+    expect(hebrewMarkup).toMatch(/<input[^>]*id="create-song-title"[^>]*dir="auto"/);
+
+    const englishMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: {
+          ...EMPTY_SONG_DRAFT,
+          title: 'Campfire',
+          body: '[Verse]\nAm   G\nQuiet strings',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(englishMarkup).toContain('class="create-editor-frame" dir="ltr"');
+    expect(englishMarkup).toMatch(/<textarea[^>]*id="create-song-body"[^>]*dir="ltr"/);
+
+    // CSS styles logical gutter border, RTL Cousine font, bidi-safe plaintext editing, and stable scrollbar gutters.
+    expect(createCssSource).toContain('border-inline-end: 1px solid var(--border-subtle);');
+    expect(createCssSource).toMatch(/\.create-editor-frame\.is-rtl \.create-editor-textarea\s*\{[^}]*font-family:\s*'Cousine',\s*var\(--font-mono\);[^}]*direction:\s*rtl;[^}]*text-align:\s*right;[^}]*unicode-bidi:\s*plaintext;/);
+    expect(createCssSource).toMatch(/\.create-editor-textarea\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+    expect(createCssSource).toMatch(/\.create-preview-pane\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
   });
 });
 

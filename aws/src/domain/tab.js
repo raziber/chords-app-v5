@@ -8,12 +8,13 @@
  * when their spacing matches the tab grid.
  */
 
+import { isChordToken } from "./normalize.js";
+
 const STAFF_LINE = /^\s*([A-Ga-g](?:#|b|♯|♭)?)\s*\|{1,2}(.*)$/;
 const REPEAT_SUFFIX = /(?:\s+|\|)(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
 const REPEAT_LINE = /^\s*(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
 const TAB_BODY = /^[\s0-9A-Za-z/\\~^*.()[\]{}|:\-–—=]*$/;
 const TECHNIQUE = /[/\\~^*]/;
-const CHORD_TOKEN = /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
 
 function normalizeRepeat(value) {
   const text = String(value ?? "").replace(/[()]/g, "").replace(/\s+/g, "").toLowerCase();
@@ -167,7 +168,7 @@ function looksSynced(text, columns) {
 
 function chordLineFromText(text) {
   const tokens = [...String(text ?? "").matchAll(/\S+/g)];
-  if (!tokens.length || !tokens.every((token) => CHORD_TOKEN.test(token[0]))) return null;
+  if (!tokens.length || !tokens.every((token) => isChordToken(token[0]))) return null;
   return tokens.map((token) => ({ chord: token[0], position: token.index ?? 0 }));
 }
 

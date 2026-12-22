@@ -19,7 +19,6 @@ import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
 import { DirectionArrow, SectionDirectionIndicator, SongInfoSection } from '../song-page/SongSectionParts';
 import { formatSectionHeader, isInfoSection, sectionDirectionIndicator, songSectionClass } from '../song-page/sectionStyle';
-import { songDirection } from '../song-page/songPageUtils';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
 import type { SavedArtist, SectionDirection, Song } from '../types';
@@ -47,6 +46,7 @@ import {
   clearCreateSongDraft,
   COMMON_CHORDS,
   CUSTOM_TUNING_OPTION,
+  draftDirection,
   draftFromSong,
   draftsEqual,
   EMPTY_SONG_DRAFT,
@@ -84,6 +84,8 @@ type CreateSongScreenProps = {
   signedIn: boolean;
   displayPreferences?: ReaderDisplayPreferences;
   initialSong?: Song;
+  /** When set, editing a published user-owned song in place (saves the song itself). */
+  editingSong?: Song;
   /** When set, editing the user's personal version of this catalog song. */
   personalVersionOf?: Song;
   initialDraft?: SongDraft;
@@ -103,6 +105,7 @@ export function CreateSongScreen({
   signedIn,
   displayPreferences = DEFAULT_READER_DISPLAY_PREFERENCES,
   initialSong,
+  editingSong,
   personalVersionOf,
   initialDraft: restoredEditorDraft,
   initialSavedDraft,
@@ -115,17 +118,22 @@ export function CreateSongScreen({
   onDirtyChange,
 }: CreateSongScreenProps) {
   const personalMode = Boolean(personalVersionOf);
+  const editOwnSongMode = Boolean(editingSong && !personalMode);
+  const isolatedEditMode = personalMode || editOwnSongMode;
   const initialDraft = useMemo(() => {
     if (personalVersionOf) {
       const { id: _id, ...rest } = draftFromSong(personalVersionOf);
       return rest as SongDraft;
     }
+    if (editingSong) {
+      return draftFromSong(editingSong);
+    }
     return restoredEditorDraft ?? (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft());
-  }, [initialSong, personalVersionOf, restoredEditorDraft]);
+  }, [editingSong, initialSong, personalVersionOf, restoredEditorDraft]);
   const startingDraft = initialDraft ?? EMPTY_SONG_DRAFT;
   const startingSavedDraft = useMemo(
-    () => (personalMode ? initialDraft : initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
-    [initialDraft, initialSavedDraft, initialSong, personalMode],
+    () => (isolatedEditMode ? initialDraft : initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
+    [initialDraft, initialSavedDraft, initialSong, isolatedEditMode],
   );
   const startingBody = startingDraft.body;
   const [draft, setDraft] = useState<SongDraft>(() => startingDraft);
@@ -134,9 +142,9 @@ export function CreateSongScreen({
   const [customTuning, setCustomTuning] = useState<boolean>(
     () => Boolean(startingDraft.tuning.trim()) && findTuningPreset(startingDraft.tuning) === null,
   );
-  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !restoredEditorDraft && initialDraft));
+  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !editingSong && !restoredEditorDraft && initialDraft));
   const [draftStatus, setDraftStatus] = useState<string>(() =>
-    personalVersionOf ? 'Editing your version' : initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
+    personalVersionOf ? 'Editing your version' : editOwnSongMode ? 'Editing song' : initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
   );
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -192,6 +200,7 @@ export function CreateSongScreen({
   const mountedRef = useRef(false);
   useEffect(() => {
     if (personalMode) return;
+    if (editOwnSongMode) return;
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
@@ -203,7 +212,7 @@ export function CreateSongScreen({
       setDraftStatus(isDraftEmpty(draft) ? '' : 'Draft saved locally');
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [draft, personalMode]);
+  }, [draft, editOwnSongMode, personalMode]);
 
   useIsomorphicLayoutEffect(() => {
     const pending = pendingSelectionRef.current;
@@ -361,7 +370,7 @@ export function CreateSongScreen({
   }, [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags]);
 
   const handleSaveDraft = useCallback(async () => {
-    if (personalMode) {
+    if (isolatedEditMode) {
       await handlePublishRef.current();
       return;
     }
@@ -406,14 +415,16 @@ export function CreateSongScreen({
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onDraftSaved, personalMode]);
+  }, [canSave, draft, isolatedEditMode, onDirtyChange, onDraftSaved]);
 
   const handlePublish = useCallback(async () => {
     if (savingRef.current) return;
     if (!canSave) {
       setSaveError(personalMode
         ? 'Sign in to save your version of this song.'
-        : 'Sign in to save songs to your library. Your draft stays saved locally on this device.');
+        : editOwnSongMode
+          ? 'Sign in to save changes to this song.'
+          : 'Sign in to save songs to your library. Your draft stays saved locally on this device.');
       return;
     }
     const nextErrors = validateSongDraft(draft, 'published');
@@ -437,6 +448,15 @@ export function CreateSongScreen({
         await onSongCreated(saved);
         return;
       }
+      if (editingSong) {
+        const payload = buildCreateSongInput(draft, 'published');
+        const updated = await api.updateSong(editingSong.id, payload);
+        lastSavedDraftRef.current = draft;
+        setLastSavedDraft(draft);
+        onDirtyChange?.(false);
+        await onSongCreated(updated);
+        return;
+      }
       const payload = buildCreateSongInput(draft, 'published');
       const created = draft.id
         ? await api.updateSong(draft.id, payload)
@@ -453,12 +473,12 @@ export function CreateSongScreen({
       onDirtyChange?.(false);
       await onSongCreated(created);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : 'Could not save your song. Your draft is still here.');
+      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : editOwnSongMode ? 'Could not save your changes. Your edits are still here.' : 'Could not save your song. Your draft is still here.');
     } finally {
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onSongCreated, personalMode, personalVersionOf, resetBodyHistory]);
+  }, [canSave, draft, editOwnSongMode, editingSong, onDirtyChange, onSongCreated, personalMode, personalVersionOf, resetBodyHistory]);
 
   handlePublishRef.current = handlePublish;
 
@@ -560,16 +580,20 @@ export function CreateSongScreen({
     setActivePanel(null);
   };
 
+  const editorDirection = useMemo(() => draftDirection(draft), [draft]);
+
   const handleToggleSectionDirection = () => {
     applyBodyEdit((value, start, end) =>
-      toggleSectionDirectionAtCursor(value, start, end, previewDirection),
+      toggleSectionDirectionAtCursor(value, start, end, editorDirection),
     );
   };
 
   const handleInsertChord = (chord: string) => {
     const clean = chord.trim();
     if (!clean) return;
-    applyBodyEdit((value, start, end) => insertChordAtCursor(value, start, end, clean));
+    applyBodyEdit((value, start, end) =>
+      insertChordAtCursor(value, start, end, clean, { rtl: editorDirection === 'rtl' }),
+    );
     setCustomChord('');
   };
 
@@ -632,14 +656,14 @@ export function CreateSongScreen({
     : (findTuningPreset(draft.tuning) ?? 'Standard');
 
   const previewSong = useMemo(() => buildPreviewSong(debouncedDraft), [debouncedDraft]);
-  const previewDirection = songDirection(previewSong);
+  const previewDirection = useMemo(() => draftDirection(debouncedDraft), [debouncedDraft]);
   const activeSection = useMemo(
     () => getSectionDirectionAtCursor(draft.body, cursorStart),
     [draft.body, cursorStart],
   );
-  const nextToolbarDirection = nextSectionDirection(activeSection.direction, previewDirection);
+  const nextToolbarDirection = nextSectionDirection(activeSection.direction, editorDirection);
   const toolbarArrowDirection: SectionDirection =
-    activeSection.direction ?? (previewDirection === 'rtl' ? 'ltr' : 'rtl');
+    activeSection.direction ?? (editorDirection === 'rtl' ? 'ltr' : 'rtl');
   const toolbarDirectionLabel = activeSection.sectionName
     ? activeSection.direction === 'ltr'
       ? `Section chord direction for ${activeSection.sectionName}: left to right`
@@ -662,7 +686,7 @@ export function CreateSongScreen({
     <div className="create-song-page">
       <div className="create-song-header">
         <div className="create-song-heading">
-          <h1>{personalMode ? 'Edit my version' : draft.id ? 'Edit draft' : 'Create song'}</h1>
+          <h1>{personalMode ? 'Edit my version' : editOwnSongMode ? 'Edit song' : draft.id ? 'Edit draft' : 'Create song'}</h1>
           {draftStatus && (
             <span className={`create-draft-status${restoredDraft ? ' is-restored' : ''}`} role="status">
               {draftStatus}
@@ -670,12 +694,12 @@ export function CreateSongScreen({
           )}
         </div>
         <div className="create-song-header-actions">
-          {hasContent && !personalMode && (
+          {hasContent && !isolatedEditMode && (
             <button type="button" className="create-action-secondary" onClick={handleClearDraft} disabled={saving}>
               Clear
             </button>
           )}
-          {onOpenInReader && !personalMode && (
+          {onOpenInReader && !isolatedEditMode && (
             <button
               type="button"
               className="create-action-secondary create-reader-button"
@@ -686,7 +710,7 @@ export function CreateSongScreen({
               Open in reader
             </button>
           )}
-          {!personalMode && (<button
+          {!isolatedEditMode && (<button
             type="button"
             className="create-action-secondary create-draft-button"
             onClick={() => void handleSaveDraft()}
@@ -704,7 +728,7 @@ export function CreateSongScreen({
             {savingAction === 'publish'
               ? 'Saving...'
               : canSave
-                ? (personalMode ? 'Save my version' : 'Save to library')
+                ? (personalMode ? 'Save my version' : editOwnSongMode ? 'Save song' : 'Save to library')
                 : 'Sign in to save'}
           </button>
         </div>
@@ -734,6 +758,7 @@ export function CreateSongScreen({
           <input
             id="create-song-title"
             type="text"
+            dir="auto"
             value={draft.title}
             maxLength={200}
             placeholder="Song title"
@@ -1003,6 +1028,7 @@ export function CreateSongScreen({
               >
                 <input
                   type="text"
+                  dir="auto"
                   aria-label="Custom section name"
                   placeholder="Custom section..."
                   maxLength={80}
@@ -1072,8 +1098,11 @@ export function CreateSongScreen({
             </div>
           )}
 
-          <div className={`create-editor-frame${errors.body ? ' has-error' : ''}`}>
-            <div className="create-editor-gutter" ref={gutterRef} aria-hidden="true">
+          <div
+            className={`create-editor-frame${editorDirection === 'rtl' ? ' is-rtl' : ''}${errors.body ? ' has-error' : ''}`}
+            dir={editorDirection}
+          >
+            <div className="create-editor-gutter" ref={gutterRef} aria-hidden="true" dir="ltr">
               {lineNumbers.map((lineNumber) => (
                 <span key={lineNumber}>{lineNumber}</span>
               ))}
@@ -1082,6 +1111,7 @@ export function CreateSongScreen({
               ref={textareaRef}
               id="create-song-body"
               className="create-editor-textarea"
+              dir={editorDirection}
               aria-label="Song chords, lyrics, and tabs"
               aria-invalid={Boolean(errors.body)}
               aria-describedby={errors.body ? 'create-body-error' : 'create-editor-hint'}
@@ -1107,13 +1137,13 @@ export function CreateSongScreen({
         </section>
 
         <section className="create-preview-pane" aria-label="Live song preview">
-          <div className="create-preview-header">
+          <div className="create-preview-header" dir={previewDirection}>
             <div className="create-preview-identity">
-              <span className="create-preview-eyebrow">LIVE PREVIEW</span>
+              <span className="create-preview-eyebrow" dir="ltr">LIVE PREVIEW</span>
               <h2>{previewSong.title}</h2>
               <small>{previewSong.artist}</small>
             </div>
-            <div className="create-preview-badges">
+            <div className="create-preview-badges" dir="ltr">
               {previewSong.tonality && <span className="meta-badge">{previewSong.tonality}</span>}
               {previewSong.capo ? <span className="meta-badge">Capo {previewSong.capo}</span> : null}
               {previewSong.bpm ? <span className="meta-badge">{previewSong.bpm} BPM</span> : null}

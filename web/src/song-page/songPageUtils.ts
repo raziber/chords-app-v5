@@ -1,5 +1,5 @@
 /** Song page transformations, parsing, and display helpers. */
-import { transposeChord } from "../music";
+import { canonicalChordShapeName, isChordToken, transposeChord } from "../music";
 import { formatSectionHeader, isInfoSection, parseSectionHeader, sectionDirection } from "./sectionStyle";
 import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Instrument, Line, SectionDirection, Song } from "../types";
@@ -38,12 +38,35 @@ export function instrumentForSong(song: Pick<Song, "type" | "source_url">): Inst
   return "guitar";
 }
 
+/**
+ * Looks up embedded song shapes by exact chord name first, falling back to
+ * canonical shape-name matching so variant spellings (such as `F#m7-5` vs
+ * `F#m7b5` or `F#ø7`) resolve to the song's embedded fingering.
+ */
+export function lookupEmbeddedShapes(
+  shapes: Record<string, ChordShape[]> | undefined,
+  chord: string,
+): ChordShape[] {
+  if (!shapes) return [];
+  const exact = shapes[chord];
+  if (exact?.length) return exact;
+  const canonical = canonicalChordShapeName(chord);
+  if (canonical !== chord && shapes[canonical]?.length) return shapes[canonical];
+  const targetKey = canonical.toLocaleLowerCase("en-US");
+  for (const [key, value] of Object.entries(shapes)) {
+    if (value?.length && canonicalChordShapeName(key).toLocaleLowerCase("en-US") === targetKey) {
+      return value;
+    }
+  }
+  return [];
+}
+
 export function embeddedShapesForChord(
   shapes: Record<string, ChordShape[]> | undefined,
   chord: string,
   steps: number,
 ): ChordShape[] {
-  return shapes?.[transposeChord(chord, steps)] ?? [];
+  return lookupEmbeddedShapes(shapes, transposeChord(chord, steps));
 }
 
 /** Keeps the song's fingering first while adding distinct catalog positions. */
@@ -59,14 +82,26 @@ export function mergeChordShapes(embedded: ChordShape[], catalog: ChordShape[]):
 }
 
 export function songDirection(song: Song): "rtl" | "ltr" {
+  const title = song.title?.trim() ?? "";
+  const artist = song.artist?.trim() ?? "";
+  const normalizedTitle = title.toLowerCase();
+  const titleText =
+    normalizedTitle === "untitled song" || normalizedTitle === "untitled draft" ? "" : title;
+  const artistText = artist.toLowerCase() === "original" ? "" : artist;
+  const sections = song.sections ?? [];
   const text = [
-    song.title,
-    song.artist,
-    ...(song.sections ?? []).flatMap((section) =>
+    titleText,
+    artistText,
+    ...sections.flatMap((section) =>
       section.lines.filter((line) => line.type === "lyrics").map((line) => line.text ?? ""),
     ),
   ].join(" ");
-  const hebrew = text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
+  const sectionHebrew =
+    sections
+      .map((section) => section.name ?? "")
+      .join(" ")
+      .match(/[\u0590-\u05ff]/g)?.length ?? 0;
+  const hebrew = (text.match(/[\u0590-\u05ff]/g)?.length ?? 0) + sectionHebrew;
   const latin = text.match(/[a-z]/gi)?.length ?? 0;
   return hebrew > latin ? "rtl" : "ltr";
 }
@@ -137,9 +172,6 @@ export function applySectionDirectionMarkersToRaw(
 
 export const applySectionLtrMarkersToRaw = applySectionDirectionMarkersToRaw;
 
-const personalChordPattern =
-  /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
-
 /** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
 export function sectionsFromPersonalText(value: string): NonNullable<Song["sections"]> {
   const sections: NonNullable<Song["sections"]> = [];
@@ -170,7 +202,7 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
   };
   for (const text of value.replaceAll("\r", "").split("\n")) {
     const parsedHeader = parseSectionHeader(text);
-    if (parsedHeader && !personalChordPattern.test(parsedHeader.name)) {
+    if (parsedHeader && !isChordToken(parsedHeader.name)) {
       flush(!explicitSection);
       section = {
         name: parsedHeader.name,
@@ -185,7 +217,7 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       continue;
     }
     const tokens = [...text.matchAll(/\S+/g)];
-    if (tokens.length && tokens.every((token) => personalChordPattern.test(token[0]))) {
+    if (tokens.length && tokens.every((token) => isChordToken(token[0]))) {
       section.lines.push({
         type: "chords",
         chords: tokens.map((token) => ({ chord: token[0], position: token.index ?? 0 })),

@@ -1,4 +1,5 @@
 /** Detects ASCII tablature and groups it into structured staves for the reader. */
+import { isChordToken } from "../music";
 import type { Chord, Line, TabLyrics, TabStaffData } from "../types";
 
 const STAFF_LINE = /^\s*([A-Ga-g](?:#|b|♯|♭)?)\s*\|{1,2}(.*)$/;
@@ -6,8 +7,6 @@ const REPEAT_SUFFIX = /(?:\s+|\|)(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)
 const REPEAT_LINE = /^\s*(\(?\s*(?:x\s*\d+|\d+\s*x|repeat(?:\s+x?\s*\d+)?)\s*\)?)\s*$/i;
 const TAB_BODY = /^[\s0-9A-Za-z/\\~^*.()[\]{}|:\-–—=]*$/;
 const TECHNIQUE = /[/\\~^*]/;
-const CHORD_TOKEN =
-  /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
 
 function normalizeRepeat(value: string): string {
   const text = value.replace(/[()]/g, "").replace(/\s+/g, "").toLowerCase();
@@ -151,7 +150,7 @@ function looksSynced(text: string, columns: number): boolean {
 
 function chordLineFromText(text: string): Chord[] | null {
   const tokens = [...text.matchAll(/\S+/g)];
-  if (!tokens.length || !tokens.every((token) => CHORD_TOKEN.test(token[0]))) return null;
+  if (!tokens.length || !tokens.every((token) => isChordToken(token[0]))) return null;
   return tokens.map((token) => ({ chord: token[0], position: token.index ?? 0 }));
 }
 

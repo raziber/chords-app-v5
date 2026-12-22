@@ -1,4 +1,5 @@
 /** Maps song sections onto the shared left-rail styles and resolves pre-section info blocks. */
+import { isChordToken } from '../music';
 import { isTabStaffLine, prepareReaderLines } from './tabParse';
 import type { Chord, Line, SectionDirection, Song, SongSection } from '../types';
 
@@ -14,8 +15,6 @@ const SECTION_LTR_SUFFIX = /^(.+?)\s*(?:->|>-|>|→|⟶)$/;
 const SECTION_RTL_SUFFIX = /^(.+?)\s*(?:<-|-<|<|←|⟵)$/;
 const SECTION_DIRECTION_SUFFIX = /\s*(?:->|>-|<-|-<|>|<|→|←|⟶|⟵)\s*$/;
 const BARE_DIRECTION_MARKER = /^(?:->|>-|<-|-<|>|<|→|←|⟶|⟵)$/;
-const CHORD_TOKEN =
-  /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
 const UG_CHORD_TAG = /\[ch\](.*?)\[\/ch\]/g;
 const UG_TAB_BLOCK = /\[tab\]([\s\S]*?)\[\/tab\]/g;
 
@@ -61,17 +60,17 @@ export function parseSectionHeader(line: string): ParsedSectionHeader | null {
   const match = line.match(SECTION_HEADER_LINE);
   if (!match) return null;
   const inner = match[1].trim();
-  if (!inner || BARE_DIRECTION_MARKER.test(inner) || CHORD_TOKEN.test(inner)) return null;
+  if (!inner || BARE_DIRECTION_MARKER.test(inner) || isChordToken(inner)) return null;
   const ltrMatch = inner.match(SECTION_LTR_SUFFIX);
   if (ltrMatch) {
     const name = ltrMatch[1].trim();
-    if (!name || BARE_DIRECTION_MARKER.test(name) || CHORD_TOKEN.test(name)) return null;
+    if (!name || BARE_DIRECTION_MARKER.test(name) || isChordToken(name)) return null;
     return { name, direction: 'ltr', ltr: true };
   }
   const rtlMatch = inner.match(SECTION_RTL_SUFFIX);
   if (rtlMatch) {
     const name = rtlMatch[1].trim();
-    if (!name || BARE_DIRECTION_MARKER.test(name) || CHORD_TOKEN.test(name)) return null;
+    if (!name || BARE_DIRECTION_MARKER.test(name) || isChordToken(name)) return null;
     return { name, direction: 'rtl', ltr: false };
   }
   return { name: inner, ltr: false };
@@ -156,7 +155,7 @@ function classifyPreambleLine(line: string, out: Line[]): void {
     return;
   }
   const tokens = [...line.matchAll(/\S+/g)];
-  if (tokens.length > 0 && tokens.every((token) => CHORD_TOKEN.test(token[0]))) {
+  if (tokens.length > 0 && tokens.every((token) => isChordToken(token[0]))) {
     out.push({
       type: 'chords',
       chords: tokens.map((token) => ({ chord: token[0], position: token.index ?? 0 })),

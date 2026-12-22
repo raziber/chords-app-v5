@@ -12,7 +12,8 @@
  * - Cache contents stay strictly in memory and are cleared on sign-out or
  *   session expiration.
  */
-import { mergeChordShapes } from "./songPageUtils";
+import { canonicalChordShapeName } from "../music";
+import { lookupEmbeddedShapes, mergeChordShapes } from "./songPageUtils";
 import type { ChordShape, Instrument } from "../types";
 
 export const DEFAULT_CHORD_SHAPE_CACHE_MAX_ENTRIES = 200;
@@ -82,7 +83,7 @@ export function chordShapeCacheKey({
   tuning,
   instrument,
 }: ChordShapeLookupKey): string {
-  const normalizedChord = chord.trim().toLocaleLowerCase("en-US").replace(/\s+/g, "");
+  const normalizedChord = canonicalChordShapeName(chord).toLocaleLowerCase("en-US");
   const normalizedTuning = (tuning?.trim() || "Standard")
     .toLocaleLowerCase("en-US")
     .replace(/\s+/g, " ");
@@ -240,7 +241,7 @@ export function prefetchSongChordShapes({
     const key = chordShapeCacheKey(params);
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
-    if (!cache.resolveImmediate(params, embeddedShapes?.[trimmed]).needsFetch) continue;
+    if (!cache.resolveImmediate(params, lookupEmbeddedShapes(embeddedShapes, trimmed)).needsFetch) continue;
     pending.push(trimmed);
   }
 

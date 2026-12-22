@@ -66,4 +66,16 @@ describe('tab parsing', () => {
     ]);
     expect(tab.lyrics).toMatchObject({ text: 'Play the intro quietly', synced: false, placement: 'above' });
   });
+
+  it('attaches plain-text half-diminished and variant chord rows above a tab staff', () => {
+    const [tab] = prepareReaderLines([
+      { type: 'lyrics', text: '   F#m7-5    B7#5   F#ø' },
+      ...intro.map(text => ({ type: 'lyrics' as const, text })),
+    ]);
+    expect(tab.chords).toEqual([
+      { chord: 'F#m7-5', position: 3 },
+      { chord: 'B7#5', position: 13 },
+      { chord: 'F#ø', position: 20 },
+    ]);
+  });
 });

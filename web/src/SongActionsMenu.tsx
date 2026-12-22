@@ -158,7 +158,7 @@ export function ActionMenu({ label, heading, className = '', children }: { label
 
 /** Provides song actions using the shared responsive menu. */
 export function SongActionsMenu({ song, playlists, refreshLibrary, onError, addToQueue, otherVersions = [], openVersion, className = '', liked, onToggleLike, onViewArtist, disableLibraryActions = false, disableQueueAction = false, topContent, children }: Props) {
-  return <ActionMenu label={`Actions for ${song.title}`} className={className} heading={<><SongCover title={song.title} artist={song.artist} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></>}>
+  return <ActionMenu label={`Actions for ${song.title}`} className={className} heading={<><SongCover id={song.id} title={song.title} artist={song.artist} album={song.album} url={song.album_cover_url}/><div><strong>{song.title}</strong><small>{song.artist}</small></div></>}>
     {close => <>
       {topContent?.(close)}
       {!disableLibraryActions && onToggleLike && <button type="button" className="song-action-like" onClick={() => { close(); onToggleLike(); }}><HeartIcon filled={liked} />{liked ? 'Remove from liked songs' : 'Add to liked songs'}</button>}

@@ -20,6 +20,7 @@
 .settings-quick {
   max-height: min(88dvh, 680px);
   overflow: auto;
+  scrollbar-gutter: stable;
   text-align: left;
 }
 
@@ -215,6 +216,7 @@
   max-height: min(36dvh, 260px);
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   min-width: 0;
 }

@@ -6,7 +6,7 @@
  * remain unaffected, and avoids setting transforms or overflow clipping at rest
  * so nested action menus and bottom sheets keep their layout behavior.
  */
-import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { QueueFilledIcon } from './icons';
 
 export const SWIPE_LOCK_DISTANCE = 10;
@@ -218,7 +218,8 @@ export function SwipeableSongRow({
 
   return (
     <div
-      className={`song-swipe-row is-swipeable${active ? ' is-swiping' : ''}${armed ? ' is-armed' : ''}${committed ? ' is-committed' : ''}`}
+      className={`song-swipe-row is-swipeable${active ? ' is-swiping' : ''}${dragging ? ' is-dragging' : ''}${armed ? ' is-armed' : ''}${committed ? ' is-committed' : ''}`}
+      style={active ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
     >
       <div className="song-swipe-action" aria-hidden="true">
         <span

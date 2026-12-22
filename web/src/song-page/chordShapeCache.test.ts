@@ -117,6 +117,23 @@ describe("chordShapeCacheKey", () => {
     expect(chordShapeCacheKey({ chord: "E", tuning: "Drop D", instrument: "guitar" })).not.toBe(
       chordShapeCacheKey({ chord: "E", tuning: "Standard", instrument: "guitar" }),
     );
+    const canonicalHalfDim = chordShapeCacheKey({ chord: "F#m7b5", instrument: "guitar" });
+    expect(canonicalHalfDim).toBe("f#m7b5|guitar|standard");
+    for (const variant of ["F#m7-5", "F#m7♭5", "F♯m7♭5", "F#ø7", "F#ø", "F#m7(-5)"]) {
+      expect(chordShapeCacheKey({ chord: variant, instrument: "guitar" })).toBe(canonicalHalfDim);
+    }
+    expect(chordShapeCacheKey({ chord: "C°7", instrument: "guitar" })).toBe(
+      chordShapeCacheKey({ chord: "Cdim7", instrument: "guitar" }),
+    );
+    expect(chordShapeCacheKey({ chord: "Co7", instrument: "guitar" })).toBe(
+      chordShapeCacheKey({ chord: "Cdim7", instrument: "guitar" }),
+    );
+    expect(chordShapeCacheKey({ chord: "C+", instrument: "guitar" })).toBe(
+      chordShapeCacheKey({ chord: "Caug", instrument: "guitar" }),
+    );
+    expect(chordShapeCacheKey({ chord: "CmM7", instrument: "guitar" })).toBe(
+      chordShapeCacheKey({ chord: "CmMaj7", instrument: "guitar" }),
+    );
   });
 });
 
@@ -256,6 +273,25 @@ describe("prefetchSongChordShapes", () => {
     const cancel = prefetchSongChordShapes({
       chords: ["E", "A"],
       embeddedShapes: { E: [eOpen], A: [aOpen] },
+      instrument: "guitar",
+      cache,
+      fetchShapes,
+      scheduler: manual.scheduler,
+    });
+
+    expect(manual.pendingCount()).toBe(0);
+    expect(fetchShapes).not.toHaveBeenCalled();
+    cancel();
+  });
+
+  it("matches embedded canonical shapes for half-diminished variants without fetching", () => {
+    const cache = createChordShapeCache();
+    const manual = createManualScheduler();
+    const fetchShapes = vi.fn(async () => [eOpen]);
+
+    const cancel = prefetchSongChordShapes({
+      chords: ["F#m7-5", "F#ø7", "F#ø"],
+      embeddedShapes: { "F#m7b5": [eOpen] },
       instrument: "guitar",
       cache,
       fetchShapes,

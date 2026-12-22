@@ -1,5 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {}, isDemo: false }));
@@ -194,5 +196,13 @@ describe('liveSearchFailureMessage', () => {
     expect(liveSearchFailureMessage(false)).toBe(
       'Search is unavailable right now. Try the direct UG link below.',
     );
+  });
+});
+
+describe('canonical chords and generative covers in SearchScreen', () => {
+  it('canonicalizes top-result chord chips and renders generative artist covers', () => {
+    const source: string = readFileSync(new URL('./SearchScreen.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('displayChordName(name)');
+    expect(source).toContain('<ArtistCover artist={artist} className="artist-result-avatar" />');
   });
 });

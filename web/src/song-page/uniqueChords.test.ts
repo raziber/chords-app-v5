@@ -23,4 +23,35 @@ describe('unique song chords', () => {
       { name: 'D', sourceChord: 'C#' },
     ]);
   });
+
+  it('canonicalizes and deduplicates variant chord spellings at 0 and transposed steps', () => {
+    const song = {
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            {
+              type: 'chords' as const,
+              chords: [
+                { chord: 'F#m7-5', position: 0 },
+                { chord: 'F#ø7', position: 8 },
+                { chord: 'F#m7b5', position: 14 },
+                { chord: 'C°7', position: 22 },
+                { chord: 'C+', position: 28 },
+                { chord: 'CmM7', position: 32 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(uniqueSongChords(song, 0)).toEqual(['F#m7b5', 'Cdim7', 'Caug', 'CmMaj7']);
+    expect(uniqueSongChordEntries(song, 1)).toEqual([
+      { name: 'Gm7b5', sourceChord: 'F#m7-5' },
+      { name: 'C#dim7', sourceChord: 'C°7' },
+      { name: 'C#aug', sourceChord: 'C+' },
+      { name: 'C#mMaj7', sourceChord: 'CmM7' },
+    ]);
+  });
 });

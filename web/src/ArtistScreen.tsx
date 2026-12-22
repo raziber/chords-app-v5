@@ -1,6 +1,7 @@
 import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { ArtistCover } from './ArtistCover';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { groupSongResults, songGroupKey } from './SearchScreen';
 import { SongActionsMenu } from './SongActionsMenu';
@@ -171,7 +172,7 @@ export function ArtistScreen({ artist, currentSong, compact = false, onBack, ope
   return <section className={compact ? 'artist-more' : 'artist-page'} aria-labelledby={compact ? 'more-from-artist-title' : 'artist-page-title'}>
     {compact ? <div className="section-head"><h2 id="more-from-artist-title">More from {artist}</h2></div> : <>
       <BackButton onClick={onBack}>Back</BackButton>
-      <div className="artist-heading"><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
+      <div className="artist-heading"><ArtistCover artist={artistData?.name || artist} url={songs.find((item) => item.artist_cover_url)?.artist_cover_url} className="artist-heading-avatar" /><h1 id="artist-page-title">{artistData?.name || artist}</h1><button type="button" onClick={() => void toggleSaved()}>{isSaved ? 'Saved to library' : 'Save artist'}</button></div>
     </>}
     {partial && !error && <div className="artist-source-status" role="status"><span>Some sources are unavailable{failedSources.length ? ` (${failedSources.join(', ')})` : ''}. Results from available sources are shown.</span><button type="button" disabled={retryingSources} onClick={() => void retryUnavailableSources()}>{retryingSources ? 'Retrying…' : 'Retry unavailable sources'}</button></div>}
     {retryError && <ErrorMessage message={retryError} onRetry={() => void retryUnavailableSources()} />}

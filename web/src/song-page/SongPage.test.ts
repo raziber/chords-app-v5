@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SongPage } from './SongPage';
+import { SongPage, songMenuMode } from './SongPage';
 import { SongHeader, SongFontSizeControl } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
 const emberCss = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
+const songPageSource = readFileSync(new URL('./SongPage.tsx', import.meta.url), 'utf8');
 const personalToolsSource = readFileSync(new URL('./PersonalVersionTools.tsx', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
@@ -42,6 +43,9 @@ describe('songDirection', () => {
   it('detects Hebrew songs as RTL and English songs as LTR', () => {
     expect(songDirection({ id: '1', title: 'אקדח', artist: 'אביתר בנאי', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'מילים לשיר' }] }] })).toBe('rtl');
     expect(songDirection({ id: '2', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'English lyrics' }] }] })).toBe('ltr');
+    // Default placeholder title/artist ("Untitled song", "Original") must not override Hebrew content.
+    expect(songDirection({ id: '3', title: 'שיר', artist: 'Original', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'שלום' }] }] })).toBe('rtl');
+    expect(songDirection({ id: '4', title: 'Untitled song', artist: 'Original', sections: [{ name: 'פתיחה', lines: [{ type: 'chords', chords: [{ chord: 'Am', position: 0 }] }] }] })).toBe('rtl');
   });
 });
 
@@ -70,6 +74,21 @@ describe('personal song text', () => {
     expect(serialized).toContain('[פתיחה ->]');
     expect(serialized).toContain('[בית <-]');
     expect(serialized).toContain('[גשר ->]');
+
+    const halfDimSections = sectionsFromPersonalText('[Verse]\nF#m7-5   F#ø7   C°7   C+   CmMaj7\nDo not go gentle');
+    expect(halfDimSections[0].lines).toEqual([
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#m7-5', position: 0 },
+          { chord: 'F#ø7', position: 9 },
+          { chord: 'C°7', position: 16 },
+          { chord: 'C+', position: 22 },
+          { chord: 'CmMaj7', position: 27 },
+        ],
+      },
+      { type: 'lyrics', text: 'Do not go gentle' },
+    ]);
   });
 });
 
@@ -115,6 +134,19 @@ describe('embeddedShapesForChord', () => {
     const cShape = { frets: [-1, 3, 2, 0, 1, 0] } as ChordShape;
 
     expect(embeddedShapesForChord({ C: [cShape] }, 'C', 2)).toEqual([]);
+  });
+
+  it('resolves half-diminished and variant spellings against canonical embedded shapes', () => {
+    const fSharpHalfDim = { frets: [2, 3, 2, 2, -1, 2] } as ChordShape;
+    const gHalfDim = { frets: [3, 4, 3, 3, -1, 3] } as ChordShape;
+    const shapes = { 'F#m7b5': [fSharpHalfDim], Gm7b5: [gHalfDim] };
+
+    expect(embeddedShapesForChord(shapes, 'F#m7-5', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#m7♭5', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø7', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#m7-5', 1)).toEqual([gHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø7', 1)).toEqual([gHalfDim]);
   });
 });
 
@@ -361,6 +393,10 @@ describe('queue history controls', () => {
     expect(markup).toContain('aria-label="Next song"');
     expect(markup).not.toMatch(/aria-label="Previous song"[^>]*disabled/);
     expect(markup).toMatch(/class="song-page-header-right"[\s\S]*class="queue-controls"/);
+    // Queue button sits between Previous and Next and remains visible on mobile viewports.
+    expect(markup.indexOf('aria-label="Previous song"')).toBeLessThan(markup.indexOf('class="queue-open-button"'));
+    expect(markup.indexOf('class="queue-open-button"')).toBeLessThan(markup.indexOf('aria-label="Next song"'));
+    expect(emberCss).not.toMatch(/\.queue-open-button\s*\{\s*display:\s*none;/);
   });
 
   it('shows persistent queue navigation on the right when upcoming songs exist and omits it when inactive', () => {
@@ -1039,6 +1075,50 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-rail \.key-notes\.song-header-key-notes\s*\{[^}]*position:\s*static;/);
     expect(emberCss).toMatch(/\.song-page-rail \.metronome-panel\s*\{[^}]*position:\s*relative;[^}]*border-left:\s*0;/);
     expect(emberCss).not.toContain('.has-metronome-panel');
+    expect(emberCss).toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+    expect(emberCss).toMatch(/\.song-page-rail\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
+    expect(emberCss).toMatch(/\.metronome-panel\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
+  });
+
+  it('uses Edit song for user-created published songs and keeps Edit my version for catalog songs', () => {
+    const ownSong = {
+      id: 'user-song-1',
+      title: 'My Original',
+      artist: 'Original',
+      user_owned: true,
+      status: 'published' as const,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'My own lyrics' }] }],
+    };
+    const draftSong = { ...ownSong, status: 'draft' as const };
+    const catalogSong = {
+      id: 'cat-song-1',
+      title: 'Catalog Hit',
+      artist: 'The Band',
+      user_owned: false,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'Catalog lyrics' }] }],
+    };
+
+    expect(songMenuMode(ownSong, ownSong)).toBe('own');
+    expect(songMenuMode(draftSong, draftSong)).toBe('draft');
+    expect(songMenuMode(ownSong, ownSong, 'preview')).toBe('draft');
+    expect(songMenuMode(catalogSong, catalogSong)).toBe('catalog');
+
+    const ownMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: ownSong,
+      originalSong: ownSong,
+      onEditSong: () => undefined,
+      onEditPersonalVersion: () => undefined,
+    }));
+    expect(ownMarkup).toContain('aria-label="Actions for My Original"');
+    expect(ownMarkup).not.toContain('song-page-draft-badge');
+    expect(ownMarkup).not.toContain('song-page-draft-banner');
+    expect(ownMarkup).not.toContain('Edit my version');
+
+    expect(songPageSource).toContain('isOwnSong ?');
+    expect(songPageSource).toContain('onEditSong(activeSong)');
+    expect(songPageSource).toContain('Edit song');
+    expect(personalToolsSource).toContain('Edit my version');
   });
 
   it('omits back button, title, artist, cover, and inline font size from both rail and mobile headers while keeping compact controls', () => {
@@ -1270,5 +1350,56 @@ describe('draft and unsaved preview reader mode', () => {
     expect(markup).not.toContain('song-page-draft-banner');
     expect(markup).toContain('aria-label="Like song"');
     expect(markup).toContain('class="song-page-controls"');
+  });
+
+  it('displays canonical chord spellings across the chord strip, song sheet, and chord shape modal', () => {
+    const song = {
+      id: 'canon-1',
+      title: 'Autumn Leaves',
+      artist: 'Jazz Trio',
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            {
+              type: 'chords' as const,
+              chords: [
+                { chord: 'F#m7-5', position: 0 },
+                { chord: 'F#ø7', position: 10 },
+                { chord: 'C°7', position: 18 },
+                { chord: 'C+', position: 24 },
+              ],
+            },
+            { type: 'lyrics' as const, text: 'The falling leaves drift by the window' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song,
+      originalSong: song,
+    }));
+
+    expect(markup).toContain('>F#m7b5</button>');
+    expect(markup).toContain('>Cdim7</button>');
+    expect(markup).toContain('>Caug</button>');
+    expect(markup).not.toContain('>F#m7-5<');
+    expect(markup).not.toContain('>F#ø7<');
+    expect(markup).not.toContain('>C°7<');
+    expect(markup).not.toContain('>C+<');
+    expect(markup).toContain('artist-cover song-page-artist-avatar cover-generative');
+
+    const modalMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'F#m7-5',
+      shapes: [{ frets: [2, 3, 2, 2, -1, 2] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(modalMarkup).toContain('aria-label="F#m7b5 chord shape"');
+    expect(modalMarkup).toContain('<h2>F#m7b5</h2>');
+    expect(modalMarkup).toContain('aria-label="Fret diagram for F#m7b5"');
   });
 });

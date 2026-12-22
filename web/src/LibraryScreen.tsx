@@ -3,6 +3,7 @@ import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api } from './api';
+import { ArtistCover } from './ArtistCover';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
@@ -157,7 +158,7 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
   ) : <div className="library-screen">
     <div className="page-title"><h1>Library</h1><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <ErrorMessage message={error} />}
-    {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
+    {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" className="saved-artist-open" onClick={() => openArtist(artist.name)}><ArtistCover artist={artist.name} className="saved-artist-avatar" /><span>{artist.name}</span></button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
     {createdSongCount > 0 && <section aria-labelledby="library-created-songs-title">
       <div className="section-head"><h2 id="library-created-songs-title">My songs</h2><i>{createdSongCount}</i></div>
       {draftUserSongs.length > 0 && <div className="library-song-group" aria-labelledby="library-drafts-title">

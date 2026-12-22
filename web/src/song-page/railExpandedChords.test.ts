@@ -330,6 +330,28 @@ describe("createRailExpandedChordsController", () => {
     expect(controller.getEntries().map((entry) => entry.name)).toEqual(["D"]);
   });
 
+  it("canonicalizes half-diminished and variant spellings on toggle and transpose", async () => {
+    const controller = createRailExpandedChordsController(() => undefined);
+    const fetchLog: string[] = [];
+    const lookup: RailChordLookup = {
+      embeddedFor: () => [],
+      fetchShapes: async (name) => {
+        fetchLog.push(name);
+        return [fShape];
+      },
+    };
+
+    controller.toggle("F#m7-5", "F#m7-5", lookup);
+    await flushMicrotasks();
+    expect(controller.getEntries().map((entry) => entry.name)).toEqual(["F#m7b5"]);
+    expect(fetchLog).toEqual(["F#m7b5"]);
+
+    controller.transpose(1, lookup);
+    await flushMicrotasks();
+    expect(controller.getEntries().map((entry) => entry.name)).toEqual(["Gm7b5"]);
+    expect(fetchLog).toEqual(["F#m7b5", "Gm7b5"]);
+  });
+
   it("resets all expanded chords on song change and ignores in-flight fetches from the previous song", async () => {
     const controller = createRailExpandedChordsController(() => undefined);
     const pending = deferred<ChordShape[]>();

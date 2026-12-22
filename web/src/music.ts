@@ -1,17 +1,118 @@
+/**
+ * Musical pitch, key, tuning, chord recognition, transposition, and shape-name
+ * canonicalization helpers shared by the song reader, editor, and tuner.
+ */
 import type { Instrument } from './types';
 
 const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
-const FLATS: Record<string, string> = { Db:'C#', Eb:'D#', Gb:'F#', Ab:'G#', Bb:'A#', Cb:'B', Fb:'E' };
+const ENHARMONICS: Record<string, string> = {
+  Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#', Cb: 'B', Fb: 'E', 'E#': 'F', 'B#': 'C',
+};
 const MAJOR_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
 const MINOR_INTERVALS = [0, 2, 3, 5, 7, 8, 10];
 
+const CHORD_ROOT = '[A-G](?:#|b|♯|♭)?';
+const CHORD_DEGREE = '(?:6\\/9|13|11|9|7|6|5|4|2)';
+const CHORD_ALT = '(?:[#b♯♭+-](?:13|11|9|5))';
+const CHORD_PAREN_ITEM =
+  '(?:add[#b♯♭+-]?(?:13|11|9|6|4|2)|sus[24]?|no[35]|[Mm]aj(?:13|11|9|7)|M(?:13|11|9|7)|Δ(?:13|11|9|7)?|[#b♯♭+-](?:13|11|9|5)|(?:13|11|9))';
+const CHORD_PAREN = `\\(${CHORD_PAREN_ITEM}(?:,${CHORD_PAREN_ITEM})*\\)`;
+const CHORD_STANDALONE_MODIFIER = `(?:sus[24]?|add[#b♯♭+-]?(?:13|11|9|6|4|2)|${CHORD_PAREN})`;
+const CHORD_MODIFIER = `(?:sus[24]?|add[#b♯♭+-]?(?:13|11|9|6|4|2)|${CHORD_ALT}|${CHORD_PAREN})`;
+const CHORD_QUALITY = [
+  'ø7?',
+  '(?:dim(?:7|[Mm]aj7|M7)?|°7?|o7)',
+  '(?:aug(?:13|11|9|7|[Mm]aj7|M7)?|\\+(?:13|11|9|7|5|[Mm]aj7|M7)?)',
+  '(?:(?:min|m)(?:[Mm]aj|M|Δ)(?:13|11|9|7))',
+  '(?:[Mm]aj(?:13|11|9|7)?|M(?:13|11|9|7)|Δ(?:13|11|9|7)?)',
+  `(?:(?:min|m)${CHORD_DEGREE}?)`,
+  '(?:6\\/9|7alt|13|11|9|7|6|5|4|2)',
+].join('|');
+
+/**
+ * Matches well-established chord symbols (major/minor, half-diminished, dim/°/o7,
+ * aug/+, sus, add, mMaj7, altered extensions, slash chords, and `N.C.`) while
+ * rejecting ordinary lyric words such as Do, Go, AM, FM, or bare hyphenated tokens.
+ */
+export const CHORD_TOKEN_PATTERN = new RegExp(
+  `^(?:N\\.C\\.|${CHORD_ROOT}(?:(?:${CHORD_QUALITY})${CHORD_MODIFIER}*|${CHORD_STANDALONE_MODIFIER}*)(?:\\/${CHORD_ROOT})?)$`,
+);
+
+/** Returns true when a whitespace-free token is a recognized chord symbol. */
+export function isChordToken(value: string): boolean {
+  const trimmed = value.trim();
+  return Boolean(trimmed) && CHORD_TOKEN_PATTERN.test(trimmed);
+}
+
+/**
+ * Normalizes equivalent chord spellings to the canonical catalog shape name
+ * (e.g. `F#m7-5`, `F#m7♭5`, `F#ø7`, `F#ø` -> `F#m7b5`; `C°7`, `Co7` -> `Cdim7`;
+ * `C+` -> `Caug`; `G7+5` -> `G7#5`; `CmM7`, `Cm(maj7)` -> `CmMaj7`) while
+ * preserving slash bass notes and `6/9` extensions.
+ */
+export function canonicalChordShapeName(chord: string): string {
+  const trimmed = chord.trim().replace(/\s+/g, '');
+  if (!trimmed || trimmed === 'N.C.') return trimmed;
+
+  const slashMatch = trimmed.match(/^(.*)\/([A-Ga-g](?:#|b|♯|♭)?)$/);
+  const main = slashMatch ? slashMatch[1] : trimmed;
+  const rawBass = slashMatch ? slashMatch[2] : '';
+  const bass = rawBass
+    ? `${rawBass[0].toUpperCase()}${rawBass.slice(1).replace(/♯/g, '#').replace(/♭/g, 'b')}`
+    : '';
+
+  const rootMatch = main.match(/^([A-Ga-g](?:#|b|♯|♭)?)(.*)$/);
+  if (!rootMatch) return trimmed;
+
+  const rawRoot = rootMatch[1];
+  const root = `${rawRoot[0].toUpperCase()}${rawRoot.slice(1).replace(/♯/g, '#').replace(/♭/g, 'b')}`;
+  let suffix = rootMatch[2].replace(/♯/g, '#').replace(/♭/g, 'b');
+
+  if (/^ø7?$/.test(suffix)) {
+    suffix = 'm7b5';
+  } else if (suffix === '°') {
+    suffix = 'dim';
+  } else if (suffix === '°7' || suffix === 'o7') {
+    suffix = 'dim7';
+  } else if (/^\+(?:13|11|9|7|5|[Mm]aj7|M7)?$/.test(suffix)) {
+    const ext = suffix.slice(1);
+    if (!ext || ext === '5') {
+      suffix = 'aug';
+    } else if (/^(?:[Mm]aj|M)7$/.test(ext)) {
+      suffix = 'augMaj7';
+    } else {
+      suffix = `aug${ext}`;
+    }
+  } else {
+    suffix = suffix.replace(/^min/, 'm');
+    suffix = suffix.replace(
+      /^m\((?:[Mm]aj|M|Δ)(13|11|9|7)?\)/,
+      (_, deg: string | undefined) => `mMaj${deg || '7'}`,
+    );
+    suffix = suffix.replace(/^m(?:[Mm]aj|M|Δ)(13|11|9|7)/, 'mMaj$1');
+    suffix = suffix.replace(/^Δ(13|11|9|7)?/, (_, deg: string | undefined) => `maj${deg || '7'}`);
+    suffix = suffix.replace(/^(?:[Mm]aj|M)(13|11|9|7)/, 'maj$1');
+    suffix = suffix.replace(/^Maj$/, 'maj');
+    suffix = suffix.replace(/^dim(?:[Mm]aj|M)7/, 'dimMaj7');
+    suffix = suffix.replace(/\((add[#b+-]?(?:13|11|9|6|4|2)|sus[24]?)\)/g, '$1');
+    let previous = '';
+    while (previous !== suffix) {
+      previous = suffix;
+      suffix = suffix.replace(/([^\s])\(([#b+-](?:13|11|9|5))\)/, '$1$2');
+    }
+    suffix = suffix.replace(/-(13|9|5)/g, 'b$1').replace(/\+(11|9|5)/g, '#$1');
+  }
+
+  return bass ? `${root}${suffix}/${bass}` : `${root}${suffix}`;
+}
+
 /** Returns the seven notes in a major or minor key while respecting flat key spelling. */
 export function notesInKey(key: string): string[] {
-  const match = key.trim().match(/^([A-G](?:#|b)?)(?:\s*(major|maj|minor|min|m))?/i);
+  const match = key.trim().match(/^([A-G](?:#|b|♯|♭)?)(?:\s*(major|maj|minor|min|m))?/i);
   if (!match) return [];
-  const root = `${match[1][0].toUpperCase()}${match[1].slice(1)}`;
-  const index = SHARPS.indexOf(FLATS[root] || root);
+  const root = `${match[1][0].toUpperCase()}${match[1].slice(1).replace('♯', '#').replace('♭', 'b')}`;
+  const index = SHARPS.indexOf(ENHARMONICS[root] || root);
   if (index < 0) return [];
   const minor = ['m', 'min', 'minor'].includes((match[2] ?? '').toLowerCase());
   const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -120,17 +221,33 @@ export function tabLabelsForTuning(tuning?: string, instrument: Instrument = 'gu
   }
   return highToLow;
 }
+/**
+ * Transposes a single chord root or slash bass note by `steps` semitones while
+ * preserving chord quality/alteration suffixes and respecting flat spelling.
+ */
 export function transposePart(part: string, steps: number) {
-  return part.replace(/^([A-G](?:#|b)?)/, (_, root: string) => {
+  return part.replace(/^([A-G](?:#|b|♯|♭)?)/, (_, root: string) => {
     if (steps % 12 === 0) return root;
-    const i = SHARPS.indexOf(FLATS[root] || root);
+    const asciiRoot = root.replace('♯', '#').replace('♭', 'b');
+    const i = SHARPS.indexOf(ENHARMONICS[asciiRoot] || asciiRoot);
     if (i < 0) return root;
-    const names = root.includes('b') ? FLAT_NAMES : SHARPS;
-    return names[(i + steps + 120) % 12];
+    const names = asciiRoot.includes('b') ? FLAT_NAMES : SHARPS;
+    return names[((i + steps) % 12 + 12) % 12];
   });
 }
 export function transposeChord(chord: string, steps: number) {
   return chord.split('/').map(part => transposePart(part, steps)).join('/');
+}
+
+/**
+ * Formats a chord symbol for display using its canonical chord spelling
+ * (e.g. `F#m7-5`, `F#m7♭5`, `F#ø7`, `F#ø` -> `F#m7b5`; `C°7`, `Co7` -> `Cdim7`;
+ * `C+` -> `Caug`; `G7+5` -> `G7#5`; `CmM7`, `Cm(maj7)` -> `CmMaj7`), optionally
+ * transposed by `steps` semitones while preserving enharmonic root spelling at 0.
+ */
+export function displayChordName(chord: string, steps = 0): string {
+  const canonical = canonicalChordShapeName(chord);
+  return steps === 0 ? canonical : transposeChord(canonical, steps);
 }
 export function chordPadding(position: number, previousEnd: number) { return Math.max(position, previousEnd + 1); }
 

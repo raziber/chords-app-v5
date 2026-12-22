@@ -19,11 +19,13 @@ import { RawFallback, SongLines } from "./SongLines";
 import { SectionDirectionIndicator, SongInfoSection } from "./SongSectionParts";
 import {
   instrumentForSong,
+  lookupEmbeddedShapes,
   mergeChordShapes,
   safeSourceLink,
   songDirection,
 } from "./songPageUtils";
 
+import { ArtistCover } from "../ArtistCover";
 import { ArtistScreen } from "../ArtistScreen";
 import { SongCover } from "../SongCover";
 import { SongRecommendations } from "../SongRecommendations";
@@ -37,7 +39,7 @@ import { likedSongIds, likedSourcesForSong } from "../likedSongs";
 import { createOptimisticLikeController, type OptimisticLikeController } from "./optimisticLike";
 import { Metronome, useMetronomePresentation } from "../Metronome";
 import { DEFAULT_BPM, songBpm } from "../tempo";
-import { notesInKey, transposeChord, tuningNotes } from "../music";
+import { displayChordName, notesInKey, transposeChord, tuningNotes } from "../music";
 import { PlaylistPicker } from "../PlaylistPicker";
 import { SongActionsMenu } from "../SongActionsMenu";
 import type { ChordShape, Playlist, PlaylistItem, Song } from "../types";
@@ -84,8 +86,21 @@ type Props = {
   draftMode?: "preview" | "draft";
   /** Returns to the editor (preview) or opens the saved draft for editing. */
   onEditDraft?: () => void;
+  /** Opens the full song editor to update a saved user-owned song in place. */
+  onEditSong?: (song: Song) => void;
   onEditPersonalVersion?: (song: Song) => void;
 };
+
+/** Classifies which action menu a song uses on SongPage: draft, user-owned song, or catalog song. */
+export function songMenuMode(
+  song: Pick<Song, "status" | "user_owned">,
+  originalSong: Pick<Song, "user_owned">,
+  draftMode?: "preview" | "draft",
+): "draft" | "own" | "catalog" {
+  if (song.status === "draft" || Boolean(draftMode)) return "draft";
+  if (song.user_owned || originalSong.user_owned) return "own";
+  return "catalog";
+}
 
 export function SongPage({
   song,
@@ -115,6 +130,7 @@ export function SongPage({
   onLyricsSize,
   draftMode,
   onEditDraft,
+  onEditSong,
   onEditPersonalVersion,
 }: Props) {
   const [steps, setSteps] = useState(0),
@@ -137,7 +153,9 @@ export function SongPage({
   const railLayout = shouldExpandChordInRail(metronomePresentation);
   const shapeLookupId = useRef(0);
   const activeSong = viewingOriginal ? originalSong : song;
-  const isDraft = activeSong.status === "draft" || Boolean(draftMode);
+  const menuMode = songMenuMode(activeSong, originalSong, draftMode);
+  const isDraft = menuMode === "draft";
+  const isOwnSong = menuMode === "own";
   const isDraftPreview = draftMode === "preview";
   const isUnsavedDraft = isDraft && activeSong.id === DRAFT_PREVIEW_SONG_ID;
   const draftLabel = isDraft ? (isDraftPreview ? "Draft preview" : "Draft") : undefined;
@@ -235,7 +253,7 @@ export function SongPage({
     instrument,
   ]);
   const railChordLookup = (): RailChordLookup => ({
-    embeddedFor: (name) => activeSong.chord_shapes?.[name] ?? [],
+    embeddedFor: (name) => lookupEmbeddedShapes(activeSong.chord_shapes, name),
     fetchShapes: (name) => fetchChordShapes(name),
   });
   const handleTranspose = (nextSteps: number) => {
@@ -268,19 +286,20 @@ export function SongPage({
     });
   };
   const chooseShape = (name: string, embedded: ChordShape[]) => {
+    const displayName = displayChordName(name);
     const lookupId = ++shapeLookupId.current;
     const resolved = chordShapeCache.resolveImmediate(
-      { chord: name, tuning, instrument },
+      { chord: displayName, tuning, instrument },
       embedded,
     );
     setShape({
-      name,
+      name: displayName,
       data: resolved.shapes,
       index: 0,
       loading: resolved.needsFetch,
     });
     if (!resolved.needsFetch) return;
-    void fetchChordShapes(name).then(
+    void fetchChordShapes(displayName).then(
       (catalog) => {
         if (mountedRef.current && lookupId === shapeLookupId.current) {
           setShape((current) =>
@@ -326,7 +345,13 @@ export function SongPage({
   );
   const renderHero = (className: string) => (
     <div className={className} dir={direction}>
-      <SongCover title={activeSong.title} artist={activeSong.artist} url={activeSong.album_cover_url} />
+      <SongCover
+        id={activeSong.id}
+        title={activeSong.title}
+        artist={activeSong.artist}
+        album={activeSong.album}
+        url={activeSong.album_cover_url}
+      />
       <div className="song-page-hero-text">
         <h1>{activeSong.title}</h1>
         <button
@@ -417,6 +442,38 @@ export function SongPage({
                       }}
                     >
                       {isDraftPreview ? "Back to editor" : "Edit draft"}
+                    </button>
+                  ) : null
+                }
+              </SongActionsMenu>
+            ) : isOwnSong ? (
+              <SongActionsMenu
+                song={activeSong}
+                playlists={library.playlists}
+                refreshLibrary={onRefresh}
+                onError={onError}
+                addToQueue={onAddToQueue}
+                liked={liked}
+                onToggleLike={changeLike}
+                topContent={renderMenuTopContent}
+                onViewArtist={
+                  activeSong.artist.trim().toLowerCase() === "original"
+                    ? undefined
+                    : () => onArtist(activeSong.artist)
+                }
+                className="song-page-song-menu"
+              >
+                {(close) =>
+                  onEditSong ? (
+                    <button
+                      type="button"
+                      className="song-action-version"
+                      onClick={() => {
+                        close();
+                        onEditSong(activeSong);
+                      }}
+                    >
+                      Edit song
                     </button>
                   ) : null
                 }
@@ -512,7 +569,7 @@ export function SongPage({
                             railChordLookup(),
                           );
                         } else {
-                          chooseShape(name, activeSong.chord_shapes?.[name] ?? []);
+                          chooseShape(name, lookupEmbeddedShapes(activeSong.chord_shapes, name));
                         }
                       }}
                     >
@@ -646,9 +703,11 @@ export function SongPage({
               className="song-page-artist-card"
               onClick={() => onArtist(activeSong.artist)}
             >
-              <span className="song-page-artist-avatar" aria-hidden="true">
-                {activeSong.artist.trim().slice(0, 1).toUpperCase()}
-              </span>
+              <ArtistCover
+                artist={activeSong.artist}
+                url={activeSong.artist_cover_url}
+                className="song-page-artist-avatar"
+              />
               <span>
                 <small>Artist</small>
                 <strong>{activeSong.artist}</strong>

@@ -82,9 +82,13 @@ describe('SwipeableSongRow rendering and styles', () => {
     expect(disabledMarkup).toBe('<div class="library-song reordering"><span>Song row</span></div>');
   });
 
-  it('uses touch-action pan-y and scopes overflow clipping to active swipes', () => {
+  it('uses touch-action pan-y, clips the reveal strictly to the left swiped width above the bottom border, and scopes overflow clipping', () => {
     expect(songCardCss).toMatch(/\.song-swipe-row\.is-swipeable\s*\{\s*touch-action:\s*pan-y;\s*\}/);
     expect(songCardCss).toMatch(/\.song-swipe-row\.is-swiping\s*\{[^}]*overflow:\s*hidden;/);
+    expect(songCardCss).toMatch(
+      /\.song-swipe-action\s*\{[^}]*top:\s*0;[^}]*bottom:\s*1px;[^}]*left:\s*0;[^}]*width:\s*var\(--swipe-offset,\s*0px\);[^}]*overflow:\s*hidden;[^}]*padding:\s*0;[^}]*border-radius:\s*var\(--radius-control,\s*6px\)\s+0\s+0\s+var\(--radius-control,\s*6px\);/,
+    );
+    expect(songCardCss).toMatch(/\.song-swipe-action-inner\s*\{[^}]*padding-inline:\s*16px;/);
     expect(songCardCss).toContain('.song-swipe-row.is-armed .song-swipe-action');
     expect(songCardCss).toContain('prefers-reduced-motion: reduce');
   });

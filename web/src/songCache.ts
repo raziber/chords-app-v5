@@ -109,6 +109,8 @@ export function songStubFromLoaded(loaded: Song, fallback?: Song): Song {
   if (type !== undefined) stub.type = type;
   const votes = loaded.votes ?? fallback?.votes;
   if (votes !== undefined) stub.votes = votes;
+  const album = loaded.album ?? fallback?.album;
+  if (album !== undefined) stub.album = album;
   const albumCoverUrl = loaded.album_cover_url ?? fallback?.album_cover_url;
   if (albumCoverUrl !== undefined) stub.album_cover_url = albumCoverUrl;
   const searchSource = loaded.search_source ?? fallback?.search_source;
@@ -117,6 +119,10 @@ export function songStubFromLoaded(loaded: Song, fallback?: Song): Song {
     ? loaded.source_attributions
     : fallback?.source_attributions;
   if (attributions?.length) stub.source_attributions = attributions;
+  const userOwned = loaded.user_owned ?? fallback?.user_owned;
+  if (userOwned !== undefined) stub.user_owned = userOwned;
+  const status = loaded.status ?? fallback?.status;
+  if (status !== undefined) stub.status = status;
   return stub;
 }
 

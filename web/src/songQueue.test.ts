@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateQueuedSong, addSongToQueue, insertHistorySongIntoQueue, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, removeSongFromQueue, reorderQueuedSong, restoreQueuedSong } from './songQueue';
+import { activateQueuedSong, addSongToQueue, insertHistorySongIntoQueue, queueEntryKey, queueFromSource, queueHasNext, queueHasUpcoming, queueNeedsFallback, queueWithCurrentSong, removeQueuedSong, removeSongFromQueue, reorderQueuedSong, restoreQueuedSong } from './songQueue';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -32,13 +32,48 @@ describe('song queue', () => {
     const queue = removeQueuedSong(queueFromSource([song('a'), song('b')], song('a'), 'Playlist'), 0);
     expect(queue.songs[queue.currentIndex].id).toBe('b');
   });
-  it('builds one persistent queue without adding duplicates', () => {
+  it('allows repeat songs in the queue with unique per-entry keys', () => {
     const first = addSongToQueue({ songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] }, song('a'));
     const second = addSongToQueue(addSongToQueue(first, song('b')), song('a'));
-    expect(second.songs.map(item => item.id)).toEqual(['a', 'b']);
+    expect(second.songs.map(item => item.id)).toEqual(['a', 'b', 'a']);
     expect(second.currentIndex).toBe(-1);
     expect(queueHasUpcoming(second)).toBe(false);
     expect(queueNeedsFallback(second)).toBe(false);
+
+    const keys = second.songs.map((_, index) => queueEntryKey(second, index));
+    expect(new Set(keys).size).toBe(3);
+
+    // Reordering carries each entry's unique key with it.
+    const reordered = reorderQueuedSong(second, 0, 2);
+    expect(reordered.songs.map(item => item.id)).toEqual(['b', 'a', 'a']);
+    expect(queueEntryKey(reordered, 2)).toBe(keys[0]);
+    expect(queueEntryKey(reordered, 1)).toBe(keys[2]);
+
+    // Removing one repeat keeps the other occurrence and its key intact.
+    const removedFirst = removeQueuedSong(reordered, 1);
+    expect(removedFirst.songs.map(item => item.id)).toEqual(['b', 'a']);
+    expect(queueEntryKey(removedFirst, 1)).toBe(keys[0]);
+  });
+
+  it('preserves queued repeat songs when restoring history or opening another song', () => {
+    const withRepeat = {
+      songs: [song('b'), song('a'), song('c')],
+      currentIndex: 0,
+      source: 'Your queue',
+      history: [song('a')],
+      fallbackSongs: [],
+    };
+    const restored = restoreQueuedSong(withRepeat, 0);
+    expect(restored.songs.map(item => item.id)).toEqual(['a', 'b', 'a', 'c']);
+    expect(new Set(restored.songs.map((_, index) => queueEntryKey(restored, index))).size).toBe(4);
+
+    const openedSameAsQueued = queueWithCurrentSong(withRepeat, song('a'));
+    expect(openedSameAsQueued.songs.map(item => item.id)).toEqual(['a', 'a', 'c']);
+    expect(openedSameAsQueued.currentIndex).toBe(0);
+
+    const playlistWithRepeats = queueFromSource([song('a'), song('b'), song('a')], song('a'), 'Setlist');
+    expect(playlistWithRepeats.songs.map(item => item.id)).toEqual(['a']);
+    expect(playlistWithRepeats.fallbackSongs.map(item => item.id)).toEqual(['b', 'a']);
   });
   it('uses playlist fallback only for an empty or exhausted active queue', () => {
     expect(queueNeedsFallback({ songs: [], currentIndex: -1, source: '', history: [], fallbackSongs: [] })).toBe(true);
@@ -94,8 +129,10 @@ describe('song queue', () => {
     expect(appended.currentIndex).toBe(0);
     expect(appended.history.map(item => item.id)).toEqual(['h1', 'h2']);
 
-    // Deduplicates on repeated append.
-    expect(insertHistorySongIntoQueue(appended, 1)).toBe(appended);
+    // Allows adding the same recently played song multiple times.
+    const repeatedAppend = insertHistorySongIntoQueue(appended, 1);
+    expect(repeatedAppend.songs.map(item => item.id)).toEqual(['now', 'u1', 'u2', 'h2', 'h2']);
+    expect(queueEntryKey(repeatedAppend, 3)).not.toBe(queueEntryKey(repeatedAppend, 4));
 
     // Inserts at a specific drag-drop slot in Up Next and clamps above Now Playing.
     const insertedMiddle = insertHistorySongIntoQueue(base, 0, 2);
@@ -104,9 +141,10 @@ describe('song queue', () => {
     const clampedAfterNow = insertHistorySongIntoQueue(base, 0, 0);
     expect(clampedAfterNow.songs.map(item => item.id)).toEqual(['now', 'h1', 'u1', 'u2']);
 
-    // Reorders if the history song is already in Up Next and dropped at a different position.
-    const movedExisting = insertHistorySongIntoQueue(appended, 1, 1);
-    expect(movedExisting.songs.map(item => item.id)).toEqual(['now', 'h2', 'u1', 'u2']);
+    // Drag-dropping an already-queued history song inserts a new repeat entry at the target position.
+    const insertedRepeatAtTarget = insertHistorySongIntoQueue(appended, 1, 1);
+    expect(insertedRepeatAtTarget.songs.map(item => item.id)).toEqual(['now', 'h2', 'u1', 'u2', 'h2']);
+    expect(queueEntryKey(insertedRepeatAtTarget, 1)).not.toBe(queueEntryKey(insertedRepeatAtTarget, 4));
 
     // Works when queue is completely empty.
     const fromEmpty = insertHistorySongIntoQueue(

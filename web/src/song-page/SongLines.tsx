@@ -1,7 +1,7 @@
 /** Renders chord and lyric lines with responsive alignment. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SongFont } from "../hebrewFont";
-import { transposeChord } from "../music";
+import { displayChordName } from "../music";
 import { layoutChordRows, saveChordAnchors, type LayoutFont, type SavedChord } from "./chordLayout";
 import { displayFont, loadReaderFonts, type ReaderFonts } from "./layoutFonts";
 import { chordDisplayOffsets, embeddedShapesForChord, wrapChordedLine } from "./songPageUtils";
@@ -175,7 +175,7 @@ function MeasuredChordedLine({
   width: number;
   showText: boolean;
 }) {
-  const names = chords.map(chord => transposeChord(chord.chord, steps));
+  const names = chords.map(chord => displayChordName(chord.chord, steps));
   const fitted = layoutChordRows(font, lyrics, chords, names, lyricSize, chordSize, rtl, width, showText, lyrics ? font : sourceFont);
   const wide = fitted.some(row => row.gaps.length > 0 || row.contentWidth > width + 1);
   const overhang = rtl ? 0 : Math.max(0, ...fitted.flatMap(row => row.chords.map(chord => -chord.left)), 0);
@@ -250,7 +250,7 @@ function ChordedLine({
   rtl: boolean;
 }) {
   const chords = line.chords ?? [];
-  const names = chords.map((chord) => transposeChord(chord.chord, steps));
+  const names = chords.map((chord) => displayChordName(chord.chord, steps));
   const rows = wrapChordedLine(chords, names, lyrics, columns, rtl);
   return (
     <div className="chorded-line">
@@ -303,7 +303,7 @@ function SongLine({
     return <TabStaff line={line} steps={steps} shapes={shapes} choose={choose} lyricSize={lyricSize} chordSize={chordSize} tuning={tuning} instrument={instrument} />;
   if (line.type === "lyrics") return <pre>{line.text}</pre>;
   const chords = line.chords ?? [];
-  const names = chords.map((chord) => transposeChord(chord.chord, steps));
+  const names = chords.map((chord) => displayChordName(chord.chord, steps));
   const offsets = chordDisplayOffsets(chords, names, rtl);
   return (
     <div className="chords">

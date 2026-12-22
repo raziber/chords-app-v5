@@ -5,6 +5,7 @@
  * so expanding or collapsing neighbors never resizes or shifts already-visible diagrams.
  */
 import { CloseIcon } from "../icons";
+import { displayChordName } from "../music";
 import { ChordDiagram } from "./ChordShapeModal";
 import { chordShapeDisplay } from "./songPageUtils";
 import { clampShapeIndex, type ExpandedRailChord } from "./railExpandedChords";
@@ -22,23 +23,28 @@ export function RailChordDiagrams({
   return (
     <section className="rail-chord-cards" aria-label="Expanded chord diagrams">
       {chords.map((entry) => {
+        const displayName = displayChordName(entry.name);
         const activeIndex = clampShapeIndex(entry.index, entry.data.length);
         const shape = entry.data[activeIndex];
         const display = shape ? chordShapeDisplay(shape) : undefined;
-        const fullName = shape?.name && shape.name !== entry.name ? shape.name : undefined;
+        const shapeName = shape?.name?.trim();
+        const fullName =
+          shapeName && shapeName.toLowerCase() !== displayName.toLowerCase()
+            ? shapeName
+            : undefined;
         return (
           <article
             key={entry.name}
             className="rail-chord-card"
-            aria-label={`${entry.name} chord diagram`}
+            aria-label={`${displayName} chord diagram`}
           >
             <div className="rail-chord-card-head">
-              <h3 title={fullName ? `${entry.name} — ${fullName}` : entry.name}>{entry.name}</h3>
+              <h3 title={fullName ? `${displayName} — ${fullName}` : displayName}>{displayName}</h3>
               <button
                 type="button"
                 className="rail-chord-card-close"
-                aria-label={`Collapse ${entry.name} chord`}
-                title={`Collapse ${entry.name}`}
+                aria-label={`Collapse ${displayName} chord`}
+                title={`Collapse ${displayName}`}
                 onClick={() => onCollapse(entry.name)}
               >
                 <CloseIcon />
@@ -46,7 +52,7 @@ export function RailChordDiagrams({
             </div>
             <div className="rail-chord-diagram">
               {display ? (
-                <ChordDiagram title={entry.name} display={display} compact />
+                <ChordDiagram title={displayName} display={display} compact />
               ) : (
                 <small className="rail-chord-empty">
                   {entry.loading ? "Loading positions…" : "No fingering available."}
@@ -58,7 +64,7 @@ export function RailChordDiagrams({
                 type="button"
                 onClick={() => onSelectVariant(entry.name, (activeIndex - 1 + entry.data.length) % entry.data.length)}
                 disabled={entry.data.length <= 1}
-                aria-label={`Previous ${entry.name} shape`}
+                aria-label={`Previous ${displayName} shape`}
               >
                 ‹
               </button>
@@ -71,7 +77,7 @@ export function RailChordDiagrams({
                   onSelectVariant(entry.name, (activeIndex + 1) % entry.data.length)
                 }
                 disabled={entry.data.length <= 1}
-                aria-label={`Next ${entry.name} shape`}
+                aria-label={`Next ${displayName} shape`}
               >
                 ›
               </button>

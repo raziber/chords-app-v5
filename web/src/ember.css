@@ -43,6 +43,10 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body,
 #root {
@@ -887,12 +891,6 @@ main:has(.song-page-layout) .app-header {
   cursor: default;
 }
 
-@media (max-width: 519px) {
-  .song-page-header .queue-controls .queue-open-button {
-    display: none;
-  }
-}
-
 .song-page-mobile-version {
   display: block;
   margin: 16px 0 8px;
@@ -1481,6 +1479,7 @@ main:has(.song-page-layout) .app-header {
     flex-direction: column;
     padding: 20px 24px 24px;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     background: var(--rail);
     border-left: 1px solid var(--border-subtle);
     border-top: 1px solid var(--border-subtle);
@@ -1876,6 +1875,7 @@ main .nav > button {
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     background: var(--rail);
     border-left: 1px solid var(--border-subtle);

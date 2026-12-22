@@ -1,8 +1,10 @@
 import { SearchField, ErrorMessage } from './SharedUI';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, isDemo } from './api';
+import { ArtistCover } from './ArtistCover';
 import { CatalogPlaylists } from './CatalogPlaylists';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
+import { displayChordName } from './music';
 import { loadRecommendationPool, type RecommendationPool } from './recommendationPool';
 import { buildHomeSuggestions } from './recommendations';
 import { loadSearchHistory, recordSearch, saveSearchHistory } from './searchHistory';
@@ -225,7 +227,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     {!query.trim() && suggestedSongs.length > 0 && <section className="home-song-list" aria-labelledby="suggested-home-title"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><div className="song-list">{suggestedSongs.map(song => <HomeSongRow key={songIdentity(song)} song={song} openSong={item => openSong(item, suggestedSongs, 'Suggested')} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}
-    {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><span aria-hidden="true">♪</span><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
+    {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><ArtistCover artist={artist} className="artist-result-avatar" /><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
     {songList.controls}
     {query.trim() && topGroup ? <div className="search-results-layout">
       <TopResultCard group={topGroup} openSong={openSong} openArtist={openArtist} />
@@ -249,9 +251,9 @@ function HomeSongRow({ song, openSong, openArtist, addToQueue, playlists, refres
 
 function TopResultCard({ group, openSong, openArtist }: { group: SongResultGroup; openSong: (song: Song) => void; openArtist: (artist: string) => void }) {
   const song = group.primary;
-  const chords = Object.keys(song.chord_shapes ?? {}).slice(0, 6);
+  const chords = [...new Set(Object.keys(song.chord_shapes ?? {}).map(name => displayChordName(name)).filter(Boolean))].slice(0, 6);
   return <article className="top-result-card">
-    <div className="top-result-head"><SongCover title={song.title} artist={song.artist} url={song.album_cover_url} /><div><h2>{song.title}</h2><p><button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>{song.artist}</button></p></div></div>
+    <div className="top-result-head"><SongCover id={song.id} title={song.title} artist={song.artist} album={song.album} url={song.album_cover_url} /><div><h2>{song.title}</h2><p><button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>{song.artist}</button></p></div></div>
     <div className="top-result-badges">{song.tonality && <span className="meta-badge">{song.tonality}</span>}{song.capo != null && <span className="meta-badge">Capo {song.capo}</span>}</div>
     {chords.length > 0 && <div className="top-result-chords">{chords.map(name => <button type="button" key={name} onClick={() => openSong(song)}>{name}</button>)}</div>}
     <button type="button" className="top-result-open" onClick={() => openSong(song)}>Open song</button>
