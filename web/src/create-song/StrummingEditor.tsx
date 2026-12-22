@@ -430,9 +430,15 @@ export function StrummingPatternDialog({
             );
           })}
         </div>
-        <p className="strumming-dialog-hint">
-          Pick a stroke, then tap or drag to paint. Keyboard: click the grid, then ↓ down, ↑ up (Shift = accent), Space rest, X muted, Enter cycles — each key writes and moves to the next slot. ←/→ move. Keys only affect the pattern.
-        </p>
+        <div className="strumming-key-legend" aria-hidden="true">
+          <span className="strumming-legend-paint">Tap / drag to paint</span>
+          <span className="strumming-legend-item"><kbd>↓</kbd><span className="strumming-legend-glyph">↓</span></span>
+          <span className="strumming-legend-item"><kbd>↑</kbd><span className="strumming-legend-glyph">↑</span></span>
+          <span className="strumming-legend-item"><kbd>⇧</kbd>+<kbd>↓↑</kbd><span className="strumming-legend-glyph">&gt;↓ &gt;↑</span></span>
+          <span className="strumming-legend-item"><kbd className="strumming-key-wide">Space</kbd><span className="strumming-legend-glyph is-rest">–</span></span>
+          <span className="strumming-legend-item"><kbd>X</kbd><span className="strumming-legend-glyph">x↓</span></span>
+          <span className="strumming-legend-item"><kbd>←</kbd><kbd>→</kbd><span className="strumming-legend-word">move</span></span>
+        </div>
 
         <div
           ref={gridRef}
@@ -440,7 +446,7 @@ export function StrummingPatternDialog({
           dir="ltr"
           role="grid"
           tabIndex={0}
-          aria-label={`Strumming slots, slot ${cursor + 1} of ${pattern.measures.length}. Arrow down writes a down stroke, arrow up an up stroke, space a rest; each key advances.`}
+          aria-label={`Strumming slots, slot ${cursor + 1} of ${pattern.measures.length}. Pick a stroke above, then tap or drag to paint. Keyboard: arrow down writes a down stroke, arrow up an up stroke, Shift plus arrow an accented stroke, Space a rest, X a muted stroke, Enter cycles the stroke; each key writes and moves to the next slot. Left and right arrows move the cursor. Keys only affect the pattern.`}
           style={{ gridTemplateColumns: `repeat(${perBar}, minmax(0, 1fr))` }}
           onPointerMove={movePaint}
           onPointerUp={endPaint}

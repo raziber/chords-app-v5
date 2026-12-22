@@ -80,7 +80,17 @@ describe('strumming dialog keyboard + playback', () => {
       onClose: () => undefined,
     }));
     expect(markup).toContain('Play pattern at 90 bpm');
-    expect(markup).toContain('Space rest');
+    // Compact key-chip legend instead of a hint paragraph; the full
+    // description lives in the grid aria-label for screen readers.
+    expect(markup).toContain('strumming-key-legend');
+    expect(markup).toContain('<kbd>↓</kbd>');
+    expect(markup).toContain('<kbd>⇧</kbd>');
+    expect(markup).toContain('Space</kbd>');
+    expect(markup).toContain('<kbd>X</kbd>');
+    expect(markup).toContain('<kbd>←</kbd>');
+    expect(markup).not.toContain('Pick a stroke, then tap or drag to paint. Keyboard');
+    expect(markup).toContain('Space a rest');
+    expect(markup).toContain('Keys only affect the pattern');
     expect(markup).toContain('is-cursor');
     // One focusable grid container; slots are not buttons, so Space/Enter
     // cannot activate anything.
