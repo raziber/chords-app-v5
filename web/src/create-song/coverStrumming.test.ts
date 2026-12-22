@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { coverCropRect, isCoverDataUrl } from './coverImage';
-import { newStrummingPattern, nextStrumCode, paintStrumSlot, resizeMeasures, slotsPerBar, strummingSummary } from './StrummingEditor';
+import { newStrummingPattern, nextStrumCode, nextStrumCursor, paintStrumSlot, resizeMeasures, slotsPerBar, strumKeyAction, StrummingPatternDialog, strummingSummary } from './StrummingEditor';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { buildCreateSongInput, draftFromSong, EMPTY_SONG_DRAFT } from './songEditorModel';
 import { validAlbumCoverUrl } from '../SongCover';
 
@@ -48,5 +50,37 @@ describe('uploaded cover + strumming patterns in the editor model', () => {
     expect(slotsPerBar(8, true)).toBe(12);
     expect(resizeMeasures(pattern, 2)).toHaveLength(16);
     expect(resizeMeasures(pattern, 2).slice(0, 8)).toEqual(pattern.measures);
+  });
+});
+
+describe('strumming dialog keyboard + playback', () => {
+  it('maps keys to write/move actions and advances after writing', () => {
+    expect(strumKeyAction('ArrowDown')).toEqual({ type: 'write', code: 1 });
+    expect(strumKeyAction('ArrowDown', true)).toEqual({ type: 'write', code: 3 });
+    expect(strumKeyAction('ArrowUp')).toEqual({ type: 'write', code: 101 });
+    expect(strumKeyAction('ArrowUp', true)).toEqual({ type: 'write', code: 103 });
+    expect(strumKeyAction(' ')).toEqual({ type: 'write', code: 202 });
+    expect(strumKeyAction('x')).toEqual({ type: 'write', code: 2 });
+    expect(strumKeyAction('d')).toEqual({ type: 'write', code: 1 });
+    expect(strumKeyAction('u')).toEqual({ type: 'write', code: 101 });
+    expect(strumKeyAction('ArrowLeft')).toEqual({ type: 'move', delta: -1 });
+    expect(strumKeyAction('ArrowRight')).toEqual({ type: 'move', delta: 1 });
+    expect(strumKeyAction('q')).toBeNull();
+    expect(nextStrumCursor(0, { type: 'write', code: 1 }, 8)).toBe(1);
+    expect(nextStrumCursor(7, { type: 'write', code: 1 }, 8)).toBe(7);
+    expect(nextStrumCursor(0, { type: 'move', delta: -1 }, 8)).toBe(0);
+  });
+
+  it('renders play button at effective BPM and keyboard hint', () => {
+    const markup = renderToStaticMarkup(createElement(StrummingPatternDialog, {
+      pattern: { part: '', denominator: 8, is_triplet: false, measures: Array(8).fill(202) },
+      songBpm: 90,
+      onChange: () => undefined,
+      onRemove: () => undefined,
+      onClose: () => undefined,
+    }));
+    expect(markup).toContain('Play pattern at 90 bpm');
+    expect(markup).toContain('Space rest');
+    expect(markup).toContain('is-cursor');
   });
 });

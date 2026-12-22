@@ -92,4 +92,8 @@ describe('SwipeableSongRow rendering and styles', () => {
     expect(songCardCss).toContain('.song-swipe-row.is-armed .song-swipe-action');
     expect(songCardCss).toContain('prefers-reduced-motion: reduce');
   });
+
+  it('raises a row above later rows while its card menu is open', () => {
+    expect(songCardCss).toMatch(/\.song-swipe-row:has\(\.song-versions-menu\.is-open\)[\s\S]*?z-index:\s*40;/);
+  });
 });

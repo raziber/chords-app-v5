@@ -18,7 +18,7 @@ import { api, isDemo } from '../api';
 import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
 import { DirectionArrow, SectionDirectionIndicator, SongInfoSection } from '../song-page/SongSectionParts';
-import { formatSectionHeader, isInfoSection, sectionDirectionIndicator, songSectionClass } from '../song-page/sectionStyle';
+import { editorSectionDirectionIndicator, formatSectionHeader, isInfoSection, songSectionClass } from '../song-page/sectionStyle';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
 import type { SavedArtist, SectionDirection, Song } from '../types';
@@ -1266,7 +1266,7 @@ export function CreateSongScreen({
                       </SongInfoSection>
                     );
                   }
-                  const directionIndicator = sectionDirectionIndicator(section, previewDirection);
+                  const directionIndicator = editorSectionDirectionIndicator(section);
                   return (
                     <section
                       key={`${section.name}-${index}`}

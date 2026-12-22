@@ -4,15 +4,18 @@
  * Patterns are edited one at a time in a dialog opened from the editor
  * toolbar; existing patterns show as a compact list with edit/remove.
  * A stroke palette acts as a brush: pick a stroke, then tap or drag across
- * slots to paint it. Keyboard users can tab to a slot and press Enter to
- * cycle strokes. Codes match the UG measure codes the reader renders
+ * slots to paint it. Keyboard: arrows move/write strokes (see
+ * `strumKeyAction`), Space writes a rest; each write advances the cursor.
+ * The pattern can be played back in the dialog at its effective BPM. Codes match the UG measure codes the reader renders
  * (202 rest, 1 down, 101 up, 3 accented down, 103 accented up, 2 muted).
  *
  * A pattern without a `bpm` inherits the song BPM; only an explicit
  * override is stored.
  */
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { StrummingPattern } from '../types';
+import { normalizeStrummingPattern } from '../song-page/StrummingPatterns';
+import { createStrummingPlaybackController, type StrummingPlaybackController } from '../song-page/strummingPlayback';
 
 export const STRUM_CYCLE = [202, 1, 101, 3, 103, 2] as const;
 
@@ -54,6 +57,37 @@ export function newStrummingPattern(): StrummingPattern {
 export function paintStrumSlot(measures: number[], slotIndex: number, code: number): number[] {
   if (measures[slotIndex] === code) return measures;
   return measures.map((value, index) => (index === slotIndex ? code : value));
+}
+
+/** Keyboard action in the slot grid: write a code, or move the cursor. */
+export type StrumKeyAction = { type: 'write'; code: number } | { type: 'move'; delta: number };
+
+/**
+ * Maps a key press to a grid action. ArrowDown/ArrowUp (or D/U) write
+ * down/up strokes, Shift adds the accent, Space or `.` writes a rest/pause,
+ * X or M writes muted, ArrowLeft/ArrowRight move the cursor.
+ */
+export function strumKeyAction(key: string, shiftKey = false): StrumKeyAction | null {
+  switch (key) {
+    case 'ArrowLeft': return { type: 'move', delta: -1 };
+    case 'ArrowRight': return { type: 'move', delta: 1 };
+    case 'ArrowDown': return { type: 'write', code: shiftKey ? 3 : 1 };
+    case 'ArrowUp': return { type: 'write', code: shiftKey ? 103 : 101 };
+    case ' ': case 'Spacebar': case '.': return { type: 'write', code: 202 };
+    default: break;
+  }
+  switch (key.toLowerCase()) {
+    case 'd': return { type: 'write', code: shiftKey ? 3 : 1 };
+    case 'u': return { type: 'write', code: shiftKey ? 103 : 101 };
+    case 'x': case 'm': return { type: 'write', code: 2 };
+    default: return null;
+  }
+}
+
+/** Cursor index after writing/moving, clamped to the grid (no wrap). */
+export function nextStrumCursor(current: number, action: StrumKeyAction, slotCount: number): number {
+  const delta = action.type === 'write' ? 1 : action.delta;
+  return Math.min(Math.max(current + delta, 0), Math.max(slotCount - 1, 0));
 }
 
 /** Compact glyph summary of a pattern for list rows, e.g. ">↓ – ↓ ↑". */
@@ -111,6 +145,12 @@ export function StrummingPatternDialog({
   onClose: () => void;
 }) {
   const [brush, setBrush] = useState<number>(1);
+  const [cursor, setCursor] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const slotRefs = useRef(new Map<number, HTMLButtonElement>());
+  const playbackRef = useRef<StrummingPlaybackController | null>(null);
+  const playingRef = useRef(false);
   const paintingRef = useRef(false);
   const paintedRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -129,6 +169,33 @@ export function StrummingPatternDialog({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  useEffect(() => () => playbackRef.current?.dispose(), []);
+
+  const startPlayback = () => {
+    const normalized = normalizeStrummingPattern(pattern, songBpm);
+    if (!normalized) return;
+    playbackRef.current ??= createStrummingPlaybackController((state) => {
+      playingRef.current = state.playingIndex !== null;
+      setPlaying(state.playingIndex !== null);
+      setActiveSlot(state.activeSlotIndex);
+    });
+    playbackRef.current.stop();
+    playbackRef.current.toggle(0, normalized);
+  };
+  const togglePlayback = () => {
+    if (playingRef.current) playbackRef.current?.stop();
+    else startPlayback();
+  };
+  // Keep the loop in sync with edits while playing.
+  const patternKey = `${pattern.measures.join(',')}|${pattern.denominator}|${pattern.is_triplet}|${pattern.bpm ?? songBpm}`;
+  const lastPatternKeyRef = useRef(patternKey);
+  useEffect(() => {
+    if (lastPatternKeyRef.current === patternKey) return;
+    lastPatternKeyRef.current = patternKey;
+    if (playingRef.current) startPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patternKey]);
 
   const paint = (slotIndex: number) => {
     const measures = paintStrumSlot(pattern.measures, slotIndex, brush);
@@ -155,6 +222,24 @@ export function StrummingPatternDialog({
   };
   const endPaint = () => {
     paintingRef.current = false;
+  };
+
+  const focusSlot = (index: number) => {
+    setCursor(index);
+    slotRefs.current.get(index)?.focus();
+  };
+  const onGridKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const slotNode = (event.target as HTMLElement).closest<HTMLElement>('[data-strum-slot]');
+    if (!slotNode) return;
+    const action = strumKeyAction(event.key, event.shiftKey);
+    if (!action) return;
+    event.preventDefault();
+    const current = Number(slotNode.dataset.strumSlot);
+    if (action.type === 'write') {
+      onChange({ ...pattern, measures: paintStrumSlot(pattern.measures, current, action.code) });
+    }
+    focusSlot(nextStrumCursor(current, action, pattern.measures.length));
   };
 
   return (
@@ -274,7 +359,7 @@ export function StrummingPatternDialog({
           })}
         </div>
         <p className="strumming-dialog-hint">
-          Pick a stroke, then tap or drag across slots to paint. Enter on a slot cycles it.
+          Pick a stroke, then tap or drag to paint. Keyboard: click a slot, then ↓ down, ↑ up (Shift = accent), Space rest, X muted — each key writes and moves to the next slot. ←/→ move.
         </p>
 
         <div
@@ -285,15 +370,18 @@ export function StrummingPatternDialog({
           onPointerUp={endPaint}
           onPointerCancel={endPaint}
           onPointerLeave={endPaint}
+          onKeyDown={onGridKeyDown}
         >
           {pattern.measures.map((code, slotIndex) => {
             const info = STRUM_GLYPHS[code] ?? STRUM_GLYPHS[202];
             return (
               <button
                 key={slotIndex}
+                ref={(node) => { if (node) slotRefs.current.set(slotIndex, node); else slotRefs.current.delete(slotIndex); }}
                 type="button"
                 data-strum-slot={slotIndex}
-                className={`strumming-editor-slot${code === 202 ? ' is-rest' : ''}${slotIndex > 0 && slotIndex % perBar === 0 ? ' is-bar-start' : ''}`}
+                className={`strumming-editor-slot${code === 202 ? ' is-rest' : ''}${slotIndex > 0 && slotIndex % perBar === 0 ? ' is-bar-start' : ''}${slotIndex === cursor ? ' is-cursor' : ''}${slotIndex === activeSlot ? ' is-playing' : ''}`}
+                onFocus={() => setCursor(slotIndex)}
                 aria-label={`Slot ${slotIndex + 1}: ${info.label}. Paint ${STRUM_GLYPHS[brush].label}, or press Enter to cycle.`}
                 onPointerDown={(event) => startPaint(event, slotIndex)}
                 onClick={() => {
@@ -315,6 +403,15 @@ export function StrummingPatternDialog({
         </div>
 
         <div className="strumming-dialog-actions">
+          <button
+            type="button"
+            className={`strumming-play${playing ? ' is-playing' : ''}`}
+            aria-pressed={playing}
+            aria-label={playing ? 'Stop pattern playback' : `Play pattern at ${pattern.bpm ?? songBpm} bpm`}
+            onClick={togglePlayback}
+          >
+            {playing ? '■ Stop' : '▶ Play'}
+          </button>
           <button type="button" className="strumming-remove" onClick={onRemove}>
             Remove pattern
           </button>

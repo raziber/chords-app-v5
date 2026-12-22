@@ -924,6 +924,11 @@
 .strumming-editor-slot.is-rest { color: var(--muted, #8e96a8); font-weight: 400; }
 .strumming-editor-slot.is-bar-start { margin-left: 8px; }
 .strumming-editor-slot:active { transform: scale(.95); }
+.strumming-editor-slot:focus-visible { outline: 2px solid var(--amber-accent, #e8a857); outline-offset: 1px; }
+.strumming-editor-slot.is-cursor { border-color: var(--accent-border, rgba(232,168,87,.55)); }
+.strumming-editor-slot.is-playing { background: var(--accent-surface, rgba(232,168,87,.16)); border-color: var(--amber-accent, #e8a857); color: var(--amber-bright, #f2c078); }
+.strumming-play { min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--accent-border, rgba(232,168,87,.45)); color: var(--amber-bright, #f2c078); font-weight: 700; }
+.strumming-play.is-playing { background: var(--accent-surface, rgba(232,168,87,.16)); }
 .strumming-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .strumming-remove { color: #ffb4aa; font-size: 13px; font-weight: 600; padding: 8px 4px; }
 .strumming-done { min-height: 40px; padding: 0 22px; border-radius: 999px; font-weight: 700; }

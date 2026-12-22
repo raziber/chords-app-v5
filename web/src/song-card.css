@@ -223,3 +223,11 @@
     transition: none;
   }
 }
+
+/* An open card menu must paint above later rows: each row's swipe content is
+   its own stacking context, so raise the whole row while its menu is open. */
+.song-swipe-row:has(.song-versions-menu.is-open),
+.song-result:has(.song-versions-menu.is-open),
+.library-song:has(.song-versions-menu.is-open) {
+  z-index: 40;
+}

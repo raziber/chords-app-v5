@@ -42,6 +42,17 @@ export function sectionDirectionIndicator(
   return explicit && explicit !== songDir ? explicit : undefined;
 }
 
+/**
+ * Editor-preview indicator: an explicit marker (`[Section ->]`/`[Section <-]`)
+ * always shows its arrow, even when it matches the song direction, so the
+ * author can see the marker took effect. The reader stays differing-only.
+ */
+export function editorSectionDirectionIndicator(
+  section: Pick<SongSection, 'direction' | 'ltr'>,
+): SectionDirection | undefined {
+  return sectionDirection(section);
+}
+
 /** Detects a trailing direction arrow suffix (`->`, `<-`, `>-`, `-<`, `>`, `<`, `→`, `←`) on a raw section name. */
 export function extractSectionDirectionSuffix(value: string): SectionDirection | undefined {
   const trimmed = value.trim().replace(/^\[+|\]+$/g, '').trim();

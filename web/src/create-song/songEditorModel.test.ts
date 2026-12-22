@@ -1725,7 +1725,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     const legacyToggled = toggleSectionDirectionAtCursor('[Intro >]\nAm  G', 10, 10, 'rtl');
     expect(legacyToggled.value).toBe('[Intro <-]\nAm  G');
 
-    // Editor live preview renders arrows only when section direction differs from song direction.
+    // Editor live preview renders an arrow for every explicit direction marker.
     const editorMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -1740,7 +1740,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(editorMarkup).not.toContain('>LTR<');
     expect(editorMarkup).toContain('Section chord direction for מעבר: left to right');
 
-    // English (LTR) song preview shows RTL arrow for `[Bridge <-]` and hides arrow for `[Intro ->]`.
+    // English (LTR) song preview shows both explicit arrows: `[Intro ->]` and `[Bridge <-]`.
     const ltrEditorMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -1751,7 +1751,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(ltrEditorMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
     expect(ltrEditorMarkup).toContain('class="rtl-arrow"');
     expect(ltrEditorMarkup).toContain('aria-label="Read chords right to left"');
-    expect(ltrEditorMarkup).not.toContain('class="song-section-ltr"');
+    expect(ltrEditorMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
     expect(ltrEditorMarkup).toContain('Section chord direction for Bridge: right to left');
 
     // Insert-section panel and formatting guide cover both `->` and `<-`.

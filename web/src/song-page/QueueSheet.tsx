@@ -348,7 +348,10 @@ export function QueueSheet({
       void node.offsetHeight;
       node.style.transform = "translateY(0px)";
       window.setTimeout(() => {
+        // Keep animation disabled after the snap: removing the class alone
+        // would restart the sheet-in keyframes as a second animation.
         node.classList.remove("is-sheet-snapping");
+        node.classList.add("is-sheet-settled");
         node.style.transform = "";
       }, 220);
     }

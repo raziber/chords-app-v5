@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  editorSectionDirectionIndicator,
   extractSectionDirectionSuffix,
   formatSectionHeader,
   isInfoSection,
@@ -192,5 +193,11 @@ describe('song section rails', () => {
     expect(sectionDirectionIndicator({ direction: 'ltr' }, 'ltr')).toBeUndefined();
     expect(sectionDirectionIndicator({ ltr: true }, 'ltr')).toBeUndefined();
     expect(sectionDirectionIndicator({}, 'ltr')).toBeUndefined();
+
+    // Editor preview: explicit markers always show, even matching song direction.
+    expect(editorSectionDirectionIndicator({ direction: 'ltr' })).toBe('ltr');
+    expect(editorSectionDirectionIndicator({ direction: 'rtl' })).toBe('rtl');
+    expect(editorSectionDirectionIndicator({ ltr: true })).toBe('ltr');
+    expect(editorSectionDirectionIndicator({})).toBeUndefined();
   });
 });

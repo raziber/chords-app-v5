@@ -60,7 +60,7 @@
 
 /* Compact desktop action menus share the same visual language across songs and playlists. */
 @media(min-width:760px){
-  .song-versions-menu.is-open{z-index:5}
+  .song-versions-menu.is-open{z-index:50}
   .song-versions-menu>.song-actions-panel{left:var(--desktop-menu-offset,0px);right:auto}
   .song-versions-menu>.song-actions-panel,.playlist-action-menu{width:250px;max-width:calc(100vw - 24px);padding:4px;border:0;border-radius:4px;background:#242424;box-shadow:0 8px 24px #0009;color:#e3e3e3;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:14px;font-weight:600}
   .song-versions-menu .song-actions-panel>button,.song-versions-menu .playlist-picker-inline .playlist-picker-trigger,.playlist-action-menu button{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:40px;padding:8px 12px;border-radius:2px;color:inherit;font-size:14px;line-height:20px;font-weight:600}

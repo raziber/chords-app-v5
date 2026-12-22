@@ -224,6 +224,8 @@ describe('QueueSheet redesigned UI and CSS', () => {
     expect(queueCss).toMatch(/\.queue-body\s*\{[^}]*overflow-y:\s*auto;[^}]*overflow-x:\s*hidden;[^}]*scrollbar-gutter:\s*stable;/);
     expect(queueCss).toMatch(/\.queue-history-list\s*\{[^}]*flex-direction:\s*column;[^}]*overflow-x:\s*hidden;/);
     expect(queueCss).toMatch(/\.queue-drag-handle\s*\{[^}]*touch-action:\s*none;/);
+    // After a snap-back the sheet-in animation must not replay.
+    expect(queueCss).toMatch(/\.queue-sheet\.is-sheet-settled\s*\{\s*animation:\s*none;\s*\}/);
     expect(queueCss).toContain('.queue-drag-ghost');
     expect(queueCss).toContain('.queue-sheet.is-touch-dragging');
     expect(queueCss).not.toContain('overflow-x: auto');
