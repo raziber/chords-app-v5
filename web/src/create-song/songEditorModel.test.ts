@@ -26,12 +26,14 @@ import {
   CREATE_SONG_DRAFT_KEY,
   CUSTOM_TUNING_OPTION,
   DRAFT_PREVIEW_SONG_ID,
+  draftDirection,
   draftFromSong,
   editorBodyFromSong,
   draftsEqual,
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
   findTuningPreset,
+  getSectionDirectionAtCursor,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -42,6 +44,7 @@ import {
   loadCreateSongDraft,
   MAJOR_KEY_OPTIONS,
   MINOR_KEY_OPTIONS,
+  nextSectionDirection,
   normalizeCapoInput,
   parseInlineChordLine,
   parseSongEditorBody,
@@ -50,6 +53,7 @@ import {
   resolveCustomKeyOption,
   saveCreateSongDraft,
   SIX_STRING_TAB_TEMPLATE,
+  toggleSectionDirectionAtCursor,
   TUNING_PRESETS,
   validateSongDraft,
   type SongDraft,
@@ -107,12 +111,52 @@ function memoryStorage() {
 
 describe('song editor parser and preview conversion', () => {
   it('recognizes standard and extended chord symbols while rejecting ordinary words', () => {
-    for (const token of ['C', 'Am', 'F#m7', 'Bbmaj7', 'Dsus4', 'G/B', 'Cadd9', 'Em7b5', 'A7#9', 'C#m7/G#', 'N.C.']) {
+    for (const token of [
+      'C', 'Am', 'F#m7', 'Bbmaj7', 'Dsus4', 'G/B', 'Cadd9', 'Em7b5', 'A7#9', 'C#m7/G#', 'N.C.',
+      'F#m7-5', 'F#m7b5', 'F#m7♭5', 'F#ø7', 'F#ø', 'Cdim7', 'Co7', 'C°7', 'Caug', 'C+', 'G7#5', 'CmMaj7',
+    ]) {
       expect(isChordToken(token)).toBe(true);
     }
-    for (const word of ['Verse', 'Chorus', 'Bridge', 'Hello', 'Amen', 'Dad', 'Bad', 'Cab']) {
+    for (const word of ['Verse', 'Chorus', 'Bridge', 'Hello', 'Amen', 'Dad', 'Bad', 'Cab', 'Do', 'Go', 'AM', 'FM', 'A-5']) {
       expect(isChordToken(word)).toBe(false);
     }
+  });
+
+  it('recognizes half-diminished and variant chords in chord rows and inline brackets without misclassifying lyrics', () => {
+    const sections = parseSongEditorBody([
+      '[Verse]',
+      'F#m7-5   F#ø7   B7#5   Em',
+      'Do you go before the dawn',
+      'Play [F#ø]slowly then [C°7]rise to [CmMaj7]home',
+      '[F#m7-5]',
+      'Final line',
+    ].join('\n'));
+
+    expect(sections).toHaveLength(1);
+    expect(sections[0].name).toBe('Verse');
+    expect(sections[0].lines).toEqual([
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#m7-5', position: 0 },
+          { chord: 'F#ø7', position: 9 },
+          { chord: 'B7#5', position: 16 },
+          { chord: 'Em', position: 23 },
+        ],
+      },
+      { type: 'lyrics', text: 'Do you go before the dawn' },
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#ø', position: 5 },
+          { chord: 'C°7', position: 17 },
+          { chord: 'CmMaj7', position: 25 },
+        ],
+      },
+      { type: 'lyrics', text: 'Play slowly then rise to home' },
+      { type: 'chords', chords: [{ chord: 'F#m7-5', position: 0 }] },
+      { type: 'lyrics', text: 'Final line' },
+    ]);
   });
 
   it('parses chord-over-lyrics lines with exact column positions and section headers', () => {
@@ -416,6 +460,106 @@ describe('personal version editor conversion', () => {
     // Personal editing must not autosave over the local Create draft.
     expect(createScreenSource).toContain('if (personalMode) return;');
     expect(createScreenSource).toContain('api.savePersonalSong');
+  });
+
+  it('renders Edit song mode for user-owned published songs and saves the song directly', () => {
+    const ownSong: Song = {
+      id: 'user-own-1',
+      title: 'Campfire Original',
+      artist: 'Me',
+      tonality: 'Am',
+      user_owned: true,
+      status: 'published',
+      raw_content: '[Verse]\nAm   G\nMy own lines',
+    };
+    const markup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialSong: ownSong,
+        editingSong: ownSong,
+        onSongCreated: () => undefined,
+        onOpenInReader: () => undefined,
+      }),
+    );
+    expect(markup).toContain('>Edit song<');
+    expect(markup).toContain('>Save song<');
+    expect(markup).not.toContain('>Edit my version<');
+    expect(markup).not.toContain('>Save my version<');
+    expect(markup).not.toContain('>Save draft<');
+    expect(markup).not.toContain('>Save to library<');
+    expect(markup).not.toContain('>Open in reader</button>');
+    expect(markup).toContain('My own lines');
+    expect(createScreenSource).toContain('if (editOwnSongMode) return;');
+    expect(createScreenSource).toContain('api.updateSong(editingSong.id, payload)');
+  });
+});
+
+describe('CreateSongScreen Hebrew RTL editing and preview support', () => {
+  it('auto-detects Hebrew direction immediately even with blank title/artist or English section scaffolding', () => {
+    expect(draftDirection(EMPTY_SONG_DRAFT)).toBe('ltr');
+    expect(draftDirection({ title: 'שיר חדש', artist: '', body: '' })).toBe('rtl');
+    expect(draftDirection({ title: '', artist: 'Original', body: '[Verse]\nAm   G\nשלום עולם' })).toBe('rtl');
+    expect(draftDirection({ title: '', artist: '', body: '[פתיחה]\nAm   G' })).toBe('rtl');
+    expect(draftDirection({ title: 'English Song', artist: 'Artist', body: '[Verse]\nAm   G\nHello world' })).toBe('ltr');
+
+    // Preview and saved payloads use Cousine for Hebrew even when title/artist are short or defaulted.
+    const hebrewPreview = buildPreviewSong({ ...EMPTY_SONG_DRAFT, body: '[Verse]\nAm\nשלום' });
+    expect(hebrewPreview.source_font).toBe('cousine');
+    const hebrewSaved = buildCreateSongInput({ ...EMPTY_SONG_DRAFT, title: 'אור', artist: '', body: 'Am\nשלום' });
+    expect(hebrewSaved.source_font).toBe('cousine');
+  });
+
+  it('inserts chords at mirrored RTL columns so editor and reader align over the Hebrew cursor character', () => {
+    const lyric = 'שלום עולם';
+    // Caret at index 0 (rightmost Hebrew char ש) places Am at the right end of the chord row.
+    const atStart = insertChordAtCursor(lyric, 0, 0, 'Am', { rtl: true });
+    expect(atStart.value).toBe('       Am\nשלום עולם');
+    expect(atStart.selectionStart).toBe('       Am\n'.length);
+
+    // Caret at index 5 (before ע) places G at column 3 with 5 trailing spaces.
+    const secondCaret = '       Am\n'.length + 5;
+    const withSecond = insertChordAtCursor(atStart.value, secondCaret, secondCaret, 'G', { rtl: true });
+    expect(withSecond.value).toBe('   G   Am\nשלום עולם');
+  });
+
+  it('applies RTL dir, gutter placement, Cousine monospace font, bidi-safe textarea, and RTL preview', () => {
+    const hebrewMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: {
+          ...EMPTY_SONG_DRAFT,
+          title: 'שיר בעברית',
+          body: '[בית]\nAm   G\nמילים לשיר בעברית',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+
+    expect(hebrewMarkup).toContain('class="create-editor-frame is-rtl" dir="rtl"');
+    expect(hebrewMarkup).toMatch(/<textarea[^>]*id="create-song-body"[^>]*dir="rtl"/);
+    expect(hebrewMarkup).toContain('class="create-preview-header" dir="rtl"');
+    expect(hebrewMarkup).toMatch(/class="sheet hebrew-font-cousine song-font-cousine" dir="rtl"/);
+    expect(hebrewMarkup).toMatch(/<input[^>]*id="create-song-title"[^>]*dir="auto"/);
+
+    const englishMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: {
+          ...EMPTY_SONG_DRAFT,
+          title: 'Campfire',
+          body: '[Verse]\nAm   G\nQuiet strings',
+        },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(englishMarkup).toContain('class="create-editor-frame" dir="ltr"');
+    expect(englishMarkup).toMatch(/<textarea[^>]*id="create-song-body"[^>]*dir="ltr"/);
+
+    // CSS styles logical gutter border, RTL Cousine font, bidi-safe plaintext editing, and stable scrollbar gutters.
+    expect(createCssSource).toContain('border-inline-end: 1px solid var(--border-subtle);');
+    expect(createCssSource).toMatch(/\.create-editor-frame\.is-rtl \.create-editor-textarea\s*\{[^}]*font-family:\s*'Cousine',\s*var\(--font-mono\);[^}]*direction:\s*rtl;[^}]*text-align:\s*right;[^}]*unicode-bidi:\s*plaintext;/);
+    expect(createCssSource).toMatch(/\.create-editor-textarea\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+    expect(createCssSource).toMatch(/\.create-preview-pane\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
   });
 });
 
@@ -1242,7 +1386,7 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     expect(noSections[0].name).toBe('Verse');
     expect(noSections[0].kind).toBeUndefined();
 
-    // Editor preview renders pre-section content with info styling, no Verse heading, and clickable chords.
+    // Editor preview renders pre-section content collapsed by default inside <details>, with info styling and clickable chords.
     const previewMarkup = renderToStaticMarkup(
       createElement(CreateSongScreen, {
         signedIn: true,
@@ -1251,6 +1395,9 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
       }),
     );
     expect(previewMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(previewMarkup).toContain('<details class="song-info-details">');
+    expect(previewMarkup).not.toContain('<details class="song-info-details" open');
+    expect(previewMarkup).toContain('<summary class="song-info-summary">');
     expect(previewMarkup).toContain('Capo 2, strum softly');
     expect(previewMarkup).toContain('>Am</button>');
     expect(previewMarkup).toContain('>G</button>');
@@ -1262,6 +1409,9 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     const readerSong = buildPreviewSong({ ...EMPTY_SONG_DRAFT, title: 'Campfire', body: bodyWithPreSection });
     const readerMarkup = renderSongPageMarkup(readerSong);
     expect(readerMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(readerMarkup).toContain('<details class="song-info-details">');
+    expect(readerMarkup).not.toContain('<details class="song-info-details" open');
+    expect(readerMarkup).toContain('<summary class="song-info-summary">');
     expect(readerMarkup).toContain('Capo 2, strum softly');
     expect(readerMarkup).toContain('>Am</button>');
     expect(readerMarkup).toContain('>G</button>');
@@ -1340,6 +1490,284 @@ describe('draft/publish model, tuning presets, and tuning-aware tab insertion', 
     // Shared Ember CSS styles .song-section--info distinctly with muted text.
     expect(emberCssSource).toContain('.song-section--info');
     expect(emberCssSource).toContain('color: var(--muted)');
+
+    // Cached catalog song whose stored sections started at [Intro] still renders leading info muted and keeps it in editor reconstruction.
+    const cachedCatalogWithLeadingRawInfo: Song = {
+      id: 'catalog-intro-preamble-1',
+      title: 'Hallelujah',
+      artist: 'Jeff Buckley',
+      raw_content: [
+        'Capo 5th fret',
+        'Fingerpick softly through the verses',
+        '',
+        '[Intro]',
+        '[ch]C[/ch] [ch]Am[/ch]',
+        '',
+        '[Verse 1]',
+        '[ch]C[/ch]                [ch]Am[/ch]',
+        'Now I heard there was a secret chord',
+      ].join('\n'),
+      sections: [
+        {
+          name: 'Intro',
+          lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'Am', position: 2 }] }],
+        },
+        {
+          name: 'Verse 1',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'Am', position: 17 }] },
+            { type: 'lyrics', text: 'Now I heard there was a secret chord' },
+          ],
+        },
+      ],
+    };
+    const recoveredCatalogMarkup = renderSongPageMarkup(cachedCatalogWithLeadingRawInfo);
+    expect(recoveredCatalogMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(recoveredCatalogMarkup).toContain('Capo 5th fret');
+    expect(recoveredCatalogMarkup).toContain('Fingerpick softly through the verses');
+    expect(recoveredCatalogMarkup).toContain('<span>Intro</span>');
+    expect(editorBodyFromSong(cachedCatalogWithLeadingRawInfo)).toContain(
+      'Capo 5th fret\nFingerpick softly through the verses\n\n[Intro]',
+    );
+
+    // Saved editor song whose leading info section was previously coerced to Verse still renders muted info.
+    const coercedSavedEditorSong: Song = {
+      id: 'user-leading-info-1',
+      title: 'Leading Note Song',
+      artist: 'Original',
+      user_owned: true,
+      raw_content: 'Strum gently in 6/8\n\n[Intro]\nAm  G',
+      sections: [
+        { name: 'Verse', lines: [{ type: 'lyrics', text: 'Strum gently in 6/8' }] },
+        { name: 'Intro', lines: [{ type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] }] },
+      ],
+    };
+    const coercedEditorMarkup = renderSongPageMarkup(coercedSavedEditorSong);
+    expect(coercedEditorMarkup).toContain('class="song-section song-section--info" aria-label="Song info"');
+    expect(coercedEditorMarkup).toContain('Strum gently in 6/8');
+    expect(coercedEditorMarkup).not.toContain('<span>Verse</span>');
+    expect(coercedEditorMarkup).toContain('<span>Intro</span>');
+  });
+
+  it('round-trips per-section -> and <- direction markers, cycles at cursor, and renders arrows when differing from song direction', () => {
+    const hebrewCatalogSong: Song = {
+      id: 'tab4u-241',
+      title: 'אקדח',
+      artist: 'אביתר בנאי',
+      source_url: 'https://www.tab4u.com/tabs/songs/241_song.html',
+      source_font: 'cousine',
+      sections: [
+        {
+          name: 'פתיחה',
+          ltr: true,
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] },
+          ],
+        },
+        {
+          name: 'בית',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }] },
+            { type: 'lyrics', text: 'מילים לשיר בעברית' },
+          ],
+        },
+        {
+          name: 'מעבר',
+          ltr: true,
+          lines: [
+            { type: 'chords', chords: [{ chord: 'F', position: 0 }, { chord: 'E', position: 4 }] },
+          ],
+        },
+      ],
+    };
+
+    // Opening in Edit my version automatically emits `[Section ->]` for existing `ltr: true` sections.
+    const reconstructed = editorBodyFromSong(hebrewCatalogSong);
+    expect(reconstructed).toBe('[פתיחה ->]\nAm  G\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר ->]\nF   E');
+
+    // Editing and saving personal version preserves `direction: 'ltr'` and legacy `ltr: true` on marked sections only.
+    const personalDraft = draftFromSong(hebrewCatalogSong);
+    const editedDraft: SongDraft = {
+      ...personalDraft,
+      body: personalDraft.body.replace('Am  G', 'Am  G  F'),
+    };
+    const savedPersonal = buildPersonalVersionSong(hebrewCatalogSong, editedDraft);
+    expect(savedPersonal.sections?.[0]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(savedPersonal.sections?.[1]).toMatchObject({ name: 'בית' });
+    expect(savedPersonal.sections?.[1]?.direction).toBeUndefined();
+    expect(savedPersonal.sections?.[1]?.ltr).toBeUndefined();
+    expect(savedPersonal.sections?.[2]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
+    expect(editorBodyFromSong(savedPersonal)).toBe(editedDraft.body);
+
+    // Round-trips explicit `[Section <-]` (RTL) alongside `[Section ->]` (LTR).
+    const mixedRtlSong: Song = {
+      id: 'english-mixed-1',
+      title: 'Mixed Direction Song',
+      artist: 'Artist',
+      sections: [
+        {
+          name: 'Intro',
+          direction: 'ltr',
+          ltr: true,
+          lines: [{ type: 'chords', chords: [{ chord: 'C', position: 0 }, { chord: 'G', position: 4 }] }],
+        },
+        {
+          name: 'Bridge',
+          direction: 'rtl',
+          lines: [
+            { type: 'chords', chords: [{ chord: 'Am', position: 0 }, { chord: 'F', position: 4 }] },
+            { type: 'lyrics', text: 'English lyrics here' },
+          ],
+        },
+      ],
+    };
+    const mixedBody = editorBodyFromSong(mixedRtlSong);
+    expect(mixedBody).toBe('[Intro ->]\nC   G\n\n[Bridge <-]\nAm  F\nEnglish lyrics here');
+    const reparsedMixed = parseSongEditorBody(mixedBody);
+    expect(reparsedMixed[0]).toMatchObject({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(reparsedMixed[1]).toMatchObject({ name: 'Bridge', direction: 'rtl' });
+    expect(reparsedMixed[1]?.ltr).toBeUndefined();
+
+    // Restores missing ` ->` and ` <-` markers from `sections` when legacy `raw_content` lacks them.
+    const legacyRawWithLtrSections: Song = {
+      ...savedPersonal,
+      raw_content: '[פתיחה]\nAm  G  F\n\n[בית]\nAm\nמילים לשיר בעברית\n\n[מעבר]\nF   E',
+    };
+    expect(editorBodyFromSong(legacyRawWithLtrSections)).toBe(editedDraft.body);
+    const legacyRawWithRtlSections: Song = {
+      ...mixedRtlSong,
+      raw_content: '[Intro]\nC   G\n\n[Bridge]\nAm  F\nEnglish lyrics here',
+    };
+    expect(editorBodyFromSong(legacyRawWithRtlSections)).toBe(mixedBody);
+
+    // Parses canonical `->`/`<-`, reversed `>-`/`-<`, legacy `>`/`<`, and unicode arrows while ignoring bare markers.
+    const parsed = parseSongEditorBody(
+      '[Intro ->]\nAm  G\n\n[Bridge <-]\nDm  A\n\n[פתיחה >-]\nEm  D\n\n[סיום -<]\nG   Em\n\n[Legacy Ltr >]\nC   G\n\n[Legacy Rtl <]\nF   G\n\n[מעבר →]\nF   E\n\n[סיום ←]\nE   Am\n\n[->]\n[<-]\n[>-]\n[-<]\nPlain line',
+    );
+    expect(parsed[0]).toMatchObject({ name: 'Intro', direction: 'ltr', ltr: true });
+    expect(parsed[1]).toMatchObject({ name: 'Bridge', direction: 'rtl' });
+    expect(parsed[2]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(parsed[3]).toMatchObject({ name: 'סיום', direction: 'rtl' });
+    expect(parsed[4]).toMatchObject({ name: 'Legacy Ltr', direction: 'ltr', ltr: true });
+    expect(parsed[5]).toMatchObject({ name: 'Legacy Rtl', direction: 'rtl' });
+    expect(parsed[6]).toMatchObject({ name: 'מעבר', direction: 'ltr', ltr: true });
+    expect(parsed[7]).toMatchObject({ name: 'סיום', direction: 'rtl' });
+
+    // `insertSectionAtCursor` supports explicit direction options and trailing canonical/reversed/legacy/unicode suffixes.
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { direction: 'ltr' }).value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Bridge', { direction: 'rtl' }).value).toBe('[Bridge <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה', { ltr: true }).value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro ->').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro <-').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה >-').value).toBe('[פתיחה ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'פתיחה -<').value).toBe('[פתיחה <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro >').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro <').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro →').value).toBe('[Intro ->]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Intro ←').value).toBe('[Intro <-]\n');
+    expect(insertSectionAtCursor('', 0, 0, 'Verse').value).toBe('[Verse]\n');
+
+    // `nextSectionDirection` starts with the opposite of the song's direction, flips, then clears.
+    expect(nextSectionDirection(undefined, 'rtl')).toBe('ltr');
+    expect(nextSectionDirection('ltr', 'rtl')).toBe('rtl');
+    expect(nextSectionDirection('rtl', 'rtl')).toBeUndefined();
+    expect(nextSectionDirection(undefined, 'ltr')).toBe('rtl');
+    expect(nextSectionDirection('rtl', 'ltr')).toBe('ltr');
+    expect(nextSectionDirection('ltr', 'ltr')).toBeUndefined();
+
+    // Cycling in an RTL song flips `[פתיחה ->]` -> `[פתיחה <-]` -> `[פתיחה]` -> `[פתיחה ->]` while preserving cursor.
+    const body = '[פתיחה ->]\nAm  G\n\n[בית]\nמילים';
+    const inIntroPos = body.indexOf('Am');
+    expect(getSectionDirectionAtCursor(body, inIntroPos)).toEqual({
+      hasSection: true,
+      sectionName: 'פתיחה',
+      direction: 'ltr',
+      ltr: true,
+    });
+    const flippedToRtl = toggleSectionDirectionAtCursor(body, inIntroPos, inIntroPos, 'rtl');
+    expect(flippedToRtl.value).toBe('[פתיחה <-]\nAm  G\n\n[בית]\nמילים');
+    expect(flippedToRtl.value.slice(flippedToRtl.selectionStart, flippedToRtl.selectionStart + 2)).toBe('Am');
+
+    const clearedInRtl = toggleSectionDirectionAtCursor(
+      flippedToRtl.value,
+      flippedToRtl.selectionStart,
+      flippedToRtl.selectionEnd,
+      'rtl',
+    );
+    expect(clearedInRtl.value).toBe('[פתיחה]\nAm  G\n\n[בית]\nמילים');
+    expect(clearedInRtl.value.slice(clearedInRtl.selectionStart, clearedInRtl.selectionStart + 2)).toBe('Am');
+
+    const backToLtr = toggleSectionDirectionAtCursor(
+      clearedInRtl.value,
+      clearedInRtl.selectionStart,
+      clearedInRtl.selectionEnd,
+      'rtl',
+    );
+    expect(backToLtr.value).toBe('[פתיחה ->]\nAm  G\n\n[בית]\nמילים');
+    expect(backToLtr.value.slice(backToLtr.selectionStart, backToLtr.selectionStart + 2)).toBe('Am');
+
+    // Cycling in an LTR song flips `[Verse]` -> `[Verse <-]` -> `[Verse ->]` -> `[Verse]`.
+    const ltrBody = '[Verse]\nAm  G\nHello world';
+    const helloPos = ltrBody.indexOf('Hello');
+    const ltrToRtl = toggleSectionDirectionAtCursor(ltrBody, helloPos, helloPos, 'ltr');
+    expect(ltrToRtl.value).toBe('[Verse <-]\nAm  G\nHello world');
+    expect(ltrToRtl.value.slice(ltrToRtl.selectionStart, ltrToRtl.selectionStart + 5)).toBe('Hello');
+
+    const ltrToLtr = toggleSectionDirectionAtCursor(ltrToRtl.value, ltrToRtl.selectionStart, ltrToRtl.selectionEnd, 'ltr');
+    expect(ltrToLtr.value).toBe('[Verse ->]\nAm  G\nHello world');
+    expect(ltrToLtr.value.slice(ltrToLtr.selectionStart, ltrToLtr.selectionStart + 5)).toBe('Hello');
+
+    const ltrCleared = toggleSectionDirectionAtCursor(ltrToLtr.value, ltrToLtr.selectionStart, ltrToLtr.selectionEnd, 'ltr');
+    expect(ltrCleared.value).toBe('[Verse]\nAm  G\nHello world');
+    expect(ltrCleared.value.slice(ltrCleared.selectionStart, ltrCleared.selectionStart + 5)).toBe('Hello');
+
+    // Legacy `[Intro >]` cycles cleanly to canonical `[Intro <-]`.
+    const legacyToggled = toggleSectionDirectionAtCursor('[Intro >]\nAm  G', 10, 10, 'rtl');
+    expect(legacyToggled.value).toBe('[Intro <-]\nAm  G');
+
+    // Editor live preview renders an arrow for every explicit direction marker.
+    const editorMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        personalVersionOf: hebrewCatalogSong,
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(editorMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
+    expect(editorMarkup).not.toContain('class="song-section-rtl"');
+    expect(editorMarkup).toContain('class="ltr-arrow"');
+    expect(editorMarkup).toContain('aria-label="Read chords left to right"');
+    expect(editorMarkup).not.toContain('>LTR<');
+    expect(editorMarkup).toContain('Section chord direction for מעבר: left to right');
+
+    // English (LTR) song preview shows both explicit arrows: `[Intro ->]` and `[Bridge <-]`.
+    const ltrEditorMarkup = renderToStaticMarkup(
+      createElement(CreateSongScreen, {
+        signedIn: true,
+        initialDraft: { ...EMPTY_SONG_DRAFT, title: 'Mixed Direction Song', body: mixedBody },
+        onSongCreated: () => undefined,
+      }),
+    );
+    expect(ltrEditorMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(ltrEditorMarkup).toContain('class="rtl-arrow"');
+    expect(ltrEditorMarkup).toContain('aria-label="Read chords right to left"');
+    expect(ltrEditorMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
+    expect(ltrEditorMarkup).toContain('Section chord direction for Bridge: right to left');
+
+    // Insert-section panel and formatting guide cover both `->` and `<-`.
+    expect(createScreenSource).toContain('Read chords left to right ([Section ->])');
+    expect(createScreenSource).toContain('Read chords right to left ([Section <-])');
+    expect(createScreenSource).toContain('[Intro -&gt;]');
+    expect(createScreenSource).toContain('[Bridge &lt;-]');
+
+    // Saved songs render the exact same direction arrows in SongPage reader.
+    const readerMarkup = renderSongPageMarkup(savedPersonal);
+    expect(readerMarkup.match(/class="song-section-ltr"/g)).toHaveLength(2);
+    expect(readerMarkup).not.toContain('>LTR<');
+
+    const mixedReaderMarkup = renderSongPageMarkup(mixedRtlSong);
+    expect(mixedReaderMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(mixedReaderMarkup).not.toContain('class="song-section-ltr"');
   });
 
   it('persists, updates, and promotes drafts locally in demo mode', async () => {

@@ -5,13 +5,13 @@
  * - Renders only when at least one valid strumming pattern with numeric measure slots exists.
  * - Always renders left-to-right (`dir="ltr"`) regardless of song lyric direction.
  * - Ultimate Guitar measure codes:
- *     - Verified from UG payloads/screenshots: `1` (downstroke), `101` (upstroke), `202` (rest),
- *       `3` (accented downstroke: `>` above down arrow), `2` (muted downstroke: `x` above down arrow).
- *     - Inferred (not yet verified against UG docs or screenshots): `1101` (accented upstroke:
- *       `>` above up arrow), `201`/`203` (rest variants).
- *     - Any unrecognized or invalid code (including `1001` or any unmapped muted-stroke code)
- *       decodes to `unknown`, renders as `x` above a down arrow (muted-down visual), is spoken
- *       as `"muted down"`, and plays a percussive guitar chuck.
+ *     - Verified from UG payloads/screenshots: `1` (downstroke), `2` (muted downstroke: `x`
+ *       above down arrow), `3` (accented downstroke: `>` above down arrow), `101` (plain
+ *       upstroke), `103` (accented upstroke: `>` above up arrow), `202` (rest).
+ *     - Legacy/inferred (not yet verified against UG docs or screenshots): `1101` (kept mapped
+ *       to accented upstroke), `201`/`203` (rest variants).
+ *     - Any unrecognized or invalid code (including `102` and `1001`) decodes to `unknown`,
+ *       renders a pause mark (`II`), is spoken as `"pause"`, and schedules silence.
  * - In UG payloads, `denominator` is the base straight subdivision per bar and `is_triplet`
  *   scales slots per bar and per beat by `3/2` when `denominator * 3/2` is an integer:
  *     - Triplet `16` (24 slots/bar, 6/beat): `1 _ _ & _ _ 2 _ _ & _ _ 3 _ _ & _ _ 4 _ _ & _ _`
@@ -42,20 +42,22 @@ import "./strumming-patterns.css";
 /**
  * Ultimate Guitar strumming stroke codes.
  *
- * Codes `1`, `2`, `3`, `101`, and `202` are observed in UG payloads/screenshots.
- * Codes `201`, `203`, and `1101` are inferred and unverified. No specific UG muted-down
- * code is mapped yet; unrecognized codes (including `1001`) fall back to `unknown`,
- * which renders the muted-down visual (`x` above down arrow) and plays a muted chuck.
+ * Codes `1`, `2`, `3`, `101`, `103`, and `202` are observed in UG payloads/screenshots
+ * (`103` renders as `>` above an up arrow). Codes `201`, `203`, and legacy `1101` are
+ * unverified; `1101` remains mapped to accented upstroke for compatibility. Unrecognized
+ * codes (including `102` and `1001`) fall back to `unknown`, which renders a pause mark
+ * (`II`) and schedules silence.
  */
 export const STRUM_CODE = {
   DOWN: 1,
   MUTED_DOWN: 2,
   ACCENTED_DOWN: 3,
   UP: 101,
+  ACCENTED_UP: 103,
   REST_DOWN: 201,
   REST: 202,
   REST_MUTED: 203,
-  ACCENTED_UP: 1101,
+  ACCENTED_UP_LEGACY: 1101,
 } as const;
 
 export type StrumStroke =
@@ -123,12 +125,14 @@ const IDLE_PLAYBACK_STATE: StrummingPlaybackState = {
   activeSlotIndex: null,
 };
 
-/** Maps a raw UG strumming code onto its stroke kind, falling back to `unknown` (muted-down visual/audio). */
+/** Maps a raw UG strumming code onto its stroke kind, falling back to `unknown` (pause visual/silence). */
 export function decodeStrumStroke(code: unknown): StrumStroke {
   if (code === STRUM_CODE.DOWN) return "down";
   if (code === STRUM_CODE.UP) return "up";
   if (code === STRUM_CODE.ACCENTED_DOWN) return "accented-down";
-  if (code === STRUM_CODE.ACCENTED_UP) return "accented-up";
+  if (code === STRUM_CODE.ACCENTED_UP || code === STRUM_CODE.ACCENTED_UP_LEGACY) {
+    return "accented-up";
+  }
   if (code === STRUM_CODE.MUTED_DOWN) return "muted-down";
   if (
     code === STRUM_CODE.REST ||
@@ -230,7 +234,7 @@ function resolveBaseDenominator(
  * Defensively validates and normalizes a single raw strumming pattern payload.
  * Returns `null` when measures are missing, empty, or contain no finite numeric codes.
  */
-export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPattern | null {
+export function normalizeStrummingPattern(raw: unknown, songBpmFallback?: number): NormalizedStrummingPattern | null {
   if (!raw || typeof raw !== "object") return null;
   const candidate = raw as {
     part?: unknown;
@@ -246,7 +250,7 @@ export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPatt
   }
 
   const part = typeof candidate.part === "string" ? candidate.part.trim() : "";
-  const bpm = typeof candidate.bpm === "number" ? songBpm(candidate.bpm) : undefined;
+  const bpm = typeof candidate.bpm === "number" ? songBpm(candidate.bpm) : songBpm(songBpmFallback);
   const isTriplet = Boolean(candidate.is_triplet);
   const denominator = resolveBaseDenominator(candidate.denominator, rawMeasures.length, isTriplet);
   const slotsPerBar = effectiveSlotsPerBar(denominator, isTriplet);
@@ -290,11 +294,11 @@ export function normalizeStrummingPattern(raw: unknown): NormalizedStrummingPatt
 }
 
 /** Filters and normalizes a raw `song.strummings` payload, dropping invalid entries. */
-export function normalizeStrummingPatterns(raw: unknown): NormalizedStrummingPattern[] {
+export function normalizeStrummingPatterns(raw: unknown, songBpmFallback?: number): NormalizedStrummingPattern[] {
   if (!Array.isArray(raw)) return [];
   const patterns: NormalizedStrummingPattern[] = [];
   for (const item of raw) {
-    const normalized = normalizeStrummingPattern(item);
+    const normalized = normalizeStrummingPattern(item, songBpmFallback);
     if (normalized) patterns.push(normalized);
   }
   return patterns;
@@ -353,6 +357,8 @@ export function strummingPlayButtonLabel(
 
 type Props = {
   strummings?: StrummingPattern[] | unknown;
+  /** Song BPM inherited by patterns without their own override. */
+  songBpm?: number;
   /** Changes when the active song or version changes so active playback stops cleanly. */
   songKey?: string;
   /** Incremented by the parent when another audio source (such as the metronome) starts playing. */
@@ -366,12 +372,13 @@ type Props = {
 /** Displays valid strumming patterns for the active song, hidden when none are usable. */
 export function StrummingPatterns({
   strummings,
+  songBpm: songBpmProp,
   songKey,
   stopSignal = 0,
   onPlayStart,
   playbackState,
 }: Props) {
-  const patterns = normalizeStrummingPatterns(strummings);
+  const patterns = normalizeStrummingPatterns(strummings, songBpmProp);
   const [internalPlayback, setInternalPlayback] =
     useState<StrummingPlaybackState>(IDLE_PLAYBACK_STATE);
   const [patternsOpen, setPatternsOpen] = useState(false);

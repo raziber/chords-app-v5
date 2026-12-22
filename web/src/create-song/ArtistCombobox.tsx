@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { api } from '../api';
+import { ArtistCover } from '../ArtistCover';
 import type { SavedArtist, Song } from '../types';
 import {
   aggregateExistingArtists,
@@ -53,7 +54,6 @@ export function ArtistCombobox({
   const [activeIndex, setActiveIndex] = useState(-1);
   const [catalogSongs, setCatalogSongs] = useState<Song[]>([]);
   const [searching, setSearching] = useState(false);
-  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, true>>({});
 
   const containerRef = useRef<HTMLDivElement>(null);
   const searchCatalogRef = useRef(searchCatalog);
@@ -159,6 +159,7 @@ export function ArtistCombobox({
       <input
         id={id}
         type="text"
+        dir="auto"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={showListbox}
@@ -206,8 +207,6 @@ export function ArtistCombobox({
               );
             }
             const { artist } = option;
-            const showPhoto = Boolean(artist.photoUrl && !brokenPhotos[artist.key]);
-            const initial = artist.name.trim().slice(0, 1).toUpperCase() || '♪';
             return (
               <div
                 key={artist.key}
@@ -219,20 +218,11 @@ export function ArtistCombobox({
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => selectOption(option)}
               >
-                <span className="create-artist-option-avatar" aria-hidden="true">
-                  {showPhoto ? (
-                    <img
-                      src={artist.photoUrl}
-                      alt=""
-                      loading="lazy"
-                      onError={() =>
-                        setBrokenPhotos((current) => ({ ...current, [artist.key]: true }))
-                      }
-                    />
-                  ) : (
-                    initial
-                  )}
-                </span>
+                <ArtistCover
+                  artist={artist.name}
+                  url={artist.photoUrl}
+                  className="create-artist-option-avatar"
+                />
                 <span className="create-artist-option-body">
                   <span className="create-artist-option-name">{artist.name}</span>
                   <span className="create-artist-option-meta">

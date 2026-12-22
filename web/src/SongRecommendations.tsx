@@ -6,6 +6,7 @@ import { mergeUniqueSongs, songIdentity } from './songIdentity';
 import { groupSongResults } from './SearchScreen';
 import { SongCard } from './SongCard';
 import { SongActionsMenu } from './SongActionsMenu';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, Song } from './types';
 
@@ -38,9 +39,9 @@ export function SongRecommendations({ song, librarySongs, libraryItems, history,
     {list.controls}
     {!loading && !error && !ranked.length && <p>No related songs from other artists found yet.</p>}
     {!loading && ranked.length > 0 && !list.songs.length && <p>No songs match the current filters.</p>}
-    <div className="song-list">{list.songs.map(item => <div className="song-result" key={songIdentity(item)}>
+    <div className="song-list">{list.songs.map(item => <SwipeableSongRow className="song-result" key={songIdentity(item)} onSwipeQueue={() => addToQueue(item)}>
       <SongCard song={item} openSong={() => openSong(item, list.songs, 'More like this')} openArtist={openArtist}/>
       <SongActionsMenu song={item} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/>
-    </div>)}</div>
+    </SwipeableSongRow>)}</div>
   </section>;
 }

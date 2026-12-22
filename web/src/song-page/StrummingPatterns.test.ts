@@ -170,18 +170,22 @@ describe("decodeStrumStroke", () => {
   it("maps observed and inferred UG stroke codes explicitly", () => {
     expect(decodeStrumStroke(STRUM_CODE.DOWN)).toBe("down");
     expect(decodeStrumStroke(STRUM_CODE.UP)).toBe("up");
+    expect(decodeStrumStroke(101)).toBe("up");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
+    expect(decodeStrumStroke(103)).toBe("accented-up");
+    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP_LEGACY)).toBe("accented-up");
+    expect(decodeStrumStroke(1101)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.MUTED_DOWN)).toBe("muted-down");
     expect(decodeStrumStroke(2)).toBe("muted-down");
     expect(decodeStrumStroke(STRUM_CODE.ACCENTED_DOWN)).toBe("accented-down");
     expect(decodeStrumStroke(3)).toBe("accented-down");
-    expect(decodeStrumStroke(STRUM_CODE.ACCENTED_UP)).toBe("accented-up");
     expect(decodeStrumStroke(STRUM_CODE.REST)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_DOWN)).toBe("rest");
     expect(decodeStrumStroke(STRUM_CODE.REST_MUTED)).toBe("rest");
   });
 
-  it("maps unrecognized codes (including 1001) and non-numeric values to unknown without throwing", () => {
-    for (const code of [0, 4, 102, 103, 999, 1001, -1, Number.NaN, null, undefined, "1"]) {
+  it("maps unrecognized codes (including 102 and 1001) and non-numeric values to unknown without throwing", () => {
+    for (const code of [0, 4, 102, 999, 1001, -1, Number.NaN, null, undefined, "1"]) {
       expect(decodeStrumStroke(code)).toBe("unknown");
     }
   });
@@ -201,6 +205,15 @@ describe("normalizeStrummingPatterns", () => {
         { part: "BadMeasures", denominator: 8, bpm: 80, is_triplet: false, measures: [Number.NaN] },
       ]),
     ).toEqual([]);
+  });
+
+  it("inherits song BPM when the pattern has no override", () => {
+    const inherited = normalizeStrummingPattern({ part: "Verse", denominator: 8, measures: [1, 202, 101, 202, 1, 202, 101, 202] }, 90);
+    expect(inherited!.bpm).toBe(90);
+    const overridden = normalizeStrummingPattern({ part: "Chorus", denominator: 8, bpm: 140, measures: [1, 202, 101, 202, 1, 202, 101, 202] }, 90);
+    expect(overridden!.bpm).toBe(140);
+    const noSongBpm = normalizeStrummingPattern({ denominator: 8, measures: [1, 202, 101, 202, 1, 202, 101, 202] });
+    expect(noSongBpm!.bpm).toBeUndefined();
   });
 
   it("handles missing optional fields and zero/invalid bpm defensively", () => {
@@ -542,6 +555,35 @@ describe("StrummingPatterns markup, non-clickable cards, and play controls", () 
     expect(
       markup.match(/<span class="strumming-beat-bracket strumming-beat-bracket--single"><\/span>/g)?.length,
     ).toBe(4);
+  });
+
+  it("renders UG code 103 as an accented upstroke (> over up) and 101 as plain up (Hallelujah pattern)", () => {
+    const hallelujahPattern: StrummingPattern = {
+      part: "Main Pattern",
+      denominator: 6,
+      bpm: 64,
+      is_triplet: false,
+      measures: [3, 202, 1, 103, 1, 101],
+    };
+    const normalized = normalizeStrummingPattern(hallelujahPattern)!;
+    const strokes = normalized.bars[0].beats.flatMap((beat) => beat.slots.map((slot) => slot.stroke));
+    expect(strokes).toEqual(["accented-down", "rest", "down", "accented-up", "down", "up"]);
+
+    const markup = renderToStaticMarkup(
+      createElement(StrummingPatterns, {
+        strummings: [hallelujahPattern],
+      }),
+    );
+
+    expect(markup).toContain(
+      'aria-label="Main Pattern strumming, 64 bpm: accented down, rest, down, accented up, down, up"',
+    );
+    expect(markup.match(/class="strumming-slot strumming-slot--accented-up"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-arrow-svg strumming-accented-up-svg"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-slot strumming-slot--up"/g)?.length).toBe(1);
+    expect(markup.match(/class="strumming-accent-mark"/g)?.length).toBe(2);
+    expect(markup).not.toContain("strumming-pause-mark");
+    expect(markup).not.toContain("strumming-slot--unknown");
   });
 
   it("renders 8 sub-beat double beams for den16, distinct muted-down/accented/unknown-pause glyphs, and omits play for 0 bpm", () => {

@@ -1,13 +1,86 @@
 .cover {
+  position: relative;
   flex: 0 0 42px;
   overflow: hidden;
 }
 
-.cover img {
+.cover img,
+.artist-cover img {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
 }
 
-.cover.cover-placeholder, .playlist-cover.playlist-cover-empty { color: #111; text-shadow: 0 0 3px var(--accent), 0 0 6px var(--accent), 0 0 10px var(--accent); }
+.cover-generative {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.cover-generative > .cover-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.cover-generative > .cover-letter {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.94);
+  font-weight: 800;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.78), 0 0 2px rgba(0, 0, 0, 0.92);
+  user-select: none;
+  pointer-events: none;
+}
+
+.artist-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.artist-result-avatar {
+  font-size: 16px;
+}
+
+.artist-heading-avatar {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+
+.saved-artist-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-artist-open > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.saved-artist-avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}

@@ -111,6 +111,36 @@ describe('TabStaff', () => {
     expect(markup).toContain('x2');
   });
 
+  it('displays canonical chord spellings above a tablature staff', () => {
+    const [line] = prepareReaderLines([
+      { type: 'chords', chords: [{ chord: 'F#m7-5', position: 4 }] },
+      { type: 'lyrics', text: 'e|---0-------|' },
+      { type: 'lyrics', text: 'B|---1-------|' },
+      { type: 'lyrics', text: 'G|---0-------|' },
+      { type: 'lyrics', text: 'D|---2-------|' },
+      { type: 'lyrics', text: 'A|---3-------|' },
+      { type: 'lyrics', text: 'E|-----------|' },
+    ]);
+    const zeroMarkup = renderToStaticMarkup(createElement(TabStaff, {
+      line,
+      steps: 0,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+    }));
+    expect(zeroMarkup).toContain('>F#m7b5</button>');
+    expect(zeroMarkup).not.toContain('>F#m7-5<');
+
+    const transposedMarkup = renderToStaticMarkup(createElement(TabStaff, {
+      line,
+      steps: 1,
+      choose: () => undefined,
+      lyricSize: 16,
+      chordSize: 16,
+    }));
+    expect(transposedMarkup).toContain('>Gm7b5</button>');
+  });
+
   it('shifts frets and chords when transposing up while keeping tuning labels unchanged', () => {
     const [line] = prepareReaderLines([
       { type: 'chords', chords: [{ chord: 'C', position: 4 }] },

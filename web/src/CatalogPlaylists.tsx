@@ -6,6 +6,7 @@ import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy } from './playlistMutations';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { mergeUniqueSongs, songIdentity } from './songIdentity';
 import { useSongListView } from './songListView';
 import type { CatalogPlaylist, Playlist, Song } from './types';
@@ -111,7 +112,7 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
       {loading && !selected && <div className="catalog-loading" role="status">Loading songs…</div>}
       {notice && <div className="playlist-notice" role="status">{notice}</div>}
       {error && <ErrorMessage message={error} onRetry={selected?.next_token ? () => void loadMore() : undefined} />}
-      {selected && <>{songList.controls}<div className="song-list">{songList.songs.map(song => <div className="song-result" key={songIdentity(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></div>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.songs.length > 0 && songList.songs.length === 0 && <div className="empty">No songs match the current filters.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
+      {selected && <>{songList.controls}<div className="song-list">{songList.songs.map(song => <SwipeableSongRow className="song-result" key={songIdentity(song)} onSwipeQueue={() => addToQueue(song)}><SongCard song={song} openSong={() => openSong(song, selected.songs, selected.playlist.name)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={libraryPlaylists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue}/></SwipeableSongRow>)}</div>{selected.songs.length === 0 && <div className="empty">No catalog songs are available in this playlist yet.</div>}{selected.songs.length > 0 && songList.songs.length === 0 && <div className="empty">No songs match the current filters.</div>}<InfiniteScrollTrigger hasMore={Boolean(selected.next_token && !error)} isLoading={loading} onLoad={() => void loadMore()}/></>}
     </div>;
   }
 

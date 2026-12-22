@@ -1,14 +1,18 @@
 import { SearchField, ErrorMessage } from './SharedUI';
-import { useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, isDemo } from './api';
+import { ArtistCover } from './ArtistCover';
 import { CatalogPlaylists } from './CatalogPlaylists';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
+import { displayChordName } from './music';
+import { loadRecommendationPool, type RecommendationPool } from './recommendationPool';
+import { buildHomeSuggestions } from './recommendations';
 import { loadSearchHistory, recordSearch, saveSearchHistory } from './searchHistory';
-import { mergeUniqueSongs, normalizedSourceUrl } from './songIdentity';
+import { mergeUniqueSongs, normalizedSourceUrl, songIdentity } from './songIdentity';
 import { SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
 import { SongCover } from './SongCover';
-import { likedSongIds } from './likedSongs';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, Song } from './types';
 import './search-library.css';
@@ -87,10 +91,11 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
   return catalogSucceeded ? 'Ultimate Guitar search is unavailable right now. Try the direct UG link below.' : 'Search is unavailable right now. Try the direct UG link below.';
 }
 
-export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, librarySongs = [], libraryItems = [], history = [], refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; librarySongs?: Song[]; libraryItems?: PlaylistItem[]; history?: Song[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
+export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, librarySongs = [], libraryItems = [], history = [], recommendationDiscovery = 50, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; librarySongs?: Song[]; libraryItems?: PlaylistItem[]; history?: Song[]; recommendationDiscovery?: number; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
   const [results, setResults] = useState<Song[]>([]);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
+  const [suggestionPool, setSuggestionPool] = useState<RecommendationPool>({ songs: [], items: [], partial: false });
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
   const requestAbort = useRef<AbortController>(), paginationAbort = useRef<AbortController>();
 
@@ -173,22 +178,56 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   const visibleGroups = songList.songs.map(song => groupedResults.find(group => group.primary === song)!);
   const artists = matchingArtists(results, query);
 
+  const suggestionSeeds = useMemo(
+    () =>
+      mergeUniqueSongs(
+        history.filter(item => item.status !== 'draft'),
+        librarySongs.filter(item => item.status !== 'draft'),
+      ).slice(0, 3),
+    [history, librarySongs],
+  );
+  const suggestionSeedKey = suggestionSeeds.map(songIdentity).join('|');
+  const suggestionSeedsRef = useRef<Song[]>(suggestionSeeds);
+  suggestionSeedsRef.current = suggestionSeeds;
+  const hasQuery = Boolean(query.trim());
+  const hasSelectedPlaylist = Boolean(selectedPlaylistId);
+
+  useEffect(() => {
+    if (isDemo || hasQuery || hasSelectedPlaylist || typeof api.catalogPlaylists !== 'function') return;
+    const controller = new AbortController();
+    loadRecommendationPool(suggestionSeedsRef.current, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setSuggestionPool(result);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [suggestionSeedKey, hasQuery, hasSelectedPlaylist]);
+
   const showSongs = showHomeSongSection(query, results.length, isLoading || isSearchingLive, Boolean(error));
-  const recentSongs = uniqueHistory(history).slice(0, 6);
-  const likedIds = likedSongIds(playlists, libraryItems);
-  const savedSongs = librarySongs.filter(song => likedIds.has(song.id)).slice(0, 8);
+  const suggestedSongs = useMemo(
+    () =>
+      buildHomeSuggestions({
+        history,
+        librarySongs,
+        playlists,
+        libraryItems,
+        discovery: recommendationDiscovery,
+        pool: suggestionPool,
+      }),
+    [history, librarySongs, playlists, libraryItems, recommendationDiscovery, suggestionPool],
+  );
   const topGroup = visibleGroups[0];
   const matchingGroups = visibleGroups.slice(1);
   return <div className="search-screen home-stage stage-shell">
     <div className="home-dusk-glow" aria-hidden="true" />
     <div className="song-page-body">
     <div hidden={Boolean(selectedPlaylistId)}>
-    {!query.trim() && <div className="home-heading"><div><p>Chords</p><h1>Find a song and play.</h1></div></div>}
+    {!query.trim() && <div className="page-title home-heading"><h1>Find a song and play.</h1></div>}
     <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" recent />
-    {!query.trim() && recentSongs.length > 0 && <section className="jump-back-in" aria-labelledby="jump-back-title"><div className="section-head"><h2 id="jump-back-title">Jump back in</h2></div><div className="song-list">{recentSongs.map(song => <HomeSongRow key={`${song.id}-${song.source_url ?? ''}`} song={song} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
+    {!query.trim() && suggestedSongs.length > 0 && <section className="home-song-list" aria-labelledby="suggested-home-title"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><div className="song-list">{suggestedSongs.map(song => <HomeSongRow key={songIdentity(song)} song={song} openSong={item => openSong(item, suggestedSongs, 'Suggested')} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}
-    {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><span aria-hidden="true">♪</span><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
+    {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><ArtistCover artist={artist} className="artist-result-avatar" /><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
     {songList.controls}
     {query.trim() && topGroup ? <div className="search-results-layout">
       <TopResultCard group={topGroup} openSong={openSong} openArtist={openArtist} />
@@ -200,7 +239,6 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     {query.trim() && <a className="ultimate-guitar-search" href={ultimateGuitarSearchUrl(query)} target="_blank" rel="noopener noreferrer">Search “{query.trim()}” on Ultimate Guitar <span aria-hidden="true">↗</span></a>}
     <InfiniteScrollTrigger hasMore={Boolean((nextToken || ugHasMore) && !error)} isLoading={isLoadingMore} onLoad={() => void loadMore()}/>
     </>}
-    {!query.trim() && savedSongs.length > 0 && <section className="home-song-list" aria-labelledby="saved-home-title"><div className="section-head"><h2 id="saved-home-title">Saved songs</h2></div><div className="song-list">{savedSongs.map(song => <HomeSongRow key={song.id} song={song} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     </div>
     {(!query.trim() || selectedPlaylistId) && <CatalogPlaylists selectedPlaylistId={selectedPlaylistId} openPlaylist={openPlaylist} closePlaylist={closePlaylist} openSong={openSong} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError}/>}
     </div>
@@ -208,24 +246,14 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
 }
 
 function HomeSongRow({ song, openSong, openArtist, addToQueue, playlists, refreshLibrary, onError }: { song: Song; openSong: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
-  return <div className="library-song"><SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} className="playlist-song-menu"/></div>;
-}
-
-function uniqueHistory(history: Song[]): Song[] {
-  const seen = new Set<string>();
-  return history.filter(song => {
-    const key = `${song.id}:${song.source_url ?? ''}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return <SwipeableSongRow className="library-song" onSwipeQueue={() => addToQueue(song)}><SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} className="playlist-song-menu"/></SwipeableSongRow>;
 }
 
 function TopResultCard({ group, openSong, openArtist }: { group: SongResultGroup; openSong: (song: Song) => void; openArtist: (artist: string) => void }) {
   const song = group.primary;
-  const chords = Object.keys(song.chord_shapes ?? {}).slice(0, 6);
+  const chords = [...new Set(Object.keys(song.chord_shapes ?? {}).map(name => displayChordName(name)).filter(Boolean))].slice(0, 6);
   return <article className="top-result-card">
-    <div className="top-result-head"><SongCover title={song.title} artist={song.artist} url={song.album_cover_url} /><div><h2>{song.title}</h2><p><button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>{song.artist}</button></p></div></div>
+    <div className="top-result-head"><SongCover id={song.id} title={song.title} artist={song.artist} album={song.album} url={song.album_cover_url} /><div><h2>{song.title}</h2><p><button type="button" className="song-card-artist" onClick={() => openArtist(song.artist)}>{song.artist}</button></p></div></div>
     <div className="top-result-badges">{song.tonality && <span className="meta-badge">{song.tonality}</span>}{song.capo != null && <span className="meta-badge">Capo {song.capo}</span>}</div>
     {chords.length > 0 && <div className="top-result-chords">{chords.map(name => <button type="button" key={name} onClick={() => openSong(song)}>{name}</button>)}</div>}
     <button type="button" className="top-result-open" onClick={() => openSong(song)}>Open song</button>
@@ -236,8 +264,8 @@ export function SearchSongCard({ group, openSong, openArtist, addToQueue, playli
   const song = group.primary;
   const source = song.search_source === 'ultimate-guitar' ? 'Ultimate Guitar' : song.search_source === 'tab4u' ? 'Tab4U' : undefined;
   const otherVersions = group.variants.slice(1);
-  return <div className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`}>
+  return <SwipeableSongRow className={`song-result${otherVersions.length > 0 ? ' has-versions' : ''}`} onSwipeQueue={() => addToQueue(song)}>
     <SongCard song={song} openSong={() => openSong(song)} openArtist={openArtist}/>
     <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong}>{close => <>{source && <strong>Source: {source}</strong>}<button type="button" className="song-action-artist" onClick={() => { close(); openArtist(song.artist); }}>View artist</button></>}</SongActionsMenu>
-  </div>;
+  </SwipeableSongRow>;
 }

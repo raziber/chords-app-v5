@@ -17,12 +17,16 @@ import {
 import { api, isDemo } from '../api';
 import { ErrorMessage } from '../SharedUI';
 import { SongLines } from '../song-page/SongLines';
-import { isInfoSection, songSectionClass } from '../song-page/sectionStyle';
-import { songDirection } from '../song-page/songPageUtils';
+import { DirectionArrow, SectionDirectionIndicator, SongInfoSection } from '../song-page/SongSectionParts';
+import { editorSectionDirectionIndicator, formatSectionHeader, isInfoSection, songSectionClass } from '../song-page/sectionStyle';
 import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
-import type { SavedArtist, Song } from '../types';
+import type { SavedArtist, SectionDirection, Song } from '../types';
 import { ArtistCombobox } from './ArtistCombobox';
+import { SongCover } from '../SongCover';
+import { StrummingPatterns } from '../song-page/StrummingPatterns';
+import { prepareCoverImage } from './coverImage';
+import { newStrummingPattern, StrummingPatternDialog, StrummingPatternList } from './StrummingEditor';
 import {
   canRedoHistory,
   canUndoHistory,
@@ -46,11 +50,13 @@ import {
   clearCreateSongDraft,
   COMMON_CHORDS,
   CUSTOM_TUNING_OPTION,
+  draftDirection,
   draftFromSong,
   draftsEqual,
   EMPTY_SONG_DRAFT,
   EXAMPLE_SONG_BODY,
   findTuningPreset,
+  getSectionDirectionAtCursor,
   insertChordAtCursor,
   insertSectionAtCursor,
   insertTabBlockAtCursor,
@@ -59,11 +65,13 @@ import {
   loadCreateSongDraft,
   MAJOR_KEY_OPTIONS,
   MINOR_KEY_OPTIONS,
+  nextSectionDirection,
   normalizeCapoInput,
   relabelTabBlocksForTuning,
   resolveCustomKeyOption,
   saveCreateSongDraft,
   SECTION_PRESETS,
+  toggleSectionDirectionAtCursor,
   TUNING_PRESETS,
   validateSongDraft,
   type DraftValidationErrors,
@@ -80,6 +88,8 @@ type CreateSongScreenProps = {
   signedIn: boolean;
   displayPreferences?: ReaderDisplayPreferences;
   initialSong?: Song;
+  /** When set, editing a published user-owned song in place (saves the song itself). */
+  editingSong?: Song;
   /** When set, editing the user's personal version of this catalog song. */
   personalVersionOf?: Song;
   initialDraft?: SongDraft;
@@ -99,6 +109,7 @@ export function CreateSongScreen({
   signedIn,
   displayPreferences = DEFAULT_READER_DISPLAY_PREFERENCES,
   initialSong,
+  editingSong,
   personalVersionOf,
   initialDraft: restoredEditorDraft,
   initialSavedDraft,
@@ -111,17 +122,22 @@ export function CreateSongScreen({
   onDirtyChange,
 }: CreateSongScreenProps) {
   const personalMode = Boolean(personalVersionOf);
+  const editOwnSongMode = Boolean(editingSong && !personalMode);
+  const isolatedEditMode = personalMode || editOwnSongMode;
   const initialDraft = useMemo(() => {
     if (personalVersionOf) {
       const { id: _id, ...rest } = draftFromSong(personalVersionOf);
       return rest as SongDraft;
     }
+    if (editingSong) {
+      return draftFromSong(editingSong);
+    }
     return restoredEditorDraft ?? (initialSong ? draftFromSong(initialSong) : loadCreateSongDraft());
-  }, [initialSong, personalVersionOf, restoredEditorDraft]);
+  }, [editingSong, initialSong, personalVersionOf, restoredEditorDraft]);
   const startingDraft = initialDraft ?? EMPTY_SONG_DRAFT;
   const startingSavedDraft = useMemo(
-    () => (personalMode ? initialDraft : initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
-    [initialDraft, initialSavedDraft, initialSong, personalMode],
+    () => (isolatedEditMode ? initialDraft : initialSavedDraft !== undefined ? initialSavedDraft : initialSong ? draftFromSong(initialSong) : null),
+    [initialDraft, initialSavedDraft, initialSong, isolatedEditMode],
   );
   const startingBody = startingDraft.body;
   const [draft, setDraft] = useState<SongDraft>(() => startingDraft);
@@ -130,13 +146,14 @@ export function CreateSongScreen({
   const [customTuning, setCustomTuning] = useState<boolean>(
     () => Boolean(startingDraft.tuning.trim()) && findTuningPreset(startingDraft.tuning) === null,
   );
-  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !restoredEditorDraft && initialDraft));
+  const [restoredDraft, setRestoredDraft] = useState<boolean>(() => Boolean(!initialSong && !editingSong && !restoredEditorDraft && initialDraft));
   const [draftStatus, setDraftStatus] = useState<string>(() =>
-    personalVersionOf ? 'Editing your version' : initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
+    personalVersionOf ? 'Editing your version' : editOwnSongMode ? 'Editing song' : initialSong || startingDraft.id ? 'Editing draft' : restoredEditorDraft ? '' : initialDraft ? 'Draft restored' : '',
   );
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [customSection, setCustomSection] = useState('');
+  const [insertSectionDirection, setInsertSectionDirection] = useState<SectionDirection | undefined>(undefined);
   const [customChord, setCustomChord] = useState('');
   const [showGuide, setShowGuide] = useState(false);
   const [errors, setErrors] = useState<DraftValidationErrors>({});
@@ -144,6 +161,8 @@ export function CreateSongScreen({
   const [savingAction, setSavingAction] = useState<'draft' | 'publish' | null>(null);
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const [selectionTick, setSelectionTick] = useState(0);
+  const [cursorStart, setCursorStart] = useState(startingBody.length);
+  const [strummingDialogIndex, setStrummingDialogIndex] = useState<number | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
@@ -186,6 +205,7 @@ export function CreateSongScreen({
   const mountedRef = useRef(false);
   useEffect(() => {
     if (personalMode) return;
+    if (editOwnSongMode) return;
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
@@ -197,7 +217,7 @@ export function CreateSongScreen({
       setDraftStatus(isDraftEmpty(draft) ? '' : 'Draft saved locally');
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [draft, personalMode]);
+  }, [draft, editOwnSongMode, personalMode]);
 
   useIsomorphicLayoutEffect(() => {
     const pending = pendingSelectionRef.current;
@@ -233,10 +253,12 @@ export function CreateSongScreen({
     setHistoryAvailability({ canUndo: false, canRedo: false });
     lastSelectionRef.current = { selectionStart: value.length, selectionEnd: value.length };
     pendingSelectionRef.current = null;
+    setCursorStart(value.length);
   }, []);
 
   const scheduleSelectionRestore = useCallback((start: number, end: number, focus: boolean) => {
     pendingSelectionRef.current = { start, end, focus };
+    setCursorStart(start);
     setSelectionTick((tick) => tick + 1);
   }, []);
 
@@ -251,10 +273,12 @@ export function CreateSongScreen({
   }, []);
 
   const recordTextareaSelection = (target: HTMLTextAreaElement) => {
+    const start = target.selectionStart ?? 0;
     lastSelectionRef.current = {
-      selectionStart: target.selectionStart ?? 0,
-      selectionEnd: target.selectionEnd ?? 0,
+      selectionStart: start,
+      selectionEnd: target.selectionEnd ?? start,
     };
+    setCursorStart(start);
   };
 
   const updateField = <K extends keyof SongDraft>(field: K, value: SongDraft[K]) => {
@@ -268,6 +292,17 @@ export function CreateSongScreen({
         delete next[key];
         return next;
       });
+    }
+  };
+
+  const handleCoverChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      updateField('coverImage', await prepareCoverImage(file));
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not use that cover image.');
     }
   };
 
@@ -288,6 +323,7 @@ export function CreateSongScreen({
     historyRef.current = nextHistory;
     syncHistoryFlags(nextHistory);
     lastSelectionRef.current = { selectionStart, selectionEnd };
+    setCursorStart(selectionStart);
     updateField('body', nextValue);
   };
 
@@ -350,7 +386,7 @@ export function CreateSongScreen({
   }, [clearBodyErrors, scheduleSelectionRestore, syncHistoryFlags]);
 
   const handleSaveDraft = useCallback(async () => {
-    if (personalMode) {
+    if (isolatedEditMode) {
       await handlePublishRef.current();
       return;
     }
@@ -395,14 +431,16 @@ export function CreateSongScreen({
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onDraftSaved, personalMode]);
+  }, [canSave, draft, isolatedEditMode, onDirtyChange, onDraftSaved]);
 
   const handlePublish = useCallback(async () => {
     if (savingRef.current) return;
     if (!canSave) {
       setSaveError(personalMode
         ? 'Sign in to save your version of this song.'
-        : 'Sign in to save songs to your library. Your draft stays saved locally on this device.');
+        : editOwnSongMode
+          ? 'Sign in to save changes to this song.'
+          : 'Sign in to save songs to your library. Your draft stays saved locally on this device.');
       return;
     }
     const nextErrors = validateSongDraft(draft, 'published');
@@ -426,6 +464,15 @@ export function CreateSongScreen({
         await onSongCreated(saved);
         return;
       }
+      if (editingSong) {
+        const payload = buildCreateSongInput(draft, 'published');
+        const updated = await api.updateSong(editingSong.id, payload);
+        lastSavedDraftRef.current = draft;
+        setLastSavedDraft(draft);
+        onDirtyChange?.(false);
+        await onSongCreated(updated);
+        return;
+      }
       const payload = buildCreateSongInput(draft, 'published');
       const created = draft.id
         ? await api.updateSong(draft.id, payload)
@@ -442,12 +489,12 @@ export function CreateSongScreen({
       onDirtyChange?.(false);
       await onSongCreated(created);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : 'Could not save your song. Your draft is still here.');
+      setSaveError(cause instanceof Error ? cause.message : personalMode ? 'Could not save your version. Your edits are still here.' : editOwnSongMode ? 'Could not save your changes. Your edits are still here.' : 'Could not save your song. Your draft is still here.');
     } finally {
       savingRef.current = false;
       setSavingAction(null);
     }
-  }, [canSave, draft, onDirtyChange, onSongCreated, personalMode, personalVersionOf, resetBodyHistory]);
+  }, [canSave, draft, editOwnSongMode, editingSong, onDirtyChange, onSongCreated, personalMode, personalVersionOf, resetBodyHistory]);
 
   handlePublishRef.current = handlePublish;
 
@@ -536,15 +583,33 @@ export function CreateSongScreen({
   };
 
   const handleInsertSection = (name: string) => {
-    applyBodyEdit((value, start, end) => insertSectionAtCursor(value, start, end, name));
+    applyBodyEdit((value, start, end) =>
+      insertSectionAtCursor(
+        value,
+        start,
+        end,
+        name,
+        insertSectionDirection ? { direction: insertSectionDirection } : {},
+      ),
+    );
     setCustomSection('');
     setActivePanel(null);
+  };
+
+  const editorDirection = useMemo(() => draftDirection(draft), [draft]);
+
+  const handleToggleSectionDirection = () => {
+    applyBodyEdit((value, start, end) =>
+      toggleSectionDirectionAtCursor(value, start, end, editorDirection),
+    );
   };
 
   const handleInsertChord = (chord: string) => {
     const clean = chord.trim();
     if (!clean) return;
-    applyBodyEdit((value, start, end) => insertChordAtCursor(value, start, end, clean));
+    applyBodyEdit((value, start, end) =>
+      insertChordAtCursor(value, start, end, clean, { rtl: editorDirection === 'rtl' }),
+    );
     setCustomChord('');
   };
 
@@ -607,7 +672,27 @@ export function CreateSongScreen({
     : (findTuningPreset(draft.tuning) ?? 'Standard');
 
   const previewSong = useMemo(() => buildPreviewSong(debouncedDraft), [debouncedDraft]);
-  const previewDirection = songDirection(previewSong);
+  const previewDirection = useMemo(() => draftDirection(debouncedDraft), [debouncedDraft]);
+  const activeSection = useMemo(
+    () => getSectionDirectionAtCursor(draft.body, cursorStart),
+    [draft.body, cursorStart],
+  );
+  const nextToolbarDirection = nextSectionDirection(activeSection.direction, editorDirection);
+  const toolbarArrowDirection: SectionDirection =
+    activeSection.direction ?? (editorDirection === 'rtl' ? 'ltr' : 'rtl');
+  const toolbarDirectionLabel = activeSection.sectionName
+    ? activeSection.direction === 'ltr'
+      ? `Section chord direction for ${activeSection.sectionName}: left to right`
+      : activeSection.direction === 'rtl'
+        ? `Section chord direction for ${activeSection.sectionName}: right to left`
+        : `Cycle chord direction for ${activeSection.sectionName}`
+    : 'Cycle chord direction for current section';
+  const toolbarDirectionTitle =
+    nextToolbarDirection === 'ltr'
+      ? 'Set section chords left to right ([Section ->])'
+      : nextToolbarDirection === 'rtl'
+        ? 'Set section chords right to left ([Section <-])'
+        : 'Reset section to song chord direction ([Section])';
   const previewFont = previewDirection === 'rtl' ? 'cousine' : 'roboto-mono';
   const previewChords = useMemo(() => uniqueSongChordEntries(previewSong, 0), [previewSong]);
   const lineCount = useMemo(() => Math.max(12, draft.body.split('\n').length), [draft.body]);
@@ -617,7 +702,7 @@ export function CreateSongScreen({
     <div className="create-song-page">
       <div className="create-song-header">
         <div className="create-song-heading">
-          <h1>{personalMode ? 'Edit my version' : draft.id ? 'Edit draft' : 'Create song'}</h1>
+          <h1>{personalMode ? 'Edit my version' : editOwnSongMode ? 'Edit song' : draft.id ? 'Edit draft' : 'Create song'}</h1>
           {draftStatus && (
             <span className={`create-draft-status${restoredDraft ? ' is-restored' : ''}`} role="status">
               {draftStatus}
@@ -625,12 +710,12 @@ export function CreateSongScreen({
           )}
         </div>
         <div className="create-song-header-actions">
-          {hasContent && !personalMode && (
+          {hasContent && !isolatedEditMode && (
             <button type="button" className="create-action-secondary" onClick={handleClearDraft} disabled={saving}>
               Clear
             </button>
           )}
-          {onOpenInReader && !personalMode && (
+          {onOpenInReader && !isolatedEditMode && (
             <button
               type="button"
               className="create-action-secondary create-reader-button"
@@ -641,7 +726,7 @@ export function CreateSongScreen({
               Open in reader
             </button>
           )}
-          {!personalMode && (<button
+          {!isolatedEditMode && (<button
             type="button"
             className="create-action-secondary create-draft-button"
             onClick={() => void handleSaveDraft()}
@@ -659,7 +744,7 @@ export function CreateSongScreen({
             {savingAction === 'publish'
               ? 'Saving...'
               : canSave
-                ? (personalMode ? 'Save my version' : 'Save to library')
+                ? (personalMode ? 'Save my version' : editOwnSongMode ? 'Save song' : 'Save to library')
                 : 'Sign in to save'}
           </button>
         </div>
@@ -689,6 +774,7 @@ export function CreateSongScreen({
           <input
             id="create-song-title"
             type="text"
+            dir="auto"
             value={draft.title}
             maxLength={200}
             placeholder="Song title"
@@ -816,6 +902,32 @@ export function CreateSongScreen({
             )}
           </div>
         </div>
+
+        {!personalMode && (
+          <div className="create-field create-cover-field">
+            <label htmlFor="create-song-cover">Cover image</label>
+            <div className="create-cover-row">
+              <SongCover title={draft.title || 'Untitled song'} artist={draft.artist} url={draft.coverImage} />
+              <div className="create-cover-actions">
+                <label className="create-tool-btn create-cover-upload" htmlFor="create-song-cover">
+                  {draft.coverImage ? 'Replace cover' : 'Upload cover'}
+                </label>
+                <input
+                  id="create-song-cover"
+                  type="file"
+                  accept="image/*"
+                  className="create-cover-input"
+                  onChange={(event) => void handleCoverChange(event)}
+                />
+                {draft.coverImage && (
+                  <button type="button" className="create-tool-btn" onClick={() => updateField('coverImage', undefined)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="create-mobile-tabs" role="tablist" aria-label="Editor view">
@@ -863,6 +975,29 @@ export function CreateSongScreen({
             </button>
             <button
               type="button"
+              className="create-tool-btn create-strumming-btn"
+              onClick={() => {
+                const patterns = draft.strummings ?? [];
+                updateField('strummings', [...patterns, newStrummingPattern()]);
+                setStrummingDialogIndex(patterns.length);
+              }}
+            >
+              + Strumming pattern
+            </button>
+            <button
+              type="button"
+              className={`create-tool-btn create-ltr-btn${activeSection.direction ? ' is-open' : ''}`}
+              aria-pressed={Boolean(activeSection.direction)}
+              aria-label={toolbarDirectionLabel}
+              title={toolbarDirectionTitle}
+              disabled={!activeSection.hasSection}
+              onClick={handleToggleSectionDirection}
+            >
+              <DirectionArrow direction={toolbarArrowDirection} />
+              <span>Chords</span>
+            </button>
+            <button
+              type="button"
               className="create-tool-btn"
               aria-label="Undo"
               title="Undo (Ctrl+Z)"
@@ -891,6 +1026,15 @@ export function CreateSongScreen({
             </button>
           </div>
 
+          <StrummingPatternList
+            patterns={draft.strummings ?? []}
+            songBpm={Number(draft.bpm) || 120}
+            onEdit={setStrummingDialogIndex}
+            onRemove={(index) =>
+              updateField('strummings', (draft.strummings ?? []).filter((_, i) => i !== index))
+            }
+          />
+
           {activePanel === 'section' && (
             <div className="create-insert-panel" role="group" aria-label="Insert section">
               <div className="create-chip-row">
@@ -901,9 +1045,41 @@ export function CreateSongScreen({
                     className="create-chip"
                     onClick={() => handleInsertSection(preset)}
                   >
-                    [{preset}]
+                    {formatSectionHeader(preset, insertSectionDirection)}
                   </button>
                 ))}
+              </div>
+              <div className="create-direction-options" role="group" aria-label="Section chord direction">
+                <button
+                  type="button"
+                  className={`create-direction-option${insertSectionDirection === undefined ? ' is-active' : ''}`}
+                  aria-pressed={insertSectionDirection === undefined}
+                  onClick={() => setInsertSectionDirection(undefined)}
+                >
+                  Default
+                </button>
+                <button
+                  type="button"
+                  className={`create-direction-option${insertSectionDirection === 'ltr' ? ' is-active' : ''}`}
+                  aria-pressed={insertSectionDirection === 'ltr'}
+                  aria-label="Read chords left to right ([Section ->])"
+                  title="Insert [Section ->] for left-to-right chords"
+                  onClick={() => setInsertSectionDirection('ltr')}
+                >
+                  <DirectionArrow direction="ltr" />
+                  <span>Chords (-&gt;)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`create-direction-option${insertSectionDirection === 'rtl' ? ' is-active' : ''}`}
+                  aria-pressed={insertSectionDirection === 'rtl'}
+                  aria-label="Read chords right to left ([Section <-])"
+                  title="Insert [Section <-] for right-to-left chords"
+                  onClick={() => setInsertSectionDirection('rtl')}
+                >
+                  <DirectionArrow direction="rtl" />
+                  <span>Chords (&lt;-)</span>
+                </button>
               </div>
               <form
                 className="create-inline-form"
@@ -914,6 +1090,7 @@ export function CreateSongScreen({
               >
                 <input
                   type="text"
+                  dir="auto"
                   aria-label="Custom section name"
                   placeholder="Custom section..."
                   maxLength={80}
@@ -978,12 +1155,16 @@ export function CreateSongScreen({
                 </div>
               </div>
               <small>Pasted ChordPro-style [C] chords are also accepted and converted to aligned chord rows.</small>
+              <small>Add -&gt; or &lt;- inside a section header (e.g. [Intro -&gt;], [פתיחה -&gt;], or [Bridge &lt;-]) to mark left-to-right or right-to-left chord direction; the arrow appears when it differs from the song direction.</small>
               <small>Tab inserts 2 spaces · Shift+Tab unindents · Ctrl/Cmd+Z undo · Ctrl/Cmd+Y redo · Ctrl/Cmd+S saves draft</small>
             </div>
           )}
 
-          <div className={`create-editor-frame${errors.body ? ' has-error' : ''}`}>
-            <div className="create-editor-gutter" ref={gutterRef} aria-hidden="true">
+          <div
+            className={`create-editor-frame${editorDirection === 'rtl' ? ' is-rtl' : ''}${errors.body ? ' has-error' : ''}`}
+            dir={editorDirection}
+          >
+            <div className="create-editor-gutter" ref={gutterRef} aria-hidden="true" dir="ltr">
               {lineNumbers.map((lineNumber) => (
                 <span key={lineNumber}>{lineNumber}</span>
               ))}
@@ -992,6 +1173,7 @@ export function CreateSongScreen({
               ref={textareaRef}
               id="create-song-body"
               className="create-editor-textarea"
+              dir={editorDirection}
               aria-label="Song chords, lyrics, and tabs"
               aria-invalid={Boolean(errors.body)}
               aria-describedby={errors.body ? 'create-body-error' : 'create-editor-hint'}
@@ -1017,13 +1199,14 @@ export function CreateSongScreen({
         </section>
 
         <section className="create-preview-pane" aria-label="Live song preview">
-          <div className="create-preview-header">
+          <div className="create-preview-header" dir={previewDirection}>
+            <SongCover title={previewSong.title} artist={previewSong.artist} url={previewSong.album_cover_url} />
             <div className="create-preview-identity">
-              <span className="create-preview-eyebrow">LIVE PREVIEW</span>
+              <span className="create-preview-eyebrow" dir="ltr">LIVE PREVIEW</span>
               <h2>{previewSong.title}</h2>
               <small>{previewSong.artist}</small>
             </div>
-            <div className="create-preview-badges">
+            <div className="create-preview-badges" dir="ltr">
               {previewSong.tonality && <span className="meta-badge">{previewSong.tonality}</span>}
               {previewSong.capo ? <span className="meta-badge">Capo {previewSong.capo}</span> : null}
               {previewSong.bpm ? <span className="meta-badge">{previewSong.bpm} BPM</span> : null}
@@ -1056,35 +1239,48 @@ export function CreateSongScreen({
                     '--heading-gap': `${displayPreferences.headingGap}px`,
                     '--section-end-gap': `${displayPreferences.sectionEnd}px`,
                     '--heading-font-size': `${displayPreferences.heading}px`,
-                    '--heading-font-family': 'var(--font-mono)',
+                    '--heading-font-family': previewDirection === 'rtl' ? "'Assistant', Arial, sans-serif" : 'var(--font-mono)',
                   } as CSSProperties
                 }
               >
                 {previewSong.sections.map((section, index) => {
                   const info = isInfoSection(section, index, previewSong.sections!);
                   const label = section.name.trim();
+                  const linesNode = (
+                    <SongLines
+                      lines={section.lines}
+                      steps={0}
+                      choose={() => undefined}
+                      rtl={previewDirection === 'rtl'}
+                      songFont={previewFont}
+                      sourceFont={previewFont}
+                      lyricSize={displayPreferences.lyrics}
+                      chordSize={displayPreferences.chords}
+                      tuning={previewSong.tuning}
+                    />
+                  );
+                  if (info) {
+                    return (
+                      <SongInfoSection key={`${section.name}-${index}`}>
+                        {linesNode}
+                      </SongInfoSection>
+                    );
+                  }
+                  const directionIndicator = editorSectionDirectionIndicator(section);
                   return (
                     <section
                       key={`${section.name}-${index}`}
-                      className={songSectionClass(section.name, info ? 'info' : undefined)}
-                      aria-label={info ? 'Song info' : undefined}
+                      className={songSectionClass(section.name)}
                     >
-                      {!info && label && (
+                      {label && (
                         <h3 className="song-section-label">
                           <span>{section.name}</span>
+                          {directionIndicator && (
+                            <SectionDirectionIndicator direction={directionIndicator} />
+                          )}
                         </h3>
                       )}
-                      <SongLines
-                        lines={section.lines}
-                        steps={0}
-                        choose={() => undefined}
-                        rtl={previewDirection === 'rtl'}
-                        songFont={previewFont}
-                        sourceFont={previewFont}
-                        lyricSize={displayPreferences.lyrics}
-                        chordSize={displayPreferences.chords}
-                        tuning={previewSong.tuning}
-                      />
+                      {linesNode}
                     </section>
                   );
                 })}
@@ -1096,8 +1292,31 @@ export function CreateSongScreen({
               </div>
             )}
           </div>
+          {(previewSong.strummings?.length ?? 0) > 0 && (
+            <StrummingPatterns strummings={previewSong.strummings} songBpm={previewSong.bpm} songKey="create-preview" />
+          )}
         </section>
       </div>
+      {strummingDialogIndex !== null && (draft.strummings ?? [])[strummingDialogIndex] && (
+        <StrummingPatternDialog
+          pattern={(draft.strummings ?? [])[strummingDialogIndex]}
+          songBpm={Number(draft.bpm) || 120}
+          onChange={(next) =>
+            updateField(
+              'strummings',
+              (draft.strummings ?? []).map((pattern, i) => (i === strummingDialogIndex ? next : pattern)),
+            )
+          }
+          onRemove={() => {
+            updateField(
+              'strummings',
+              (draft.strummings ?? []).filter((_, i) => i !== strummingDialogIndex),
+            );
+            setStrummingDialogIndex(null);
+          }}
+          onClose={() => setStrummingDialogIndex(null)}
+        />
+      )}
     </div>
   );
 }

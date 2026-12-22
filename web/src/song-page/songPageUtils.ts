@@ -1,8 +1,8 @@
 /** Song page transformations, parsing, and display helpers. */
-import { transposeChord } from "../music";
-import { isInfoSection } from "./sectionStyle";
+import { canonicalChordShapeName, isChordToken, transposeChord } from "../music";
+import { formatSectionHeader, isInfoSection, parseSectionHeader, sectionDirection } from "./sectionStyle";
 import { prepareReaderLines } from "./tabParse";
-import type { ChordShape, Instrument, Line, Song } from "../types";
+import type { ChordShape, Instrument, Line, SectionDirection, Song } from "../types";
 
 export function safeUltimateGuitarUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -38,12 +38,35 @@ export function instrumentForSong(song: Pick<Song, "type" | "source_url">): Inst
   return "guitar";
 }
 
+/**
+ * Looks up embedded song shapes by exact chord name first, falling back to
+ * canonical shape-name matching so variant spellings (such as `F#m7-5` vs
+ * `F#m7b5` or `F#ø7`) resolve to the song's embedded fingering.
+ */
+export function lookupEmbeddedShapes(
+  shapes: Record<string, ChordShape[]> | undefined,
+  chord: string,
+): ChordShape[] {
+  if (!shapes) return [];
+  const exact = shapes[chord];
+  if (exact?.length) return exact;
+  const canonical = canonicalChordShapeName(chord);
+  if (canonical !== chord && shapes[canonical]?.length) return shapes[canonical];
+  const targetKey = canonical.toLocaleLowerCase("en-US");
+  for (const [key, value] of Object.entries(shapes)) {
+    if (value?.length && canonicalChordShapeName(key).toLocaleLowerCase("en-US") === targetKey) {
+      return value;
+    }
+  }
+  return [];
+}
+
 export function embeddedShapesForChord(
   shapes: Record<string, ChordShape[]> | undefined,
   chord: string,
   steps: number,
 ): ChordShape[] {
-  return shapes?.[transposeChord(chord, steps)] ?? [];
+  return lookupEmbeddedShapes(shapes, transposeChord(chord, steps));
 }
 
 /** Keeps the song's fingering first while adding distinct catalog positions. */
@@ -59,20 +82,34 @@ export function mergeChordShapes(embedded: ChordShape[], catalog: ChordShape[]):
 }
 
 export function songDirection(song: Song): "rtl" | "ltr" {
+  const title = song.title?.trim() ?? "";
+  const artist = song.artist?.trim() ?? "";
+  const normalizedTitle = title.toLowerCase();
+  const titleText =
+    normalizedTitle === "untitled song" || normalizedTitle === "untitled draft" ? "" : title;
+  const artistText = artist.toLowerCase() === "original" ? "" : artist;
+  const sections = song.sections ?? [];
   const text = [
-    song.title,
-    song.artist,
-    ...(song.sections ?? []).flatMap((section) =>
+    titleText,
+    artistText,
+    ...sections.flatMap((section) =>
       section.lines.filter((line) => line.type === "lyrics").map((line) => line.text ?? ""),
     ),
   ].join(" ");
-  const hebrew = text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
+  const sectionHebrew =
+    sections
+      .map((section) => section.name ?? "")
+      .join(" ")
+      .match(/[\u0590-\u05ff]/g)?.length ?? 0;
+  const hebrew = (text.match(/[\u0590-\u05ff]/g)?.length ?? 0) + sectionHebrew;
   const latin = text.match(/[a-z]/gi)?.length ?? 0;
   return hebrew > latin ? "rtl" : "ltr";
 }
 
 export function editableSongText(song: Song): string {
-  if (song.raw_content) return song.raw_content;
+  if (song.raw_content) {
+    return applySectionDirectionMarkersToRaw(song.raw_content, song.sections ?? []);
+  }
   const sections = song.sections ?? [];
   return sections
     .flatMap((section, index) => {
@@ -93,18 +130,55 @@ export function editableSongText(song: Song): string {
       if (isInfoSection(section, index, sections) || !section.name.trim()) {
         return renderedLines.join("\n");
       }
-      return [`[${section.name}]`, ...renderedLines].join("\n");
+      return [formatSectionHeader(section.name, sectionDirection(section)), ...renderedLines].join("\n");
     })
     .join("\n");
 }
 
-const personalChordPattern =
-  /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?\d*(?:sus\d+|add\d+)?(?:\/[A-G](?:#|b)?)?$/;
+/**
+ * Ensures raw editor text reflects explicit section direction flags (`direction`
+ * or legacy `ltr: true`) from `sections` by adding ` ->` or ` <-` to matching
+ * unmarked section headers, leaving already-marked headers untouched.
+ */
+export function applySectionDirectionMarkersToRaw(
+  raw: string,
+  sections: readonly { name: string; direction?: SectionDirection; ltr?: boolean; kind?: string }[],
+): string {
+  const namedSections = sections.filter(
+    (section, index) => !isInfoSection(section, index, sections) && Boolean(section.name.trim()),
+  );
+  if (!namedSections.some((section) => sectionDirection(section) !== undefined)) return raw;
+
+  let namedIndex = 0;
+  let changed = false;
+  const lines = raw.split("\n").map((line) => {
+    const parsed = parseSectionHeader(line);
+    if (!parsed) return line;
+    const expected = namedSections[namedIndex];
+    namedIndex += 1;
+    const expectedDir = expected ? sectionDirection(expected) : undefined;
+    if (
+      expectedDir &&
+      !parsed.direction &&
+      expected.name.trim().toLowerCase() === parsed.name.toLowerCase()
+    ) {
+      changed = true;
+      return line.replace(/\[[^\[\]]{1,80}\]/, formatSectionHeader(parsed.name, expectedDir));
+    }
+    return line;
+  });
+  return changed ? lines.join("\n") : raw;
+}
+
+export const applySectionLtrMarkersToRaw = applySectionDirectionMarkersToRaw;
 
 /** Parses the editor's chord-above-lyric text into reader lines with stable chord positions. */
 export function sectionsFromPersonalText(value: string): NonNullable<Song["sections"]> {
   const sections: NonNullable<Song["sections"]> = [];
-  let section: { name: string; lines: Line[]; kind?: "info" } = { name: "Verse", lines: [] };
+  let section: { name: string; lines: Line[]; kind?: "info"; direction?: SectionDirection } = {
+    name: "Verse",
+    lines: [],
+  };
   let explicitSection = false;
   const flush = (asInfo = false) => {
     const lines = asInfo
@@ -120,15 +194,21 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       sections.push({
         name: asInfo ? "" : section.name,
         ...(asInfo ? { kind: "info" as const } : {}),
+        ...(!asInfo && section.direction ? { direction: section.direction } : {}),
+        ...(!asInfo && section.direction === "ltr" ? { ltr: true } : {}),
         lines,
       });
     }
   };
   for (const text of value.replaceAll("\r", "").split("\n")) {
-    const heading = text.trim().match(/^\[([^\[\]]{1,80})\]$/);
-    if (heading && !personalChordPattern.test(heading[1].trim())) {
+    const parsedHeader = parseSectionHeader(text);
+    if (parsedHeader && !isChordToken(parsedHeader.name)) {
       flush(!explicitSection);
-      section = { name: heading[1].trim(), lines: [] };
+      section = {
+        name: parsedHeader.name,
+        ...(parsedHeader.direction ? { direction: parsedHeader.direction } : {}),
+        lines: [],
+      };
       explicitSection = true;
       continue;
     }
@@ -137,7 +217,7 @@ export function sectionsFromPersonalText(value: string): NonNullable<Song["secti
       continue;
     }
     const tokens = [...text.matchAll(/\S+/g)];
-    if (tokens.length && tokens.every((token) => personalChordPattern.test(token[0]))) {
+    if (tokens.length && tokens.every((token) => isChordToken(token[0]))) {
       section.lines.push({
         type: "chords",
         chords: tokens.map((token) => ({ chord: token[0], position: token.index ?? 0 })),

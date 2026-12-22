@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
-const MAX_SONG_BYTES = 300 * 1024;
+const MAX_SONG_BYTES = 380 * 1024;
+const MAX_COVER_DATA_URL_LENGTH = 180 * 1024;
+const MAX_STRUMMING_PATTERNS = 20;
+const VALID_STRUM_CODES = new Set([1, 2, 3, 101, 102, 103, 201, 202, 203, 1101]);
+const VALID_DENOMINATORS = new Set([4, 6, 8, 12, 16, 24, 32]);
 const MAX_TITLE_LENGTH = 200;
 const MAX_ARTIST_LENGTH = 200;
 const MAX_TONALITY_LENGTH = 20;
@@ -73,17 +77,58 @@ function validateSections(rawSections, { allowEmpty = false } = {}) {
       }
       return line;
     });
+    const direction = section.direction === "ltr" || section.direction === "rtl"
+      ? section.direction
+      : section.ltr === true
+        ? "ltr"
+        : undefined;
     return {
       name,
       lines,
       ...(isInfo ? { kind: "info" } : {}),
-      ...(section.ltr === true ? { ltr: true } : {}),
+      ...(direction ? { direction } : {}),
+      ...(direction === "ltr" ? { ltr: true } : {}),
     };
   });
   if (!allowEmpty && !hasContent) {
     throw badRequest("song content is required");
   }
   return sections;
+}
+
+/** Validates an optional uploaded cover stored as a capped image data URL. */
+function validateCoverImage(rawCover) {
+  if (rawCover == null || rawCover === "") return undefined;
+  if (typeof rawCover !== "string" || rawCover.length > MAX_COVER_DATA_URL_LENGTH ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawCover)) {
+    throw badRequest("cover image must be a jpeg, png, or webp image under the size limit");
+  }
+  return rawCover;
+}
+
+/** Validates optional user-authored strumming patterns using UG measure codes. */
+function validateStrummings(rawStrummings) {
+  if (rawStrummings == null) return undefined;
+  if (!Array.isArray(rawStrummings) || rawStrummings.length > MAX_STRUMMING_PATTERNS) {
+    throw badRequest(`strummings must be an array of at most ${MAX_STRUMMING_PATTERNS} patterns`);
+  }
+  if (rawStrummings.length === 0) return undefined;
+  return rawStrummings.map((pattern) => {
+    if (!pattern || typeof pattern !== "object" || Array.isArray(pattern)) {
+      throw badRequest("each strumming pattern must be an object");
+    }
+    const part = String(pattern.part ?? "").trim();
+    if (part.length > 60) throw badRequest("strumming part name is too long");
+    const denominator = validateOptionalInteger(pattern.denominator, "denominator", 4, 32);
+    if (!VALID_DENOMINATORS.has(denominator)) throw badRequest("denominator is not supported");
+    // Absent bpm inherits the song BPM at display/playback time.
+    const bpm = validateOptionalInteger(pattern.bpm, "bpm", 30, 300);
+    if (!Array.isArray(pattern.measures) || pattern.measures.length === 0 || pattern.measures.length > 128 ||
+        !pattern.measures.every((code) => VALID_STRUM_CODES.has(code))) {
+      throw badRequest("strumming measures contain an unsupported code");
+    }
+    return { part, denominator, ...(bpm ? { bpm } : {}), is_triplet: pattern.is_triplet === true, measures: [...pattern.measures] };
+  });
 }
 
 /** Validates input and builds a user-owned song record scoped to the authenticated caller. */
@@ -117,6 +162,8 @@ function buildUserSong(input, existing = null) {
   }
   const rawContent = input.raw_content == null ? undefined : input.raw_content;
   const sections = validateSections(input.sections, { allowEmpty: isDraft });
+  const coverImage = validateCoverImage(input.album_cover_url);
+  const strummings = validateStrummings(input.strummings);
   if (isDraft && !title && !(rawContent && rawContent.trim()) && sections.length === 0) {
     throw badRequest("draft must include a title or song content");
   }
@@ -140,6 +187,8 @@ function buildUserSong(input, existing = null) {
     type,
     ...(sourceFont ? { source_font: sourceFont } : {}),
     ...(rawContent !== undefined ? { raw_content: rawContent } : {}),
+    ...(coverImage ? { album_cover_url: coverImage } : {}),
+    ...(strummings ? { strummings } : {}),
     sections,
     user_owned: true,
     status,
@@ -221,6 +270,87 @@ export async function getUserSong(repository, userId, songId) {
   return result.Item?.song ?? null;
 }
 
+/**
+ * Deletes an owned user song or draft from the authenticated caller's library partition
+ * and removes its playlist memberships, playlist ordering references, and personal overlay.
+ */
+export async function deleteUserSong(repository, userId, songId) {
+  if (typeof songId !== "string" || !songId.trim()) {
+    throw badRequest("song id is required");
+  }
+  const existing = await repository.documentClient.send(new GetCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: userSongKey(songId) },
+    ConsistentRead: true,
+  }));
+  if (!existing.Item || existing.Item.entityType !== "USER_SONG") {
+    throw Object.assign(new Error("song not found"), { statusCode: 404 });
+  }
+  if (existing.Item.userId != null && String(existing.Item.userId) !== String(userId)) {
+    throw Object.assign(new Error("forbidden"), { statusCode: 403 });
+  }
+
+  const records = [];
+  let cursor;
+  do {
+    const page = await repository.documentClient.send(new QueryCommand({
+      TableName: repository.tables.library,
+      KeyConditionExpression: "userId = :userId",
+      ExpressionAttributeValues: { ":userId": userId },
+      ExclusiveStartKey: cursor,
+      ConsistentRead: true,
+    }));
+    records.push(...(page.Items ?? []));
+    cursor = page.LastEvaluatedKey;
+  } while (cursor);
+
+  const personalLibraryKey = `PERSONAL#${songId}`;
+  const dependentDeletes = records
+    .filter((item) =>
+      (item.entityType === "ITEM" && item.songId === songId) ||
+      item.libraryKey === personalLibraryKey,
+    )
+    .map((item) => ({ DeleteRequest: { Key: { userId, libraryKey: item.libraryKey } } }));
+
+  for (let offset = 0; offset < dependentDeletes.length; offset += 25) {
+    let pending = dependentDeletes.slice(offset, offset + 25);
+    for (let attempt = 0; pending.length > 0 && attempt < 8; attempt += 1) {
+      const write = await repository.documentClient.send(new BatchWriteCommand({
+        RequestItems: { [repository.tables.library]: pending },
+      }));
+      pending = write.UnprocessedItems?.[repository.tables.library] ?? [];
+      if (pending.length > 0) await new Promise((resolve) => setTimeout(resolve, 25 * (2 ** attempt)));
+    }
+    if (pending.length > 0) throw new Error(`DynamoDB left ${pending.length} song cleanup deletes unprocessed`);
+  }
+
+  const now = new Date().toISOString();
+  const playlistsWithSong = records.filter(
+    (item) => item.entityType === "PLAYLIST" && Array.isArray(item.song_order) && item.song_order.includes(songId),
+  );
+  for (const playlist of playlistsWithSong) {
+    const revision = playlist.revision ?? 0;
+    await repository.documentClient.send(new UpdateCommand({
+      TableName: repository.tables.library,
+      Key: { userId, libraryKey: playlist.libraryKey ?? `PLAYLIST#${playlist.playlistId}` },
+      UpdateExpression: "SET song_order = :songOrder, revision = :nextRevision, updated_at = :now",
+      ConditionExpression: "revision = :revision OR attribute_not_exists(revision)",
+      ExpressionAttributeValues: {
+        ":songOrder": playlist.song_order.filter((id) => id !== songId),
+        ":revision": revision,
+        ":nextRevision": revision + 1,
+        ":now": now,
+      },
+    }));
+  }
+
+  await repository.documentClient.send(new DeleteCommand({
+    TableName: repository.tables.library,
+    Key: { userId, libraryKey: userSongKey(songId) },
+    ConditionExpression: "attribute_exists(libraryKey)",
+  }));
+}
+
 /** Projects a stored user-owned song record into a compact summary for GET /library. */
 export function userSongSummaryDto(item) {
   const song = item.song ?? {};
@@ -233,6 +363,7 @@ export function userSongSummaryDto(item) {
     capo: song.capo ?? null,
     tuning: song.tuning ?? null,
     bpm: song.bpm ?? null,
+    album_cover_url: song.album_cover_url ?? null,
     type: song.type ?? "Chords",
     user_owned: true,
     status,

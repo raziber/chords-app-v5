@@ -30,6 +30,19 @@ describe('AWS API contracts', () => {
     await api.shapes('C', 'Standard', 'https://tabs.ultimate-guitar.com/tab/artist/song-ukulele-12', 'ukulele');
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.example/chord-shapes?chord_name=C&tuning=Standard&source_url=https%3A%2F%2Ftabs.ultimate-guitar.com%2Ftab%2Fartist%2Fsong-ukulele-12&instrument=ukulele');
   });
+  it('normalizes half-diminished and variant chord names when querying chord shapes', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ shapes: [] }))
+      .mockResolvedValueOnce(response({ shapes: [] }))
+      .mockResolvedValueOnce(response({ shapes: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.shapes('F#m7-5', 'Standard', undefined, 'guitar');
+    await api.shapes('F#ø7', 'Standard', undefined, 'guitar');
+    await api.shapes('C°7', 'Standard', undefined, 'guitar');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example/chord-shapes?chord_name=F%23m7b5&tuning=Standard&instrument=guitar');
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.example/chord-shapes?chord_name=F%23m7b5&tuning=Standard&instrument=guitar');
+    expect(fetchMock.mock.calls[2][0]).toBe('https://api.example/chord-shapes?chord_name=Cdim7&tuning=Standard&instrument=guitar');
+  });
   it('restores a valid token across browser sessions and clears it on sign-out', async () => {
     const saved = new Map<string, string>();
     const local = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) };
