@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongPage, songMenuMode } from './SongPage';
+import { readerLayoutWidth } from './SongLines';
 import { SongHeader, SongFontSizeControl } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
@@ -357,11 +358,28 @@ describe('personal version menu actions', () => {
 
   it('maximizes song width on narrow screens with minimal edge padding', () => {
     const mobile = songPageCss.slice(songPageCss.lastIndexOf('@media (max-width: 767px)'));
-    expect(mobile).toContain('--song-page-padding: 6px');
-    expect(mobile).toMatch(/\.song-page-body \{ padding-inline: 6px; \}/);
-    expect(mobile).toMatch(/\.sheet section\.song-section \{ padding-inline: 8px 6px; \}/);
-    expect(mobile).toMatch(/\.sheet section\.song-section--chorus \{ padding-inline-start: 7px; \}/);
+    expect(mobile).toContain('--song-page-padding: 4px');
+    expect(mobile).toMatch(/\.song-page-body \{ padding-inline: 4px; \}/);
+    expect(mobile).toMatch(/\.sheet section\.song-section \{ padding-inline: 6px 4px; \}/);
+    expect(mobile).toMatch(/\.sheet section\.song-section--chorus \{ padding-inline-start: 5px; \}/);
     expect(mobile).not.toContain('overflow-x: auto');
+    // ember.css loads after song-page.css and its body rule is more specific,
+    // so the winning mobile values must live there too.
+    const emberMobile = emberCss.slice(emberCss.indexOf('@media (max-width: 767px)'));
+    expect(emberMobile).toMatch(/main:has\(\.song-page-layout\) \.song-page-body \{\s*padding-inline: 4px;/);
+    expect(emberMobile).not.toMatch(/\.song-page-body \{\s*padding-inline: 16px;/);
+    expect(emberMobile).toMatch(/\.sheet section\.song-section \{\s*padding-inline: 6px 4px;/);
+    expect(emberMobile).toMatch(/\.song-strumming-section \{\s*margin-inline: 10px;/);
+  });
+
+  it('wraps measured rows with a reserve and never clips lyric glyphs', () => {
+    expect(readerLayoutWidth(360)).toBe(350);
+    expect(readerLayoutWidth(100)).toBe(96);
+    expect(readerLayoutWidth(0)).toBe(1);
+    expect(songPageCss).toMatch(/\.chorded-line\{[^}]*overflow-x:visible\}/);
+    expect(songPageCss).toMatch(/\.chorded-line pre\{[^}]*overflow:visible/);
+    expect(songPageCss).not.toContain('overflow-x:clip');
+    expect(songPageCss).toMatch(/\.sheet \.song-lines>pre\{white-space:pre-wrap;overflow-wrap:anywhere\}/);
   });
 });
 
