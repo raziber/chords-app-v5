@@ -10,10 +10,25 @@ export function shouldDismissDialogSheet(distance: number, velocity: number): bo
   return shouldDismissSheetDrag(distance) || (velocity > SHEET_FLICK_VELOCITY && distance > 24);
 }
 
-/** Interactive descendants keep their own touch behavior instead of starting a sheet drag. */
+/**
+ * Text entry, sliders, and paint grids keep their own touch behavior. Buttons and
+ * links may start a drag; a real drag suppresses their click, a tap still clicks.
+ */
 export function isSheetDragTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  return !target.closest('button, input, textarea, select, a, label, [contenteditable], [role="grid"], [data-no-sheet-drag]');
+  return !target.closest('input, textarea, select, [contenteditable], [role="grid"], [data-no-sheet-drag]');
+}
+
+/**
+ * Splits a vertical gesture between scrolling sheet content and dragging the
+ * sheet: swipe up scrolls content, swipe down scrolls back to the top first,
+ * and only the remainder moves the sheet.
+ */
+export function sheetDragOffset(rawDelta: number, startScrollTop: number): { distance: number; scrollTop: number } {
+  return {
+    distance: Math.max(0, rawDelta - startScrollTop),
+    scrollTop: Math.max(0, startScrollTop - rawDelta),
+  };
 }
 
 type Drag = {
@@ -23,6 +38,8 @@ type Drag = {
   lastTime: number;
   velocity: number;
   distance: number;
+  startScrollTop: number;
+  moved: number;
   rafId: number;
 };
 
@@ -30,6 +47,7 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
   const root = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const closingRef = useRef(false);
+  const suppressClickRef = useRef(false);
   const onClose = useRef(close);
   onClose.current = close;
   useEffect(() => {
@@ -72,8 +90,6 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     if (!window.matchMedia('(max-width: 767px)').matches) return;
     const node = sheet();
     if (!node || !node.contains(event.target as Node) || !isSheetDragTarget(event.target)) return;
-    // A scrolled sheet scrolls its content back first; drag only from the top.
-    if (node.scrollTop > 0) return;
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -81,6 +97,8 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
       lastTime: event.timeStamp,
       velocity: 0,
       distance: 0,
+      startScrollTop: node.scrollTop,
+      moved: 0,
       rafId: 0,
     };
     node.classList.add('is-sheet-dragging');
@@ -94,7 +112,12 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     drag.velocity = (event.clientY - drag.lastY) / dt;
     drag.lastY = event.clientY;
     drag.lastTime = event.timeStamp;
-    drag.distance = Math.max(0, event.clientY - drag.startY);
+    const rawDelta = event.clientY - drag.startY;
+    drag.moved = Math.max(drag.moved, Math.abs(rawDelta));
+    const offset = sheetDragOffset(rawDelta, drag.startScrollTop);
+    drag.distance = offset.distance;
+    const node = sheet();
+    if (node && node.scrollTop !== offset.scrollTop) node.scrollTop = offset.scrollTop;
     if (!drag.rafId) drag.rafId = window.requestAnimationFrame(applyDragTransform);
   };
 
@@ -103,7 +126,9 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     if (!drag || event.pointerId !== drag.pointerId) return;
     dragRef.current = null;
     if (drag.rafId) window.cancelAnimationFrame(drag.rafId);
-    const distance = Math.max(0, event.clientY - drag.startY);
+    const distance = sheetDragOffset(event.clientY - drag.startY, drag.startScrollTop).distance;
+    // A drag that started on a button must not also trigger its click.
+    if (drag.moved > 10) suppressClickRef.current = true;
     const node = sheet();
     if (!cancelled && shouldDismissDialogSheet(distance, drag.velocity)) {
       closingRef.current = true;
@@ -140,6 +165,12 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
       ref={root}
       className={className}
       onMouseDown={event => { if (event.target === event.currentTarget) onClose.current(); }}
+      onClickCapture={event => {
+        if (!suppressClickRef.current) return;
+        suppressClickRef.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={event => endDrag(event)}

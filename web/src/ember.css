@@ -3031,6 +3031,12 @@ header.app-header::before {
     border-radius: 16px 16px 0 0;
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
     overscroll-behavior: contain;
+    /* The sheet is the scroll container, so touch-action must be none here —
+       on the backdrop alone the browser steals the vertical gesture for
+       native scrolling and cancels pointer events before the drag sees them.
+       Tall content is scrolled manually by the drag handler; inner scrollers
+       (textarea, playlist list) keep their own pan-y. */
+    touch-action: none;
   }
 
   .modal-backdrop > *::before,

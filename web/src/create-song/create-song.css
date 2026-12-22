@@ -955,6 +955,9 @@
     touch-action: none;
     overscroll-behavior: contain;
   }
+  .strumming-dialog {
+    touch-action: none;
+  }
   .strumming-dialog-close {
     display: none;
   }

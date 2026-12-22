@@ -1,7 +1,7 @@
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { shouldDismissDialogSheet } from './DialogBackdrop';
+import { sheetDragOffset, shouldDismissDialogSheet } from './DialogBackdrop';
 import { transposeStepsLabel } from './song-page/SongHeader';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
@@ -28,6 +28,26 @@ describe('mobile dialog sheets', () => {
     expect(emberCss).toMatch(/@media \(max-width: 767px\) \{[\s\S]*\.modal-backdrop \.close,[\s\S]*display: none;/);
     expect(emberCss).toMatch(/\.modal-backdrop,\s*\.dialog-backdrop \{[^}]*touch-action: none;[^}]*overscroll-behavior: contain;/);
     expect(emberCss).toMatch(/\.is-sheet-settled \{\s*animation: none !important;\s*\}/);
+  });
+
+  it('sheet itself carries touch-action none so the browser cannot steal the gesture', () => {
+    // Regression: touch-action on the backdrop alone never applied because the
+    // sheet is the scroll container; pointercancel killed every swipe-down.
+    expect(emberCss).toMatch(/\.modal-backdrop > \*,\s*\.dialog-backdrop > \* \{[^}]*touch-action: none;/);
+    expect(backdropSource).toContain('suppressClickRef');
+    expect(backdropSource).toContain('onClickCapture');
+  });
+
+  it('splits gestures between content scroll and sheet drag', () => {
+    expect(sheetDragOffset(120, 0)).toEqual({ distance: 120, scrollTop: 0 });
+    expect(sheetDragOffset(-60, 0)).toEqual({ distance: 0, scrollTop: 60 });
+    expect(sheetDragOffset(40, 100)).toEqual({ distance: 0, scrollTop: 60 });
+    expect(sheetDragOffset(160, 100)).toEqual({ distance: 60, scrollTop: 0 });
+  });
+
+  it('allows drags from buttons but not text entry or paint grids', () => {
+    expect(backdropSource).toContain("closest('input, textarea, select, [contenteditable], [role=\"grid\"], [data-no-sheet-drag]')");
+    expect(backdropSource).not.toContain("closest('button");
   });
 
   it('routes strumming dialog and mobile playlist picker through the shared sheet', () => {
