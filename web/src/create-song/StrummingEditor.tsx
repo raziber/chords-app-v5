@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { StrummingPattern } from '../types';
+import { DialogBackdrop } from '../DialogBackdrop';
 import { normalizeStrummingPattern } from '../song-page/StrummingPatterns';
 import { createStrummingPlaybackController, type StrummingPlaybackController } from '../song-page/strummingPlayback';
 
@@ -315,7 +316,7 @@ export function StrummingPatternDialog({
   };
 
   return (
-    <div className="strumming-dialog-backdrop" onClick={onClose}>
+    <DialogBackdrop className="strumming-dialog-backdrop" close={onClose}>
       <div
         ref={dialogRef}
         className="strumming-dialog"
@@ -491,7 +492,7 @@ export function StrummingPatternDialog({
           </button>
         </div>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }
 

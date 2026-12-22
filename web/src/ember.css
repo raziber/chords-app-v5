@@ -3011,3 +3011,103 @@ header.app-header::before {
   padding: 0 14px;
   font-weight: 700;
 }
+
+/* Mobile overlays are bottom sheets: swipe down to close, no touch-through. */
+@media (max-width: 767px) {
+  .modal-backdrop,
+  .dialog-backdrop {
+    place-items: end center;
+    padding: 0;
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+
+  .modal-backdrop > *,
+  .dialog-backdrop > * {
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .modal-backdrop > *::before,
+  .dialog-backdrop > *::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .modal-backdrop .close,
+  .dialog-backdrop .close {
+    display: none;
+  }
+
+  .modal-backdrop textarea,
+  .dialog-backdrop textarea,
+  .modal-backdrop input,
+  .dialog-backdrop input,
+  .modal-backdrop select,
+  .dialog-backdrop select {
+    touch-action: pan-y;
+  }
+}
+
+.is-sheet-dragging {
+  transition: none !important;
+  animation: none !important;
+}
+
+.is-sheet-snapping {
+  transition: transform 200ms ease !important;
+  animation: none !important;
+}
+
+.is-sheet-dismissing {
+  transition: transform 230ms ease !important;
+  animation: none !important;
+}
+
+.is-sheet-settled {
+  animation: none !important;
+}
+
+/* CHORDS strip wraps instead of scrolling in either direction. */
+.song-chord-strip {
+  align-items: flex-start;
+  min-height: 0;
+  overflow: visible;
+}
+
+.song-chord-strip > span {
+  padding-top: 2px;
+}
+
+.song-chord-strip-list {
+  flex-wrap: wrap;
+  align-items: center;
+  overflow: visible;
+  row-gap: 4px;
+}
+
+/* Transpose amount beside the key when shifted. */
+.song-page-header-controls .transpose-pill button.transpose-key {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.transpose-steps {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
