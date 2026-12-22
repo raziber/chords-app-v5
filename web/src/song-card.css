@@ -125,3 +125,109 @@
 .song-result > .interactive-song-card {
   padding-right: 52px;
 }
+
+/* Mobile touch swipe-right to add song to queue (Spotify style). */
+.song-swipe-row {
+  position: relative;
+  min-width: 0;
+}
+
+.song-swipe-row.is-swipeable {
+  touch-action: pan-y;
+}
+
+.song-swipe-row.is-swiping {
+  overflow: hidden;
+  border-radius: var(--radius-control, 6px);
+  isolation: isolate;
+}
+
+.song-swipe-action {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  left: 0;
+  width: var(--swipe-offset, 0px);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border-radius: var(--radius-control, 6px) 0 0 var(--radius-control, 6px);
+  background: var(--accent-surface, rgba(232, 168, 87, 0.16));
+  color: var(--amber-bright, var(--accent));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: width 200ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease, color 140ms ease;
+}
+
+.song-swipe-row.is-dragging .song-swipe-action {
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.song-swipe-row.is-swiping .song-swipe-action {
+  opacity: 1;
+  visibility: visible;
+}
+
+.song-swipe-row.is-armed .song-swipe-action,
+.song-swipe-row.is-committed .song-swipe-action {
+  background: var(--amber-accent, var(--accent));
+  color: var(--canvas, #08090c);
+}
+
+.song-swipe-action-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding-inline: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: transform 120ms ease;
+}
+
+.song-swipe-action-inner svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.song-swipe-content {
+  position: relative;
+  z-index: 1;
+}
+
+.song-swipe-content.is-active {
+  background: var(--canvas, #08090c);
+  border-radius: 0 var(--radius-control, 6px) var(--radius-control, 6px) 0;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tactile-card .song-swipe-content.is-active {
+  background: var(--surface, #14171f);
+}
+
+.song-swipe-content.is-dragging {
+  transition: none;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .song-swipe-action,
+  .song-swipe-action-inner,
+  .song-swipe-content.is-active {
+    transition: none;
+  }
+}
+
+/* An open card menu must paint above later rows: each row's swipe content is
+   its own stacking context, so raise the whole row while its menu is open. */
+.song-swipe-row:has(.song-versions-menu.is-open),
+.song-result:has(.song-versions-menu.is-open),
+.library-song:has(.song-versions-menu.is-open) {
+  z-index: 40;
+}

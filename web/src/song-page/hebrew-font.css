@@ -1,40 +1,41 @@
-@import url('https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&family=Inter:wght@400;600;700&family=Open+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Cousine:wght@400;700&family=Inter:wght@400;600;700&family=Open+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap');
 
-.sheet[dir='rtl'].hebrew-font-cousine pre,
-.sheet[dir='rtl'].hebrew-font-cousine .chords,
-.sheet[dir='rtl'].hebrew-font-cousine .tab-caption,
-.sheet[dir='rtl'].hebrew-font-cousine .tab-lyrics {
+.sheet[dir='rtl'] .chords {
+  font-weight: 400;
+}
+
+.sheet.sheet.hebrew-font-cousine pre,
+.sheet.sheet.hebrew-font-cousine .chords,
+.sheet.sheet.hebrew-font-cousine .tab-caption,
+.sheet.sheet.hebrew-font-cousine .tab-lyrics {
   font-family: 'Cousine', monospace;
-  font-weight: 400;
 }
 
-.sheet[dir='rtl'].hebrew-font-assistant pre,
-.sheet[dir='rtl'].hebrew-font-assistant .chords,
-.sheet[dir='rtl'].hebrew-font-assistant .tab-caption,
-.sheet[dir='rtl'].hebrew-font-assistant .tab-lyrics {
+.sheet.sheet.hebrew-font-assistant pre,
+.sheet.sheet.hebrew-font-assistant .chords,
+.sheet.sheet.hebrew-font-assistant .tab-caption,
+.sheet.sheet.hebrew-font-assistant .tab-lyrics {
   font-family: 'Assistant', Arial, sans-serif;
-  font-weight: 400;
 }
 
-.sheet[dir='rtl'].hebrew-font-open-sans pre,
-.sheet[dir='rtl'].hebrew-font-open-sans .chords,
-.sheet[dir='rtl'].hebrew-font-open-sans .tab-caption,
-.sheet[dir='rtl'].hebrew-font-open-sans .tab-lyrics {
+.sheet.sheet.hebrew-font-open-sans pre,
+.sheet.sheet.hebrew-font-open-sans .chords,
+.sheet.sheet.hebrew-font-open-sans .tab-caption,
+.sheet.sheet.hebrew-font-open-sans .tab-lyrics {
   font-family: 'Open Sans', Arial, sans-serif;
-  font-weight: 400;
 }
 
-.sheet[dir='ltr'].song-font-roboto-mono pre,
-.sheet[dir='ltr'].song-font-roboto-mono .chords,
-.sheet[dir='ltr'].song-font-roboto-mono .tab-caption,
-.sheet[dir='ltr'].song-font-roboto-mono .tab-lyrics {
+.sheet.sheet.song-font-roboto-mono pre,
+.sheet.sheet.song-font-roboto-mono .chords,
+.sheet.sheet.song-font-roboto-mono .tab-caption,
+.sheet.sheet.song-font-roboto-mono .tab-lyrics {
   font-family: 'Roboto Mono', monospace;
 }
 
-.sheet[dir='ltr'].song-font-inter pre,
-.sheet[dir='ltr'].song-font-inter .chords,
-.sheet[dir='ltr'].song-font-inter .tab-caption,
-.sheet[dir='ltr'].song-font-inter .tab-lyrics {
+.sheet.sheet.song-font-inter pre,
+.sheet.sheet.song-font-inter .chords,
+.sheet.sheet.song-font-inter .tab-caption,
+.sheet.sheet.song-font-inter .tab-lyrics {
   font-family: 'Inter', Arial, sans-serif;
 }
 

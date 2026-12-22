@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SongPage } from './SongPage';
-import { SongHeader } from './SongHeader';
+import { SongPage, songMenuMode } from './SongPage';
+import { SongHeader, SongFontSizeControl } from './SongHeader';
 import { ShapeModal } from './ChordShapeModal';
 import { PersonalVersionTools } from './PersonalVersionTools';
 import { createOptimisticLikeController } from './optimisticLike';
-import { chordDisplayOffsets, chordShapeDisplay, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
+import { chordDisplayOffsets, chordShapeDisplay, editableSongText, embeddedShapesForChord, instrumentForSong, safeSourceLink, safeUltimateGuitarUrl, sectionsFromPersonalText, songDirection, wrapChordedLine } from './songPageUtils';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
 
 const songPageCss = readFileSync(new URL('./song-page.css', import.meta.url), 'utf8');
 const emberCss = readFileSync(new URL('../ember.css', import.meta.url), 'utf8');
+const songPageSource = readFileSync(new URL('./SongPage.tsx', import.meta.url), 'utf8');
 const personalToolsSource = readFileSync(new URL('./PersonalVersionTools.tsx', import.meta.url), 'utf8');
 import type { ChordShape } from '../types';
 
@@ -42,6 +43,9 @@ describe('songDirection', () => {
   it('detects Hebrew songs as RTL and English songs as LTR', () => {
     expect(songDirection({ id: '1', title: 'אקדח', artist: 'אביתר בנאי', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'מילים לשיר' }] }] })).toBe('rtl');
     expect(songDirection({ id: '2', title: 'Song', artist: 'Artist', sections: [{ name: 'Verse', lines: [{ type: 'lyrics', text: 'English lyrics' }] }] })).toBe('ltr');
+    // Default placeholder title/artist ("Untitled song", "Original") must not override Hebrew content.
+    expect(songDirection({ id: '3', title: 'שיר', artist: 'Original', sections: [{ name: 'בית', lines: [{ type: 'lyrics', text: 'שלום' }] }] })).toBe('rtl');
+    expect(songDirection({ id: '4', title: 'Untitled song', artist: 'Original', sections: [{ name: 'פתיחה', lines: [{ type: 'chords', chords: [{ chord: 'Am', position: 0 }] }] }] })).toBe('rtl');
   });
 });
 
@@ -54,6 +58,37 @@ describe('personal song text', () => {
     const tabSection = sectionsFromPersonalText('[Intro]\ne|---0-------|\nB|---1-------|\nG|---0-------|\nD|---2-------|\nA|---3-------|\nE|-----------|')[0];
     expect(tabSection.lines[0].type).toBe('tab');
     expect(tabSection.lines[0].staff?.strings).toHaveLength(6);
+
+    const directionalSections = sectionsFromPersonalText('[פתיחה ->]\nAm  G\n\n[בית <-]\nC  G\nמילים\n\n[גשר >]\nDm  E');
+    expect(directionalSections[0]).toMatchObject({ name: 'פתיחה', direction: 'ltr', ltr: true });
+    expect(directionalSections[1]).toMatchObject({ name: 'בית', direction: 'rtl' });
+    expect(directionalSections[1].ltr).toBeUndefined();
+    expect(directionalSections[2]).toMatchObject({ name: 'גשר', direction: 'ltr', ltr: true });
+
+    const serialized = editableSongText({
+      id: 'he-1',
+      title: 'שיר',
+      artist: 'אמן',
+      sections: directionalSections,
+    });
+    expect(serialized).toContain('[פתיחה ->]');
+    expect(serialized).toContain('[בית <-]');
+    expect(serialized).toContain('[גשר ->]');
+
+    const halfDimSections = sectionsFromPersonalText('[Verse]\nF#m7-5   F#ø7   C°7   C+   CmMaj7\nDo not go gentle');
+    expect(halfDimSections[0].lines).toEqual([
+      {
+        type: 'chords',
+        chords: [
+          { chord: 'F#m7-5', position: 0 },
+          { chord: 'F#ø7', position: 9 },
+          { chord: 'C°7', position: 16 },
+          { chord: 'C+', position: 22 },
+          { chord: 'CmMaj7', position: 27 },
+        ],
+      },
+      { type: 'lyrics', text: 'Do not go gentle' },
+    ]);
   });
 });
 
@@ -100,6 +135,19 @@ describe('embeddedShapesForChord', () => {
 
     expect(embeddedShapesForChord({ C: [cShape] }, 'C', 2)).toEqual([]);
   });
+
+  it('resolves half-diminished and variant spellings against canonical embedded shapes', () => {
+    const fSharpHalfDim = { frets: [2, 3, 2, 2, -1, 2] } as ChordShape;
+    const gHalfDim = { frets: [3, 4, 3, 3, -1, 3] } as ChordShape;
+    const shapes = { 'F#m7b5': [fSharpHalfDim], Gm7b5: [gHalfDim] };
+
+    expect(embeddedShapesForChord(shapes, 'F#m7-5', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#m7♭5', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø7', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø', 0)).toEqual([fSharpHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#m7-5', 1)).toEqual([gHalfDim]);
+    expect(embeddedShapesForChord(shapes, 'F#ø7', 1)).toEqual([gHalfDim]);
+  });
 });
 
 describe('chordShapeDisplay', () => {
@@ -136,6 +184,38 @@ describe('chord shape navigation', () => {
     expect(markup).toContain('aria-label="Previous shape"');
     expect(markup).toContain('aria-label="Next shape"');
     expect(markup).toContain('1 / 2');
+  });
+
+  it('omits duplicate chord name subtitle when shape name is missing or matches the chord title', () => {
+    const noNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(noNameMarkup).toContain('<h2>Am</h2>');
+    expect(noNameMarkup).not.toContain('chord-full-name');
+
+    const matchingNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ name: ' am ', frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(matchingNameMarkup).toContain('<h2>Am</h2>');
+    expect(matchingNameMarkup).not.toContain('chord-full-name');
+
+    const distinctNameMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'Am',
+      shapes: [{ name: 'A minor', frets: [0, 1, 2, 2, 0, -1] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(distinctNameMarkup).toContain('<h2>Am</h2>');
+    expect(distinctNameMarkup).toContain('<small class="chord-full-name">A minor</small>');
   });
 });
 
@@ -187,6 +267,13 @@ describe('reader display sizing', () => {
     expect(markup).toContain('aria-label="Transpose up"');
     expect(markup).not.toContain('Use original shapes');
     expect(markup).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-label="Transpose 0 semitones"[^>]*><output aria-label="Transpose 0 semitones">0<\/output><\/button>/);
+    expect(markup).not.toContain('aria-label="Back"');
+    expect(markup).not.toContain('song-page-back');
+    expect(markup).not.toContain('song-page-header-title');
+    expect(markup).not.toContain('Decrease font size');
+    expect(markup).not.toContain('Increase font size');
+    expect(markup).not.toContain('aria-label="Previous song"');
+    expect(markup).not.toContain('aria-label="Next song"');
     expect(markup).not.toContain('Reset transpose');
     expect(markup).not.toContain('Capo Off');
     expect(markup).not.toContain('↺');
@@ -259,6 +346,9 @@ describe('personal version menu actions', () => {
     expect(edited).toContain('Restore original');
     // Edit my version delegates to the full editor when the parent provides it.
     expect(personalToolsSource).toContain('onEditPersonalVersion(song)');
+    // Status notices auto-dismiss and clear when the active song changes.
+    expect(personalToolsSource).toContain('useTransientNotice(songKey)');
+    expect(personalToolsSource).toContain('showMessage("Personal version removed.")');
     // Non-sticky title hero: rail copy for small screens, body-column copy for wide.
     expect(emberCss).toMatch(/\.song-page-hero--body\s*\{\s*display:\s*none;\s*\}/);
     expect(emberCss).toMatch(/\.song-page-rail \.song-page-hero\s*\{\s*display:\s*none;\s*\}/);
@@ -302,14 +392,73 @@ describe('queue history controls', () => {
     expect(markup).toContain('aria-label="Open queue, 1 song"');
     expect(markup).toContain('aria-label="Next song"');
     expect(markup).not.toMatch(/aria-label="Previous song"[^>]*disabled/);
+    expect(markup).toMatch(/class="song-page-header-right"[\s\S]*class="queue-controls"/);
+    // Queue button sits between Previous and Next and remains visible on mobile viewports.
+    expect(markup.indexOf('aria-label="Previous song"')).toBeLessThan(markup.indexOf('class="queue-open-button"'));
+    expect(markup.indexOf('class="queue-open-button"')).toBeLessThan(markup.indexOf('aria-label="Next song"'));
+    expect(emberCss).not.toMatch(/\.queue-open-button\s*\{\s*display:\s*none;/);
+  });
+
+  it('shows persistent queue navigation on the right when upcoming songs exist and omits it when inactive', () => {
+    const sharedProps = {
+      song: { id: '1', title: 'First', artist: 'Artist', raw_content: 'Words' },
+      originalSong: { id: '1', title: 'First', artist: 'Artist', raw_content: 'Words' },
+      library: { playlists: [], items: [] },
+      songFont: 'roboto-mono' as const,
+      headingFont: 'inter' as const,
+      displayPreferences: { lyrics: 16, chords: 16, heading: 12, chordGap: 6, lineGap: 14, headingGap: 12, sectionEnd: 26 },
+      onSong: () => undefined,
+      onArtist: () => undefined,
+      onAddToQueue: () => undefined,
+      onQueueMove: () => undefined,
+      onQueueHistory: () => undefined,
+      onQueueRemove: () => undefined,
+      onQueueReorder: () => undefined,
+      onQueueClear: () => undefined,
+      onRefresh: () => undefined,
+      onError: () => undefined,
+      onSavePersonal: async () => undefined,
+      onRestoreOriginal: async () => undefined,
+      onSubmitCorrection: async () => undefined,
+    };
+
+    const withNext = renderToStaticMarkup(createElement(SongPage, {
+      ...sharedProps,
+      queue: {
+        songs: [{ id: '1', title: 'First', artist: 'Artist' }, { id: '2', title: 'Second', artist: 'Artist' }],
+        currentIndex: 0,
+        source: 'Your queue',
+        history: [],
+        fallbackSongs: [],
+      },
+    }));
+    expect(withNext).toMatch(/aria-label="Previous song"[^>]*disabled/);
+    expect(withNext).not.toMatch(/aria-label="Next song"[^>]*disabled/);
+    expect(withNext).toMatch(/class="song-page-header-right"[\s\S]*aria-label="Previous song"[\s\S]*aria-label="Next song"/);
+
+    const singleSongOnly = renderToStaticMarkup(createElement(SongPage, {
+      ...sharedProps,
+      queue: {
+        songs: [{ id: '1', title: 'First', artist: 'Artist' }],
+        currentIndex: 0,
+        source: 'Your queue',
+        history: [],
+        fallbackSongs: [],
+      },
+    }));
+    expect(singleSongOnly).not.toContain('class="queue-controls"');
+    expect(singleSongOnly).not.toContain('aria-label="Previous song"');
+    expect(singleSongOnly).not.toContain('aria-label="Next song"');
   });
 });
 
 type HeaderProps = Parameters<typeof SongHeader>[0];
 type ElementWithProps = ReactElement<{
   className?: string;
+  disabled?: boolean;
   onClick?: () => void;
   children?: ReactNode;
+  'aria-label'?: string;
   'aria-haspopup'?: string;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
@@ -319,7 +468,6 @@ function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
   return {
     actions: null,
     activeSong: { id: '1', title: 'Song', artist: 'Artist' },
-    onBack: () => undefined,
     displayedKey: 'D',
     bpm: 100,
     showMetronome: false,
@@ -332,11 +480,6 @@ function makeHeaderProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
     onToggleLike: () => undefined,
     steps: 2,
     onTranspose: () => undefined,
-    lyricsSize: 16,
-    onLyricsSize: () => undefined,
-    lyricsRange: { min: 12, max: 24 },
-    mobileToolsOpen: true,
-    setMobileToolsOpen: () => undefined,
     ...overrides,
   };
 }
@@ -358,19 +501,26 @@ function findElements(node: ReactNode, predicate: (element: ElementWithProps) =>
 }
 
 describe('song header transpose and key-notes controls', () => {
-  it('toggles key notes from the center key button on desktop and mobile instead of resetting transpose', () => {
+  it('renders one always-visible compact transpose pill without back button, title, or inline font size controls', () => {
     const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps()));
 
     expect(markup).not.toContain('↺');
     expect(markup).not.toContain('Reset transpose');
+    expect(markup).not.toContain('aria-label="Back"');
+    expect(markup).not.toContain('song-page-back');
+    expect(markup).not.toContain('song-page-header-title');
+    expect(markup).not.toContain('song-page-mobile-summary');
+    expect(markup).not.toContain('song-page-mobile-toolbar');
+    expect(markup).not.toContain('A−');
+    expect(markup).not.toContain('A+');
+
     const pills = markup.match(/<div class="transpose-pill"[\s\S]*?<\/div>/g) ?? [];
-    expect(pills).toHaveLength(2);
-    for (const pill of pills) {
-      expect(pill.match(/<button\b/g)).toHaveLength(3);
-      expect(pill).toContain('aria-label="Transpose down"');
-      expect(pill).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="false"[^>]*aria-label="Notes in key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
-      expect(pill).toContain('aria-label="Transpose up"');
-    }
+    expect(pills).toHaveLength(1);
+    const pill = pills[0] ?? '';
+    expect(pill.match(/<button\b/g)).toHaveLength(3);
+    expect(pill).toContain('aria-label="Transpose down"');
+    expect(pill).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="false"[^>]*aria-label="Notes in key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
+    expect(pill).toContain('aria-label="Transpose up"');
 
     expect(markup).not.toContain('key-meta-pill');
     expect(markup).not.toContain('>Key D<');
@@ -382,11 +532,11 @@ describe('song header transpose and key-notes controls', () => {
     });
     const tree = SongHeader(makeHeaderProps({ showKeyNotes: open, setShowKeyNotes, onTranspose }));
     const centerButtons = findElements(tree, (el) => el.type === 'button' && el.props.className === 'transpose-key');
-    expect(centerButtons).toHaveLength(2);
+    expect(centerButtons).toHaveLength(1);
 
     centerButtons[0].props.onClick?.();
     expect(open).toBe(true);
-    centerButtons[1].props.onClick?.();
+    centerButtons[0].props.onClick?.();
     expect(open).toBe(false);
 
     const keyChip = findElements(tree, (el) => el.type === 'button' && Boolean(el.props.className?.includes('key-meta-pill')));
@@ -408,51 +558,57 @@ describe('song header transpose and key-notes controls', () => {
     const markup = renderToStaticMarkup(createElement(SongHeader, props));
 
     expect(markup).not.toContain('Reset transpose');
-    expect(markup).toContain('>Key ▾</button>');
+    expect(markup).not.toContain('song-page-mobile-summary');
+    expect(markup).toContain('>+3</output>');
     expect(markup).not.toMatch(/class="transpose-key"[^>]*aria-expanded/);
 
     const tree = SongHeader(props);
     const centerButtons = findElements(tree, (el) => el.type === 'button' && el.props.className === 'transpose-key');
-    expect(centerButtons).toHaveLength(2);
-    for (const button of centerButtons) button.props.onClick?.();
+    expect(centerButtons).toHaveLength(1);
+    centerButtons[0].props.onClick?.();
     expect(setShowKeyNotes).not.toHaveBeenCalled();
     expect(onTranspose).not.toHaveBeenCalled();
   });
 
-  it('centers transpose pill buttons, icons, and output on a shared line with a fixed key width', () => {
+  it('centers transpose pill buttons, icons, and output on a shared line and keeps controls always visible', () => {
     expect(songPageCss).toContain('.transpose-pill{display:inline-flex;align-items:center;');
     expect(songPageCss).toMatch(/\.transpose-pill button\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*line-height:1/);
-    expect(songPageCss).toMatch(/\.transpose-pill button\.transpose-key,\.song-page-header-controls \.transpose-pill button\.transpose-key\{[^}]*width:48px;min-width:48px/);
+    expect(songPageCss).toMatch(/\.transpose-pill button\.transpose-key,\.song-page-header-controls \.transpose-pill button\.transpose-key\{[^}]*width:40px;min-width:40px/);
     expect(songPageCss).toMatch(/\.transpose-pill svg\{[^}]*display:block/);
     expect(songPageCss).toMatch(/\.transpose-pill output\{[^}]*display:inline-flex;align-items:center;justify-content:center;[^}]*width:100%;[^}]*white-space:nowrap;[^}]*line-height:1;text-align:center/);
     expect(songPageCss).toMatch(/\.key-notes\.song-header-key-notes\{[^}]*position:sticky;/);
-    expect(emberCss).toMatch(/\.song-page-header-controls \.transpose-pill button\.transpose-key,\s*\.song-page-mobile-toolbar \.transpose-pill button\.transpose-key\s*\{[^}]*width:\s*48px;[^}]*min-width:\s*48px;/);
+    expect(songPageCss).not.toContain('.song-page-back');
+    expect(emberCss).toMatch(/\.song-page-header-controls\s*\{\s*display:\s*flex;/);
+    expect(emberCss).toMatch(/\.song-page-header-controls \.transpose-pill button\.transpose-key\s*\{[^}]*width:\s*38px;[^}]*min-width:\s*38px;/);
+    expect(emberCss).not.toContain('.song-page-back');
+    expect(emberCss).not.toContain('.song-page-mobile-summary');
+    expect(emberCss).not.toContain('.song-page-mobile-toolbar');
   });
 
-  it('toggles the metronome from desktop and mobile BPM chips with synced tempo and presentation-appropriate ARIA', () => {
+  it('toggles the metronome from the BPM chip with synced tempo and presentation-appropriate ARIA', () => {
     const mobileClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'modal' })));
-    expect(mobileClosed.match(/aria-haspopup="dialog" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(mobileClosed.match(/aria-label="Metronome, 128 BPM" aria-haspopup="dialog" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(1);
     expect(mobileClosed).not.toContain('aria-controls="song-metronome"');
 
     const mobileOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'modal' })));
-    expect(mobileOpen.match(/aria-haspopup="dialog" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(mobileOpen.match(/aria-label="Metronome, 128 BPM" aria-haspopup="dialog" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(1);
 
     const desktopClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'panel' })));
-    expect(desktopClosed.match(/class="[^"]*metronome-trigger" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(desktopClosed.match(/class="[^"]*metronome-trigger" aria-label="Metronome, 128 BPM" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(1);
     expect(desktopClosed).not.toContain('aria-haspopup="dialog"');
     expect(desktopClosed).not.toContain('aria-controls="song-metronome"');
 
     const desktopOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'panel' })));
-    expect(desktopOpen.match(/class="[^"]*metronome-trigger" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(desktopOpen.match(/class="[^"]*metronome-trigger" aria-label="Metronome, 128 BPM" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(1);
     expect(desktopOpen).not.toContain('aria-haspopup="dialog"');
 
     const railClosed = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: false, metronomePresentation: 'rail' })));
-    expect(railClosed.match(/class="[^"]*metronome-trigger" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(railClosed.match(/class="[^"]*metronome-trigger" aria-label="Metronome, 128 BPM" aria-expanded="false">128 BPM<\/button>/g)).toHaveLength(1);
     expect(railClosed).not.toContain('aria-haspopup="dialog"');
     expect(railClosed).not.toContain('aria-controls="song-metronome"');
 
     const railOpen = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({ bpm: 128, showMetronome: true, metronomePresentation: 'rail' })));
-    expect(railOpen.match(/class="[^"]*metronome-trigger" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(2);
+    expect(railOpen.match(/class="[^"]*metronome-trigger" aria-label="Metronome, 128 BPM" aria-expanded="true" aria-controls="song-metronome">128 BPM<\/button>/g)).toHaveLength(1);
     expect(railOpen).not.toContain('aria-haspopup="dialog"');
 
     let open = false;
@@ -461,19 +617,63 @@ describe('song header transpose and key-notes controls', () => {
     });
     const tree = SongHeader(makeHeaderProps({ bpm: 128, showMetronome: open, setShowMetronome, metronomePresentation: 'panel' }));
     const bpmButtons = findElements(tree, (el) => el.type === 'button' && Boolean(el.props.className?.includes('metronome-trigger')));
-    expect(bpmButtons).toHaveLength(2);
+    expect(bpmButtons).toHaveLength(1);
 
     bpmButtons[0].props.onClick?.();
     expect(open).toBe(true);
     bpmButtons[0].props.onClick?.();
     expect(open).toBe(false);
-    bpmButtons[1].props.onClick?.();
-    expect(open).toBe(true);
+  });
+});
+
+describe('song font size context menu control', () => {
+  it('renders accessible A-/A+ controls with current size, clamps updates, and disables boundary buttons', () => {
+    const onLyricsSize = vi.fn();
+    const midMarkup = renderToStaticMarkup(createElement(SongFontSizeControl, {
+      lyricsSize: 16,
+      lyricsRange: { min: 12, max: 24 },
+      onLyricsSize,
+    }));
+    expect(midMarkup).toContain('role="group" aria-label="Font size"');
+    expect(midMarkup).toContain('aria-label="Decrease font size"');
+    expect(midMarkup).toContain('>A−</button>');
+    expect(midMarkup).toContain('aria-label="Font size 16px">16px</output>');
+    expect(midMarkup).toContain('aria-label="Increase font size"');
+    expect(midMarkup).toContain('>A+</button>');
+    expect(midMarkup).not.toContain('disabled=""');
+
+    const tree = SongFontSizeControl({
+      lyricsSize: 16,
+      lyricsRange: { min: 12, max: 24 },
+      onLyricsSize,
+    });
+    const decrease = findElements(tree, (el) => el.type === 'button' && el.props['aria-label'] === 'Decrease font size')[0];
+    const increase = findElements(tree, (el) => el.type === 'button' && el.props['aria-label'] === 'Increase font size')[0];
+    decrease.props.onClick?.();
+    increase.props.onClick?.();
+    expect(onLyricsSize).toHaveBeenNthCalledWith(1, 15);
+    expect(onLyricsSize).toHaveBeenNthCalledWith(2, 17);
+
+    const minMarkup = renderToStaticMarkup(createElement(SongFontSizeControl, {
+      lyricsSize: 12,
+      lyricsRange: { min: 12, max: 24 },
+      onLyricsSize,
+    }));
+    expect(minMarkup).toMatch(/aria-label="Decrease font size"[^>]*disabled=""/);
+    expect(minMarkup).not.toMatch(/aria-label="Increase font size"[^>]*disabled=""/);
+
+    const maxMarkup = renderToStaticMarkup(createElement(SongFontSizeControl, {
+      lyricsSize: 24,
+      lyricsRange: { min: 12, max: 24 },
+      onLyricsSize,
+    }));
+    expect(maxMarkup).not.toMatch(/aria-label="Decrease font size"[^>]*disabled=""/);
+    expect(maxMarkup).toMatch(/aria-label="Increase font size"[^>]*disabled=""/);
   });
 });
 
 describe('song header capo visibility', () => {
-  it('omits capo chips and mobile capo text when capo is undefined, 0, or null', () => {
+  it('omits capo chip when capo is undefined, 0, or null', () => {
     for (const capo of [undefined, 0, null as unknown as undefined]) {
       const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
         activeSong: { id: '1', title: 'Song', artist: 'Artist', capo },
@@ -481,17 +681,17 @@ describe('song header capo visibility', () => {
       })));
       expect(markup).not.toContain('Capo');
       expect(markup).not.toContain('Off');
-      expect(markup).toContain('>G ▾</button>');
+      expect(markup).toContain('>G</output>');
     }
   });
 
-  it('shows capo in desktop header, mobile summary, and mobile toolbar when capo is set', () => {
+  it('shows a single compact capo chip when capo is set', () => {
     const markup = renderToStaticMarkup(createElement(SongHeader, makeHeaderProps({
       activeSong: { id: '1', title: 'Song', artist: 'Artist', capo: 3 },
       displayedKey: 'G',
     })));
-    expect(markup.match(/aria-label="Capo 3">Capo 3<\/span>/g)).toHaveLength(2);
-    expect(markup).toContain('>G · C3 ▾</button>');
+    expect(markup.match(/aria-label="Capo 3">Capo 3<\/span>/g)).toHaveLength(1);
+    expect(markup).not.toContain('song-page-mobile-summary');
   });
 });
 
@@ -710,19 +910,21 @@ describe('desktop song-page right rail layout', () => {
     }));
 
     expect(markup.match(/<aside class="song-page-rail" role="complementary" aria-label="Song tools">/g)).toHaveLength(1);
-    expect(markup.match(/<header class="song-page-header" aria-label="Song details">/g)).toHaveLength(1);
+    expect(markup.match(/<header class="song-page-header" aria-label="Song controls">/g)).toHaveLength(1);
     expect(markup.match(/class="song-chord-strip" aria-label="Song chords"/g)).toHaveLength(1);
 
     const railMatch = markup.match(/<aside class="song-page-rail"[\s\S]*?<\/aside>/);
     expect(railMatch).not.toBeNull();
     const railMarkup = railMatch![0];
-    expect(railMarkup).toContain('<header class="song-page-header" aria-label="Song details">');
+    expect(railMarkup).toContain('<header class="song-page-header" aria-label="Song controls">');
     expect(railMarkup).toContain('class="song-chord-strip" aria-label="Song chords"');
     expect(railMarkup).toContain('>CHORDS</span>');
     expect(railMarkup).toContain('>Bm</button>');
     expect(railMarkup).toContain('>F#</button>');
     expect(railMarkup).toContain('>A</button>');
-    expect(railMarkup).toContain('class="sounding-key">Concert pitch</small>');
+    expect(railMarkup).not.toContain('sounding-key');
+    expect(railMarkup).not.toContain('Concert pitch');
+    expect(railMarkup).toContain('aria-label="Transpose"');
     expect(railMarkup).toContain('aria-label="Capo 2"');
     expect(railMarkup).toContain('>112 BPM</button>');
     expect(railMarkup).toContain('>Standard</button>');
@@ -760,6 +962,103 @@ describe('desktop song-page right rail layout', () => {
     expect(markup).not.toMatch(/<aside class="song-page-rail"[^>]*dir="rtl"/);
   });
 
+  it('renders a subtle direction arrow only when section direction differs from song direction', () => {
+    const hebrewMixed = {
+      id: 'rtl-ltr-1',
+      title: 'אקדח',
+      artist: 'אביתר בנאי',
+      sections: [
+        {
+          name: 'פתיחה',
+          ltr: true,
+          lines: [{ type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] }],
+        },
+        {
+          name: 'בית',
+          direction: 'rtl' as const,
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }] },
+            { type: 'lyrics' as const, text: 'מילים לשיר בעברית' },
+          ],
+        },
+      ],
+    };
+    const rtlMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: hebrewMixed,
+      originalSong: hebrewMixed,
+    }));
+
+    expect(rtlMarkup.match(/class="song-section-ltr"/g)).toHaveLength(1);
+    expect(rtlMarkup).toContain('class="ltr-arrow"');
+    expect(rtlMarkup).toContain('aria-label="Read chords left to right"');
+    expect(rtlMarkup).not.toContain('class="song-section-rtl"');
+    expect(rtlMarkup).not.toContain('>LTR<');
+
+    const englishMixed = {
+      id: 'ltr-1',
+      title: 'English Song',
+      artist: 'Artist',
+      sections: [
+        {
+          name: 'Intro',
+          ltr: true,
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'C', position: 0 }] },
+            { type: 'lyrics' as const, text: 'English lyrics here' },
+          ],
+        },
+        {
+          name: 'Bridge',
+          direction: 'rtl' as const,
+          lines: [
+            { type: 'chords' as const, chords: [{ chord: 'Am', position: 0 }, { chord: 'G', position: 4 }] },
+          ],
+        },
+      ],
+    };
+    const ltrMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: englishMixed,
+      originalSong: englishMixed,
+    }));
+    expect(ltrMarkup).not.toContain('song-section-ltr');
+    expect(ltrMarkup.match(/class="song-section-rtl"/g)).toHaveLength(1);
+    expect(ltrMarkup).toContain('class="rtl-arrow"');
+    expect(ltrMarkup).toContain('aria-label="Read chords right to left"');
+  });
+
+  it('renders pre-section song info collapsed by default inside a native details element', () => {
+    const songWithInfo = {
+      id: 'info-collapse-1',
+      title: 'Hallelujah',
+      artist: 'Jeff Buckley',
+      sections: [
+        {
+          name: '',
+          kind: 'info' as const,
+          lines: [{ type: 'lyrics' as const, text: 'Capo 5, fingerpick gently' }],
+        },
+        {
+          name: 'Verse 1',
+          lines: [{ type: 'lyrics' as const, text: 'Now I heard there was a secret chord' }],
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: songWithInfo,
+      originalSong: songWithInfo,
+    }));
+
+    expect(markup).toContain('<section class="song-section song-section--info" aria-label="Song info">');
+    expect(markup).toContain('<details class="song-info-details">');
+    expect(markup).not.toContain('<details class="song-info-details" open');
+    expect(markup).toContain('<summary class="song-info-summary">');
+    expect(markup).toContain('Song info');
+    expect(markup).toContain('Capo 5, fingerpick gently');
+  });
+
   it('defines layout-transparent rail below 1024px and a sticky LTR right rail at >=1024px', () => {
     expect(emberCss).toMatch(/\.song-page-rail\s*\{\s*display:\s*contents;\s*\}/);
     expect(emberCss).toContain('--song-rail-width: 300px;');
@@ -776,9 +1075,53 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-rail \.key-notes\.song-header-key-notes\s*\{[^}]*position:\s*static;/);
     expect(emberCss).toMatch(/\.song-page-rail \.metronome-panel\s*\{[^}]*position:\s*relative;[^}]*border-left:\s*0;/);
     expect(emberCss).not.toContain('.has-metronome-panel');
+    expect(emberCss).toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+    expect(emberCss).toMatch(/\.song-page-rail\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
+    expect(emberCss).toMatch(/\.metronome-panel\s*\{[^}]*overflow-y:\s*auto;[^}]*scrollbar-gutter:\s*stable;/);
   });
 
-  it('omits song title, artist, and cover from the wide-desktop rail header while keeping controls and compact mobile scroll title', () => {
+  it('uses Edit song for user-created published songs and keeps Edit my version for catalog songs', () => {
+    const ownSong = {
+      id: 'user-song-1',
+      title: 'My Original',
+      artist: 'Original',
+      user_owned: true,
+      status: 'published' as const,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'My own lyrics' }] }],
+    };
+    const draftSong = { ...ownSong, status: 'draft' as const };
+    const catalogSong = {
+      id: 'cat-song-1',
+      title: 'Catalog Hit',
+      artist: 'The Band',
+      user_owned: false,
+      sections: [{ name: 'Verse', lines: [{ type: 'lyrics' as const, text: 'Catalog lyrics' }] }],
+    };
+
+    expect(songMenuMode(ownSong, ownSong)).toBe('own');
+    expect(songMenuMode(draftSong, draftSong)).toBe('draft');
+    expect(songMenuMode(ownSong, ownSong, 'preview')).toBe('draft');
+    expect(songMenuMode(catalogSong, catalogSong)).toBe('catalog');
+
+    const ownMarkup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song: ownSong,
+      originalSong: ownSong,
+      onEditSong: () => undefined,
+      onEditPersonalVersion: () => undefined,
+    }));
+    expect(ownMarkup).toContain('aria-label="Actions for My Original"');
+    expect(ownMarkup).not.toContain('song-page-draft-badge');
+    expect(ownMarkup).not.toContain('song-page-draft-banner');
+    expect(ownMarkup).not.toContain('Edit my version');
+
+    expect(songPageSource).toContain('isOwnSong ?');
+    expect(songPageSource).toContain('onEditSong(activeSong)');
+    expect(songPageSource).toContain('Edit song');
+    expect(personalToolsSource).toContain('Edit my version');
+  });
+
+  it('omits back button, title, artist, cover, and inline font size from both rail and mobile headers while keeping compact controls', () => {
     const activeSong = {
       id: 'rail-id-1',
       title: 'Hotel California',
@@ -792,7 +1135,6 @@ describe('desktop song-page right rail layout', () => {
       tuning: 'Standard',
       actions: createElement('button', { type: 'button', 'aria-label': 'Song menu' }, '...'),
       queueControls: createElement('div', { className: 'queue-controls' }, 'Q'),
-      mobileToolsOpen: false,
     })));
 
     expect(railMarkup).not.toContain('Hotel California');
@@ -800,13 +1142,14 @@ describe('desktop song-page right rail layout', () => {
     expect(railMarkup).not.toContain('song-page-header-id');
     expect(railMarkup).not.toContain('class="cover');
     expect(railMarkup).not.toContain('<h1');
-    expect(railMarkup).toContain('aria-label="Back"');
-    expect(railMarkup).toContain('class="app-version"');
+    expect(railMarkup).not.toContain('aria-label="Back"');
+    expect(railMarkup).not.toContain('aria-label="Lyric size"');
+    expect(railMarkup).not.toContain('A−');
+    expect(railMarkup).not.toContain('app-version');
     expect(railMarkup).toContain('aria-label="Song menu"');
     expect(railMarkup).toContain('class="queue-controls"');
     expect(railMarkup).toContain('aria-label="Transpose"');
     expect(railMarkup).toContain('aria-label="Capo 2"');
-    expect(railMarkup).toContain('aria-label="Lyric size"');
     expect(railMarkup).toContain('aria-label="Like song"');
     expect(railMarkup).toContain('>100 BPM</button>');
     expect(railMarkup).toContain('>Standard</button>');
@@ -815,17 +1158,20 @@ describe('desktop song-page right rail layout', () => {
       activeSong,
       metronomePresentation: 'modal',
       draftLabel: 'Draft',
-      mobileToolsOpen: false,
     })));
 
-    expect(mobileMarkup).toContain('<span class="song-page-header-title">Hotel California</span>');
+    expect(mobileMarkup).not.toContain('Hotel California');
+    expect(mobileMarkup).not.toContain('song-page-header-title');
+    expect(mobileMarkup).not.toContain('aria-label="Back"');
     expect(mobileMarkup).toContain('song-page-draft-badge">Draft<');
     expect(mobileMarkup).not.toContain('class="cover');
     expect(mobileMarkup).not.toContain('Eagles');
     expect(mobileMarkup).not.toContain('<h1');
+    expect(mobileMarkup).toContain('aria-label="Transpose"');
+    expect(mobileMarkup).toContain('aria-label="Like song"');
   });
 
-  it('keeps the song hero compact without duplicating identity in the wide-desktop rail', () => {
+  it('keeps the song hero compact without duplicating identity or back buttons in header or wide-desktop rail', () => {
     const song = {
       id: 'hero-1',
       title: 'Hotel California',
@@ -839,22 +1185,34 @@ describe('desktop song-page right rail layout', () => {
       originalSong: song,
     }));
 
+    const headerMatch = markup.match(/<header class="song-page-header"[\s\S]*?<\/header>/);
+    expect(headerMatch).not.toBeNull();
+    const headerMarkup = headerMatch![0];
+    expect(headerMarkup).not.toContain('>Hotel California<');
+    expect(headerMarkup).not.toContain('song-page-header-title');
+    expect(headerMarkup).not.toContain('song-page-header-id');
+    expect(headerMarkup).not.toContain('<h1');
+    expect(headerMarkup).not.toContain('class="cover');
+    expect(headerMarkup).not.toContain('Eagles');
+    expect(headerMarkup).not.toContain('aria-label="Back"');
+    expect(headerMarkup).not.toContain('song-page-back');
+    expect(headerMarkup).toContain('aria-label="Actions for Hotel California"');
+
     const bodyStart = markup.indexOf('<div class="song-page-body">');
     const bodyMarkup = markup.slice(bodyStart);
     expect(bodyMarkup).toContain('class="song-page-hero song-page-hero--body"');
     expect(bodyMarkup).toContain('<img src="https://example.com/cover.jpg"');
     expect(bodyMarkup).toContain('<h1>Hotel California</h1>');
     expect(bodyMarkup).toContain('class="song-page-artist">Eagles</button>');
+    expect(bodyMarkup).toContain('class="app-version song-page-mobile-version"');
 
     expect(songPageCss).not.toContain('min-height:285px');
     expect(songPageCss).toMatch(/\.song-page-hero\{[^}]*min-height:0;padding:0/);
     expect(emberCss).toMatch(
-      /\.song-page-rail \.song-page-header\s*\{[^}]*grid-template-areas:\s*"back version actions"\s*"controls controls controls";/,
+      /\.song-page-rail \.song-page-header\s*\{[^}]*grid-template-areas:\s*"actions"\s*"controls";/,
     );
     expect(emberCss).not.toContain('"cover identity identity"');
-    expect(emberCss).toMatch(
-      /\.song-page-rail \.song-page-header \.cover,\s*\.song-page-rail \.song-page-header-id\s*\{\s*display:\s*none;\s*\}/,
-    );
+    expect(emberCss).not.toContain('"back version actions"');
     expect(emberCss).toMatch(/\.song-page-hero\s*\{[^}]*min-height:\s*0;[^}]*padding:\s*0;[^}]*margin:\s*8px 16px 4px;/);
     expect(emberCss).toMatch(/\.song-page-hero > \.cover\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;/);
     expect(emberCss).toMatch(/\.song-page-hero h1\s*\{[^}]*font-size:\s*19px;/);
@@ -862,6 +1220,9 @@ describe('desktop song-page right rail layout', () => {
     expect(emberCss).toMatch(/\.song-page-hero--body > \.cover\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/);
     expect(emberCss).toMatch(/\.song-page-hero--body h1\s*\{\s*font-size:\s*20px;\s*\}/);
     expect(emberCss).toMatch(/\.song-page-body\s*\{[^}]*padding:\s*12px 24px 40px 0;/);
+    expect(emberCss).not.toContain('.song-page-rail .song-page-header .app-version');
+    expect(emberCss).not.toContain('.song-page-header .app-version');
+    expect(emberCss).toMatch(/@media \(min-width: 768px\)\s*\{[\s\S]*\.song-page-mobile-version\s*\{\s*display:\s*none;\s*\}/);
   });
 });
 
@@ -989,5 +1350,56 @@ describe('draft and unsaved preview reader mode', () => {
     expect(markup).not.toContain('song-page-draft-banner');
     expect(markup).toContain('aria-label="Like song"');
     expect(markup).toContain('class="song-page-controls"');
+  });
+
+  it('displays canonical chord spellings across the chord strip, song sheet, and chord shape modal', () => {
+    const song = {
+      id: 'canon-1',
+      title: 'Autumn Leaves',
+      artist: 'Jazz Trio',
+      sections: [
+        {
+          name: 'Verse',
+          lines: [
+            {
+              type: 'chords' as const,
+              chords: [
+                { chord: 'F#m7-5', position: 0 },
+                { chord: 'F#ø7', position: 10 },
+                { chord: 'C°7', position: 18 },
+                { chord: 'C+', position: 24 },
+              ],
+            },
+            { type: 'lyrics' as const, text: 'The falling leaves drift by the window' },
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(createElement(SongPage, {
+      ...baseSongPageProps,
+      song,
+      originalSong: song,
+    }));
+
+    expect(markup).toContain('>F#m7b5</button>');
+    expect(markup).toContain('>Cdim7</button>');
+    expect(markup).toContain('>Caug</button>');
+    expect(markup).not.toContain('>F#m7-5<');
+    expect(markup).not.toContain('>F#ø7<');
+    expect(markup).not.toContain('>C°7<');
+    expect(markup).not.toContain('>C+<');
+    expect(markup).toContain('artist-cover song-page-artist-avatar cover-generative');
+
+    const modalMarkup = renderToStaticMarkup(createElement(ShapeModal, {
+      title: 'F#m7-5',
+      shapes: [{ frets: [2, 3, 2, 2, -1, 2] }],
+      index: 0,
+      select: () => undefined,
+      close: () => undefined,
+    }));
+    expect(modalMarkup).toContain('aria-label="F#m7b5 chord shape"');
+    expect(modalMarkup).toContain('<h2>F#m7b5</h2>');
+    expect(modalMarkup).toContain('aria-label="Fret diagram for F#m7b5"');
   });
 });

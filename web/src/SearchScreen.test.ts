@@ -1,10 +1,12 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+// @ts-expect-error Node types are intentionally not shipped with the browser app.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./api', () => ({ api: {} }));
+vi.mock('./api', () => ({ api: {}, isDemo: false }));
 
-import { groupSongResults, liveSearchFailureMessage, liveSearchProvider, matchingArtists, mergeUniqueSongs, normalizedSourceUrl, SearchSongCard, showHomeSongSection, songGroupKey, ultimateGuitarSearchUrl } from './SearchScreen';
+import { groupSongResults, liveSearchFailureMessage, liveSearchProvider, matchingArtists, mergeUniqueSongs, normalizedSourceUrl, SearchScreen, SearchSongCard, showHomeSongSection, songGroupKey, ultimateGuitarSearchUrl } from './SearchScreen';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'Artist' });
@@ -115,6 +117,77 @@ describe('home song section', () => {
   });
 });
 
+describe('home Suggested section', () => {
+  it('renders a single deduped Suggested section above Playlists and omits Jump back in and Saved songs', () => {
+    const recentSong: Song = { id: 'song-1', title: 'Hallelujah', artist: 'Jeff Buckley' };
+    const savedSong: Song = { id: 'song-2', title: 'Blackbird', artist: 'The Beatles' };
+    const markup = renderToStaticMarkup(createElement(SearchScreen, {
+      query: '',
+      onQueryChange: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' }],
+      librarySongs: [recentSong, savedSong],
+      libraryItems: [
+        { playlist_id: 'liked', song_id: 'song-1' },
+        { playlist_id: 'liked', song_id: 'song-2' },
+      ],
+      history: [recentSong, recentSong],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+
+    expect(markup).toContain('<h2 id="suggested-home-title">Suggested</h2>');
+    expect(markup).not.toContain('Jump back in');
+    expect(markup).not.toContain('Saved songs');
+    expect(markup).toContain('<h2 id="curated-playlists-title">Playlists</h2>');
+    expect(markup.indexOf('Suggested')).toBeLessThan(markup.indexOf('Playlists'));
+    // Deduplicated: Hallelujah appears once across history + saved.
+    expect(markup.match(/aria-label="Open Hallelujah"/g)?.length).toBe(1);
+    expect(markup.match(/aria-label="Open Blackbird"/g)?.length).toBe(1);
+  });
+
+  it('omits Suggested when there are no songs to suggest or while searching', () => {
+    const emptyMarkup = renderToStaticMarkup(createElement(SearchScreen, {
+      query: '',
+      onQueryChange: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [],
+      librarySongs: [],
+      libraryItems: [],
+      history: [],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    expect(emptyMarkup).not.toContain('Suggested');
+    expect(emptyMarkup).toContain('<h2 id="curated-playlists-title">Playlists</h2>');
+
+    const searchingMarkup = renderToStaticMarkup(createElement(SearchScreen, {
+      query: 'hallelujah',
+      onQueryChange: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      playlists: [{ id: 'liked', name: 'Liked Songs', kind: 'liked' }],
+      librarySongs: [{ id: 'song-1', title: 'Hallelujah', artist: 'Jeff Buckley' }],
+      libraryItems: [{ playlist_id: 'liked', song_id: 'song-1' }],
+      history: [{ id: 'song-1', title: 'Hallelujah', artist: 'Jeff Buckley' }],
+      refreshLibrary: () => undefined,
+      onError: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    expect(searchingMarkup).not.toContain('suggested-home-title');
+  });
+});
+
 describe('liveSearchFailureMessage', () => {
   it('does not claim a query has no matches when only the catalog completed', () => {
     expect(liveSearchFailureMessage(true)).toBe(
@@ -123,5 +196,13 @@ describe('liveSearchFailureMessage', () => {
     expect(liveSearchFailureMessage(false)).toBe(
       'Search is unavailable right now. Try the direct UG link below.',
     );
+  });
+});
+
+describe('canonical chords and generative covers in SearchScreen', () => {
+  it('canonicalizes top-result chord chips and renders generative artist covers', () => {
+    const source: string = readFileSync(new URL('./SearchScreen.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('displayChordName(name)');
+    expect(source).toContain('<ArtistCover artist={artist} className="artist-result-avatar" />');
   });
 });

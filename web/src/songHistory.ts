@@ -29,6 +29,11 @@ export function recordSong(history: Song[], song: Song): Song[] {
   return [song, ...history].slice(0, MAX_HISTORY_LENGTH);
 }
 
+/** Removes all entries for a deleted song from local playback history. */
+export function removeSongFromHistory(history: Song[], songId: string): Song[] {
+  return history.filter(item => item.id !== songId);
+}
+
 export function saveSongHistory(history: Song[], storage: WritableStorage | undefined = defaultStorage()): void {
   storage?.setItem(STORAGE_KEY, JSON.stringify(history));
 }

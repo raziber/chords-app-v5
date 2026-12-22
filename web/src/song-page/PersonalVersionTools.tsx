@@ -2,6 +2,7 @@ import { CloseButton } from '../SharedUI';
 import { DialogBackdrop } from '../DialogBackdrop';
 /** Personal version editing, restoration, and correction submission. */
 import { useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
+import { useTransientNotice } from "../notice";
 import { editableSongText, sectionsFromPersonalText } from "./songPageUtils";
 import type { Song } from "../types";
 
@@ -31,8 +32,9 @@ export function PersonalVersionTools({
   const [editing, setEditing] = useState(false),
     [draft, setDraft] = useState(""),
     [editTitle, setEditTitle] = useState(""),
-    [editArtist, setEditArtist] = useState(""),
-    [message, setMessage] = useState("");
+    [editArtist, setEditArtist] = useState("");
+  const songKey = `${originalSong.id}\0${originalSong.source_url ?? ""}`;
+  const [message, showMessage, clearMessage] = useTransientNotice(songKey);
   return (
     <>
       {renderMenu((close) => <>
@@ -42,7 +44,7 @@ export function PersonalVersionTools({
             onClick={() => {
               close();
               setViewingOriginal((value) => !value);
-              setMessage("");
+              clearMessage();
             }}
           >
             {viewingOriginal ? "Show my version" : "Show original"}
@@ -53,6 +55,7 @@ export function PersonalVersionTools({
             onClick={() => {
               close();
               if (onEditPersonalVersion) {
+                clearMessage();
                 onEditPersonalVersion(song);
                 return;
               }
@@ -60,7 +63,7 @@ export function PersonalVersionTools({
               setEditTitle(song.title);
               setEditArtist(song.artist);
               setEditing(true);
-              setMessage("");
+              clearMessage();
             }}
           >
             Edit my version
@@ -74,10 +77,10 @@ export function PersonalVersionTools({
                 void onRestoreOriginal()
                   .then(() => {
                     setViewingOriginal(false);
-                    setMessage("Personal version removed.");
+                    showMessage("Personal version removed.");
                   })
                   .catch((error) =>
-                    setMessage(
+                    showMessage(
                       error instanceof Error ? error.message : "Could not restore the original.",
                     ),
                   );
@@ -92,9 +95,9 @@ export function PersonalVersionTools({
             onClick={() => {
               close();
               void onSubmitCorrection(song)
-                .then(() => setMessage("Correction submitted for review."))
+                .then(() => showMessage("Correction submitted for review."))
                 .catch((error) =>
-                  setMessage(
+                  showMessage(
                     error instanceof Error ? error.message : "Could not submit correction.",
                   ),
                 );
@@ -148,10 +151,10 @@ export function PersonalVersionTools({
                   .then(() => {
                     setViewingOriginal(false);
                     setEditing(false);
-                    setMessage("Personal version saved.");
+                    showMessage("Personal version saved.");
                   })
                   .catch((error) =>
-                    setMessage(
+                    showMessage(
                       error instanceof Error
                         ? error.message
                         : "Could not save your personal version.",

@@ -13,7 +13,7 @@
  * - Failed catalog fetches keep embedded song shapes and clear loading state.
  */
 import type { MetronomePresentation } from "../Metronome";
-import { transposeChord } from "../music";
+import { displayChordName } from "../music";
 import { mergeChordShapes } from "./songPageUtils";
 import type { ChordShape } from "../types";
 
@@ -125,7 +125,8 @@ export function createRailExpandedChordsController(
   return {
     getEntries: () => entries,
 
-    toggle(name, sourceChord, lookup) {
+    toggle(rawName, sourceChord, lookup) {
+      const name = displayChordName(rawName);
       if (entries.some((entry) => entry.name === name)) {
         activeLookups.delete(name);
         emit(entries.filter((entry) => entry.name !== name));
@@ -148,13 +149,15 @@ export function createRailExpandedChordsController(
       startLookup(name, embedded, lookupId, runGeneration, lookup.fetchShapes);
     },
 
-    collapse(name) {
+    collapse(rawName) {
+      const name = displayChordName(rawName);
       if (!entries.some((entry) => entry.name === name)) return;
       activeLookups.delete(name);
       emit(entries.filter((entry) => entry.name !== name));
     },
 
-    selectVariant(name, index) {
+    selectVariant(rawName, index) {
+      const name = displayChordName(rawName);
       let changed = false;
       const next = entries.map((entry) => {
         if (entry.name !== name) return entry;
@@ -176,7 +179,7 @@ export function createRailExpandedChordsController(
       let changed = false;
 
       for (const entry of entries) {
-        const nextName = transposeChord(entry.sourceChord, nextSteps);
+        const nextName = displayChordName(entry.sourceChord, nextSteps);
         if (seen.has(nextName)) {
           changed = true;
           continue;

@@ -5,11 +5,22 @@
  * pasted ChordPro-style inline bracket chord parsing, and ASCII tab parsing stay
  * deterministic and testable.
  */
-import { tabLabelsForTuning } from '../music';
-import { isInfoSection } from '../song-page/sectionStyle';
+import { isChordToken, tabLabelsForTuning } from '../music';
+import {
+  extractSectionDirectionSuffix,
+  formatSectionHeader,
+  isInfoSection,
+  parseSectionHeader,
+  resolveSongSections,
+  sectionDirection,
+} from '../song-page/sectionStyle';
 import { isTabStaffLine, prepareReaderLines } from '../song-page/tabParse';
-import { editableSongText, songDirection } from '../song-page/songPageUtils';
-import type { Chord, CreateSongInput, Line, Song, SongStatus } from '../types';
+import {
+  applySectionDirectionMarkersToRaw,
+  editableSongText,
+  songDirection,
+} from '../song-page/songPageUtils';
+import type { Chord, CreateSongInput, Line, SectionDirection, Song, SongStatus, StrummingPattern } from '../types';
 
 export type SongDraft = {
   id?: string;
@@ -20,6 +31,9 @@ export type SongDraft = {
   bpm: string;
   tuning: string;
   body: string;
+  /** Uploaded cover as a compressed image data URL; undefined uses the generative cover. */
+  coverImage?: string;
+  strummings?: StrummingPattern[];
 };
 
 export type DraftValidationErrors = {
@@ -209,16 +223,9 @@ Write the chords right over words
 G               Am
 Aligned cleanly as you play`;
 
-const CHORD_TOKEN_PATTERN =
-  /^(?:N\.C\.|[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m)?(?:\d+)?(?:\/9)?(?:(?:sus|add|maj|min|dim|aug)\d*)*(?:[#b]\d+)*(?:\((?:add|sus|[#b])?\d+\))?(?:\/[A-G](?:#|b)?)?)$/;
+export { isChordToken };
 
 const INLINE_BRACKET_PATTERN = /\[([^\[\]]+)\]/g;
-
-/** Returns true when a whitespace-free token is a valid chord symbol. */
-export function isChordToken(value: string): boolean {
-  const trimmed = value.trim();
-  return Boolean(trimmed) && CHORD_TOKEN_PATTERN.test(trimmed);
-}
 
 /** Returns true when every non-whitespace token on a line is a chord symbol. */
 export function isChordOnlyLine(line: string): boolean {
@@ -266,14 +273,14 @@ function trimSectionEdges(lines: Line[]): Line[] {
 /**
  * Parses song editor text into reader sections supporting:
  * - Pre-section information blocks (content before the first `[Section]` header)
- * - `[Section]` headers
+ * - `[Section]`, `[Section ->]` (LTR chords), and `[Section <-]` (RTL chords) headers
  * - Chord-only lines above lyric lines
  * - Inline `[Chord]` markers converted to aligned chord-above-lyric rows
  * - ASCII guitar/bass/ukulele tablature blocks via `prepareReaderLines`
  */
 export function parseSongEditorBody(body: string): NonNullable<Song['sections']> {
   const sections: NonNullable<Song['sections']> = [];
-  let section: { name: string; lines: Line[] } = { name: 'Verse', lines: [] };
+  let section: { name: string; lines: Line[]; direction?: SectionDirection } = { name: 'Verse', lines: [] };
   let explicitSection = false;
 
   const flush = (asInfo = false) => {
@@ -282,6 +289,8 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
       sections.push({
         name: asInfo ? '' : section.name,
         ...(asInfo ? { kind: 'info' as const } : {}),
+        ...(!asInfo && section.direction ? { direction: section.direction } : {}),
+        ...(!asInfo && section.direction === 'ltr' ? { ltr: true } : {}),
         lines: prepareReaderLines(trimmed),
       });
     }
@@ -289,10 +298,14 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
 
   for (const rawLine of body.replaceAll('\r', '').split('\n')) {
     const trimmed = rawLine.trim();
-    const heading = trimmed.match(/^\[([^\[\]]{1,80})\]$/);
-    if (heading && !isChordToken(heading[1].trim())) {
+    const parsedHeader = parseSectionHeader(trimmed);
+    if (parsedHeader && !isChordToken(parsedHeader.name)) {
       flush(!explicitSection);
-      section = { name: heading[1].trim(), lines: [] };
+      section = {
+        name: parsedHeader.name,
+        ...(parsedHeader.direction ? { direction: parsedHeader.direction } : {}),
+        lines: [],
+      };
       explicitSection = true;
       continue;
     }
@@ -328,14 +341,19 @@ export function parseSongEditorBody(body: string): NonNullable<Song['sections']>
   return sections;
 }
 
-/** Inserts a `[Section]` header cleanly on its own line at the cursor. */
+/** Inserts a `[Section]`, `[Section ->]`, or `[Section <-]` header cleanly on its own line at the cursor. */
 export function insertSectionAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   sectionName: string,
+  options: { direction?: SectionDirection; ltr?: boolean } = {},
 ): TextEditResult {
-  const cleanName = sectionName.trim().replace(/^\[+|\]+$/g, '') || 'Verse';
+  const stripped = sectionName.trim().replace(/^\[+|\]+$/g, '');
+  const explicitDirection: SectionDirection | undefined =
+    options.direction ??
+    (options.ltr ? 'ltr' : extractSectionDirectionSuffix(stripped));
+  const header = formatSectionHeader(stripped, explicitDirection);
   const before = value.slice(0, selectionStart);
   const after = value.slice(selectionEnd);
   let prefix = '';
@@ -344,11 +362,165 @@ export function insertSectionAtCursor(
     else if (before.endsWith('\n')) prefix = '\n';
     else prefix = '\n\n';
   }
-  const suffix = after.startsWith('\n') || after.length === 0 ? '\n' : '\n';
-  const insertion = `${prefix}[${cleanName}]${suffix}`;
+  const suffix = '\n';
+  const insertion = `${prefix}${header}${suffix}`;
   const nextValue = `${before}${insertion}${after}`;
   const caret = before.length + insertion.length;
   return { value: nextValue, selectionStart: caret, selectionEnd: caret };
+}
+
+export type ActiveSectionDirection = {
+  hasSection: boolean;
+  sectionName: string | null;
+  direction?: SectionDirection;
+  ltr: boolean;
+};
+
+type LocatedSectionHeader = {
+  lineStart: number;
+  lineEnd: number;
+  lineText: string;
+  name: string;
+  direction?: SectionDirection;
+};
+
+/**
+ * Cycles a section's explicit chord direction relative to the song's direction:
+ * unmarked -> opposite of song direction -> song direction -> unmarked.
+ */
+export function nextSectionDirection(
+  current: SectionDirection | undefined,
+  songDir: SectionDirection = 'rtl',
+): SectionDirection | undefined {
+  const opposite: SectionDirection = songDir === 'rtl' ? 'ltr' : 'rtl';
+  if (current === undefined) return opposite;
+  if (current === opposite) return songDir;
+  return undefined;
+}
+
+function findSectionHeaderAtOrBeforeCursor(
+  value: string,
+  selectionStart: number,
+): LocatedSectionHeader | null {
+  const clamped = Math.max(0, Math.min(value.length, selectionStart));
+  const lines = value.split('\n');
+  let offset = 0;
+  let cursorLine = 0;
+  const starts: number[] = new Array(lines.length);
+  for (let index = 0; index < lines.length; index += 1) {
+    starts[index] = offset;
+    const end = offset + lines[index].length;
+    if (clamped >= offset && clamped <= end) {
+      cursorLine = index;
+    }
+    offset = end + 1;
+  }
+
+  for (let index = cursorLine; index >= 0; index -= 1) {
+    const lineText = lines[index];
+    const parsed = parseSectionHeader(lineText);
+    if (parsed && !isChordToken(parsed.name)) {
+      return {
+        lineStart: starts[index],
+        lineEnd: starts[index] + lineText.length,
+        lineText,
+        name: parsed.name,
+        direction: parsed.direction,
+      };
+    }
+  }
+  return null;
+}
+
+/** Reports the section header enclosing `selectionStart` and its explicit direction marker, if any. */
+export function getSectionDirectionAtCursor(value: string, selectionStart: number): ActiveSectionDirection {
+  const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
+  if (!found) return { hasSection: false, sectionName: null, ltr: false };
+  return {
+    hasSection: true,
+    sectionName: found.name,
+    ...(found.direction ? { direction: found.direction } : {}),
+    ltr: found.direction === 'ltr',
+  };
+}
+
+export const getSectionLtrAtCursor = getSectionDirectionAtCursor;
+
+/**
+ * Cycles the section header enclosing the cursor through explicit direction markers
+ * (`->`, `<-`, and unmarked) relative to `songDir`, keeping selection offsets aligned.
+ */
+export function toggleSectionDirectionAtCursor(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  songDir: SectionDirection = 'rtl',
+): TextEditResult {
+  const found = findSectionHeaderAtOrBeforeCursor(value, selectionStart);
+  if (!found) return { value, selectionStart, selectionEnd };
+
+  const nextDirection = nextSectionDirection(found.direction, songDir);
+  const nextHeader = formatSectionHeader(found.name, nextDirection);
+  const nextLine = found.lineText.replace(/\[[^\[\]]{1,80}\]/, nextHeader);
+  if (nextLine === found.lineText) return { value, selectionStart, selectionEnd };
+
+  const delta = nextLine.length - found.lineText.length;
+  const nextValue = `${value.slice(0, found.lineStart)}${nextLine}${value.slice(found.lineEnd)}`;
+  const adjustOffset = (pos: number): number => {
+    if (pos > found.lineEnd) return pos + delta;
+    if (pos >= found.lineStart) {
+      const bracketClose = found.lineStart + found.lineText.lastIndexOf(']');
+      if (pos >= bracketClose) return Math.max(found.lineStart, pos + delta);
+      return Math.min(pos, found.lineStart + nextLine.length);
+    }
+    return pos;
+  };
+  const nextStart = Math.max(0, Math.min(nextValue.length, adjustOffset(selectionStart)));
+  const nextEnd = Math.max(nextStart, Math.min(nextValue.length, adjustOffset(selectionEnd)));
+  return { value: nextValue, selectionStart: nextStart, selectionEnd: nextEnd };
+}
+
+export const toggleSectionLtrAtCursor = toggleSectionDirectionAtCursor;
+
+/**
+ * Detects whether an editor draft should edit and render right-to-left (Hebrew)
+ * or left-to-right. Ignores placeholder defaults ("Original"), chord-only rows,
+ * tablature lines, and Latin section header names so Hebrew songs flip to RTL
+ * immediately without waiting for Hebrew text to outnumber English scaffolding.
+ */
+export function draftDirection(
+  draft: Pick<SongDraft, 'title' | 'artist' | 'body'>,
+): SectionDirection {
+  const title = draft.title.trim();
+  const artist = draft.artist.trim();
+  const artistText = artist.toLowerCase() === 'original' ? '' : artist;
+  let hebrew = 0;
+  let latin = 0;
+  const countText = (text: string, includeLatin = true) => {
+    hebrew += text.match(/[\u0590-\u05ff]/g)?.length ?? 0;
+    if (includeLatin) latin += text.match(/[a-z]/gi)?.length ?? 0;
+  };
+  countText(title, true);
+  countText(artistText, true);
+
+  for (const rawLine of draft.body.replaceAll('\r', '').split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const header = parseSectionHeader(trimmed);
+    if (header && !isChordToken(header.name)) {
+      countText(header.name, false);
+      continue;
+    }
+    if (isTabStaffLine(rawLine) || isChordOnlyLine(rawLine)) continue;
+    const inline = parseInlineChordLine(rawLine);
+    if (inline) {
+      countText(inline.lyrics, true);
+      continue;
+    }
+    countText(rawLine, true);
+  }
+
+  return hebrew > latin ? 'rtl' : 'ltr';
 }
 
 function placeChordOnLine(line: string, column: number, token: string): string {
@@ -365,16 +537,44 @@ function placeChordOnLine(line: string, column: number, token: string): string {
   return `${before}${prefixSpace}${token}${suffixSpace}${after}`;
 }
 
+function placeChordOnRtlLine(
+  line: string,
+  targetCol: number,
+  token: string,
+  lyricLength: number,
+): string {
+  const col = Math.max(0, targetCol);
+  const width = Math.max(line.length, lyricLength, col + token.length);
+  const chars = [...line.padEnd(width, ' ')];
+  const leftClear = col === 0 || chars[col - 1] === ' ';
+  const rightClear = col + token.length >= width || chars[col + token.length] === ' ';
+  let slotClear = leftClear && rightClear;
+  for (let offset = 0; slotClear && offset < token.length; offset += 1) {
+    if (chars[col + offset] !== ' ') slotClear = false;
+  }
+  if (slotClear) {
+    for (let offset = 0; offset < token.length; offset += 1) {
+      chars[col + offset] = token[offset];
+    }
+    return chars.join('');
+  }
+  return placeChordOnLine(line.trimEnd(), col, token);
+}
+
 /**
  * Inserts a chord token in chord-over-lyrics format at the cursor.
  * Places the chord on the chord line directly above the current lyric column,
  * or directly at the cursor when already editing a blank or chord-only line.
+ * When `options.rtl` is true, mirrors the cursor column against the lyric line
+ * length so the chord aligns over the Hebrew character in both the right-aligned
+ * editor and the RTL song reader.
  */
 export function insertChordAtCursor(
   value: string,
   selectionStart: number,
   selectionEnd: number,
   chord: string,
+  options: { rtl?: boolean } = {},
 ): TextEditResult {
   const token = chord.trim();
   if (!token) return { value, selectionStart, selectionEnd };
@@ -396,12 +596,17 @@ export function insertChordAtCursor(
     return { value: nextValue, selectionStart: caret, selectionEnd: caret };
   }
 
+  const rtl = Boolean(options.rtl);
+  const targetCol = rtl ? Math.max(0, currentLine.length - column - token.length) : column;
+
   if (lineStart > 0) {
     const prevEnd = lineStart - 1;
     const prevStart = value.lastIndexOf('\n', Math.max(0, prevEnd - 1)) + 1;
     const prevLine = value.slice(prevStart, prevEnd);
     if (isChordOnlyLine(prevLine)) {
-      const updatedPrev = placeChordOnLine(prevLine, column, token);
+      const updatedPrev = rtl
+        ? placeChordOnRtlLine(prevLine, targetCol, token, currentLine.length)
+        : placeChordOnLine(prevLine, targetCol, token);
       const delta = updatedPrev.length - prevLine.length;
       const nextValue = `${value.slice(0, prevStart)}${updatedPrev}${value.slice(prevEnd)}`;
       return {
@@ -412,7 +617,8 @@ export function insertChordAtCursor(
     }
   }
 
-  const chordRow = `${' '.repeat(column)}${token}\n`;
+  const trailingSpaces = rtl ? Math.max(0, currentLine.length - targetCol - token.length) : 0;
+  const chordRow = `${' '.repeat(targetCol)}${token}${' '.repeat(trailingSpaces)}\n`;
   const nextValue = `${value.slice(0, lineStart)}${chordRow}${value.slice(lineStart)}`;
   return {
     value: nextValue,
@@ -626,7 +832,7 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
   const hasLyricsOrChords = sections.some((section) =>
     section.lines.some((line) => line.type === 'lyrics' || line.type === 'chords'),
   );
-  const direction = songDirection({ id: 'draft', title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
     title,
@@ -639,6 +845,8 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
     status,
     ...(draft.body ? { raw_content: draft.body } : {}),
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : {}),
     sections,
   };
 }
@@ -676,22 +884,26 @@ function editorLineText(line: Line): string[] {
 
 /**
  * Reconstructs editor body text for a song. Editor-authored raw_content is
- * kept verbatim; provider markup in raw_content (e.g. UG [ch]/[tab] tags) is
- * not editor format, so those songs are rebuilt from parsed sections as
- * [Section] headers, chord-over-lyrics rows, and ASCII tab blocks.
+ * kept verbatim (with any missing ` ->` / ` <-` direction markers restored from
+ * `section.direction` or legacy `section.ltr`); provider markup in raw_content
+ * (e.g. UG [ch]/[tab] tags) is not editor format, so those songs are rebuilt
+ * from parsed sections as [Section] / [Section ->] / [Section <-] headers,
+ * chord-over-lyrics rows, and ASCII tab blocks.
  */
 export function editorBodyFromSong(song: Song): string {
   const raw = typeof song.raw_content === 'string' ? song.raw_content : undefined;
-  if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) return raw;
-  if (song.sections?.length) {
-    const sections = song.sections;
+  if (raw !== undefined && !PROVIDER_MARKUP_PATTERN.test(raw)) {
+    return applySectionDirectionMarkersToRaw(raw, song.sections ?? []);
+  }
+  const sections = resolveSongSections(song);
+  if (sections.length) {
     return sections
       .map((section, index) => {
         const bodyLines = section.lines.flatMap(editorLineText);
         if (isInfoSection(section, index, sections) || !section.name.trim()) {
           return bodyLines.join('\n');
         }
-        return [`[${section.name}]`, ...bodyLines].join('\n');
+        return [formatSectionHeader(section.name, sectionDirection(section)), ...bodyLines].join('\n');
       })
       .join('\n\n');
   }
@@ -710,6 +922,8 @@ export function draftFromSong(song: Song): SongDraft {
     bpm: song.bpm != null ? String(song.bpm) : '',
     tuning: song.tuning ?? '',
     body,
+    ...(song.album_cover_url?.startsWith('data:image/') ? { coverImage: song.album_cover_url } : {}),
+    ...(song.strummings?.length ? { strummings: song.strummings.map((pattern) => ({ ...pattern, measures: [...pattern.measures] })) } : {}),
   };
 }
 
@@ -734,6 +948,8 @@ export function buildPersonalVersionSong(source: Song, draft: SongDraft): Song {
     user_owned: source.user_owned,
     status: source.status,
     raw_content: draft.body,
+    album_cover_url: input.album_cover_url ?? source.album_cover_url,
+    strummings: input.strummings ?? source.strummings,
     sections: input.sections,
   };
 }
@@ -748,7 +964,9 @@ export function draftsEqual(left: SongDraft, right: SongDraft): boolean {
     left.capo === right.capo &&
     left.bpm === right.bpm &&
     left.tuning === right.tuning &&
-    left.body === right.body
+    left.body === right.body &&
+    (left.coverImage ?? '') === (right.coverImage ?? '') &&
+    JSON.stringify(left.strummings ?? []) === JSON.stringify(right.strummings ?? [])
   );
 }
 
@@ -763,7 +981,7 @@ export function buildPreviewSong(draft: SongDraft): Song {
   const capo = Number.isInteger(parsedCapo) && parsedCapo > 0 && parsedCapo <= CAPO_MAX ? parsedCapo : undefined;
   const parsedBpm = draft.bpm.trim() ? Number(draft.bpm.trim()) : undefined;
   const bpm = parsedBpm !== undefined && Number.isInteger(parsedBpm) && parsedBpm >= 30 && parsedBpm <= 300 ? parsedBpm : undefined;
-  const direction = songDirection({ id: 'draft-preview', title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
     id: DRAFT_PREVIEW_SONG_ID,
@@ -774,6 +992,8 @@ export function buildPreviewSong(draft: SongDraft): Song {
     bpm,
     tuning,
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : {}),
     sections,
   };
 }
@@ -797,12 +1017,12 @@ export function buildDraftReaderSong(draft: SongDraft, sourceSong?: Song): Song 
     section.lines.some((line) => line.type === 'lyrics' || line.type === 'chords'),
   );
   const id = draft.id?.trim() || DRAFT_PREVIEW_SONG_ID;
-  const direction = songDirection({ id, title, artist, sections });
+  const direction = draftDirection(draft);
 
   return {
-    ...(sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),
     ...(sourceSong?.chord_shapes ? { chord_shapes: sourceSong.chord_shapes } : {}),
-    ...(sourceSong?.album_cover_url ? { album_cover_url: sourceSong.album_cover_url } : {}),
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : sourceSong?.album_cover_url ? { album_cover_url: sourceSong.album_cover_url } : {}),
     ...(sourceSong?.created_at ? { created_at: sourceSong.created_at } : {}),
     ...(sourceSong?.updated_at ? { updated_at: sourceSong.updated_at } : {}),
     id,
@@ -856,7 +1076,9 @@ export function isDraftEmpty(draft: SongDraft): boolean {
     draft.capo.trim() ||
     draft.bpm.trim() ||
     draft.tuning.trim() ||
-    draft.body.trim()
+    draft.body.trim() ||
+    draft.coverImage ||
+    (draft.strummings?.length ?? 0) > 0
   );
 }
 
@@ -883,6 +1105,10 @@ export function loadCreateSongDraft(storage: DraftStorage | undefined = defaultS
       bpm: typeof parsed.bpm === 'string' ? parsed.bpm : '',
       tuning: typeof parsed.tuning === 'string' ? parsed.tuning : '',
       body: typeof parsed.body === 'string' ? parsed.body : '',
+      ...(typeof parsed.coverImage === 'string' && parsed.coverImage.startsWith('data:image/')
+        ? { coverImage: parsed.coverImage }
+        : {}),
+      ...(Array.isArray(parsed.strummings) && parsed.strummings.length ? { strummings: parsed.strummings } : {}),
     };
     return isDraftEmpty(draft) ? null : draft;
   } catch {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadSongHistory, recordSong, saveSongHistory } from './songHistory';
+import { loadSongHistory, recordSong, removeSongFromHistory, saveSongHistory } from './songHistory';
 import type { Song } from './types';
 
 const song = (id: string, source_url?: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist', source_url });
@@ -30,5 +30,10 @@ describe('song history', () => {
   it('ignores malformed stored values', () => {
     expect(loadSongHistory({ getItem: () => '{bad json' })).toEqual([]);
     expect(loadSongHistory({ getItem: () => JSON.stringify([{ id: 'a' }, song('b')]) })).toEqual([song('b')]);
+  });
+
+  it('removes all history entries for a deleted song', () => {
+    const history = [song('a'), song('b'), song('a')];
+    expect(removeSongFromHistory(history, 'a')).toEqual([song('b')]);
   });
 });

@@ -1,3 +1,4 @@
+import { canonicalChordShapeName } from './music';
 import type { AccountPreferences, ArtistSongsResponse, CatalogPlaylist, CreateSongInput, Instrument, Playlist, PlaylistItem, SavedArtist, Song, Tab4uResult } from './types';
 const base = import.meta.env.VITE_AWS_API_BASE_URL?.replace(/\/$/, '');
 export const isDemo = !base || !(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || (import.meta.env.VITE_COGNITO_ISSUER && import.meta.env.VITE_COGNITO_CLIENT_ID));
@@ -204,6 +205,23 @@ export const api = {
     }
     return (await request<{ song: Song }>(`/songs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ song: input }) })).song;
   },
+  async deleteSong(id: string): Promise<void> {
+    if (isDemo) {
+      const data = getDemoLibrary();
+      const exists = (data.songs ?? []).some((item: Song) => item.id === id && item.user_owned);
+      if (!exists) throw new Error('Song not found.');
+      data.songs = (data.songs ?? []).filter((item: Song) => item.id !== id);
+      data.items = (data.items ?? []).filter((item: PlaylistItem) => item.song_id !== id);
+      saveDemoLibrary(data);
+      const personal = getDemoPersonalSongs();
+      if (Object.prototype.hasOwnProperty.call(personal, id)) {
+        delete personal[id];
+        if (typeof localStorage !== 'undefined') localStorage.setItem('chords.demo.personalSongs', JSON.stringify(personal));
+      }
+      return;
+    }
+    await request<void>(`/songs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
   async personalSong(id: string): Promise<Song | undefined> { if (isDemo) return getDemoPersonalSongs()[id]; return (await request<{song:Song | null}>(`/songs/${encodeURIComponent(id)}/personal`)).song ?? undefined; },
   async savePersonalSong(id: string, song: Song): Promise<Song> { if (isDemo) { const songs = getDemoPersonalSongs(); songs[id] = song; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return song; } return (await request<{song:Song}>(`/songs/${encodeURIComponent(id)}/personal`, { method:'PUT', body:JSON.stringify({song}) })).song; },
   async restoreOriginalSong(id: string): Promise<void> { if (isDemo) { const songs = getDemoPersonalSongs(); delete songs[id]; localStorage.setItem('chords.demo.personalSongs', JSON.stringify(songs)); return; } await request<void>(`/songs/${encodeURIComponent(id)}/personal`, { method:'DELETE' }); },
@@ -232,5 +250,5 @@ export const api = {
   async addSong(playlistId:string,songId:string,song?:Song, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();if(!d.items.some((x:{playlist_id:string;song_id:string})=>x.playlist_id===playlistId&&x.song_id===songId)){d.items.push({playlist_id:playlistId,song_id:songId});if(!d.songs.some((x:Song)=>x.id===songId))d.songs.push(song ?? demoSongs.find(item => item.id === songId) ?? demoSong);saveDemoLibrary(d);}return;} const external = song?.search_source === 'tab4u' || song?.search_source === 'ultimate-guitar'; return request(`/playlists/${encodeURIComponent(playlistId)}/songs/${encodeURIComponent(songId)}${ownerQuery(ownerId,shareId)}`,{method:'PUT',body:external && song ? JSON.stringify({song:{title:song.title,artist:song.artist,source_url:song.source_url,search_source:song.search_source}}) : undefined}); },
   async removeSong(playlistId:string,songId:string, ownerId?:string, shareId?:string) { if(isDemo){const d=getDemoLibrary();d.items=d.items.filter((x:{playlist_id:string;song_id:string})=>x.playlist_id!==playlistId||x.song_id!==songId);saveDemoLibrary(d);return;} return request(`/playlists/${encodeURIComponent(playlistId)}/songs/${encodeURIComponent(songId)}${ownerQuery(ownerId,shareId)}`,{method:'DELETE'}); },
   async reorderPlaylist(playlistId:string, songIds:string[], revision?:number, ownerId?:string, shareId?:string) { if (isDemo) { const d = getDemoLibrary(); d.items = d.items.map((item: PlaylistItem) => item.playlist_id === playlistId ? { ...item, order: songIds.indexOf(item.song_id) } : item); const playlist = d.playlists.find((item: Playlist) => item.id === playlistId); if (playlist) playlist.revision = (playlist.revision ?? 0) + 1; saveDemoLibrary(d); return playlist; } return request<Playlist>(`/playlists/${encodeURIComponent(playlistId)}/order${ownerQuery(ownerId,shareId)}`, { method: 'PUT', body: JSON.stringify({ song_ids: songIds, ...(revision == null ? {} : { revision }) }) }); },
-  async shapes(chord:string, tuning?: string, sourceUrl?: string, instrument?: Instrument) { if(isDemo) return []; const query = new URLSearchParams({ chord_name: chord }); if (tuning) query.set('tuning', tuning); if (sourceUrl) query.set('source_url', sourceUrl); if (instrument) query.set('instrument', instrument); return (await request<{shapes:unknown[]}>(`/chord-shapes?${query}`)).shapes; }
+  async shapes(chord:string, tuning?: string, sourceUrl?: string, instrument?: Instrument) { if(isDemo) return []; const query = new URLSearchParams({ chord_name: canonicalChordShapeName(chord) }); if (tuning) query.set('tuning', tuning); if (sourceUrl) query.set('source_url', sourceUrl); if (instrument) query.set('instrument', instrument); return (await request<{shapes:unknown[]}>(`/chord-shapes?${query}`)).shapes; }
 };

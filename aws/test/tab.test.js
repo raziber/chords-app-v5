@@ -122,3 +122,16 @@ test("chord-bearing tab blocks still keep chord lines and structure the staff", 
   assert.deepEqual(tab.chords.map((chord) => chord.chord), ["C", "G"]);
   assert.equal(tab.staff.strings[0].marks[0].text, "0");
 });
+
+test("attaches plain-text half-diminished and variant chord lines above a staff", () => {
+  const lines = structureTabLines([
+    { type: "lyrics", text: "   F#m7-5    F#ø7    B7#5" },
+    ...sweetChildIntro.map((text) => ({ type: "lyrics", text })),
+  ]);
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0].chords, [
+    { chord: "F#m7-5", position: 3 },
+    { chord: "F#ø7", position: 13 },
+    { chord: "B7#5", position: 21 },
+  ]);
+});

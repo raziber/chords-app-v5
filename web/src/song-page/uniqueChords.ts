@@ -1,5 +1,5 @@
-/** Collects the distinct sounding chord names used on a song sheet. */
-import { transposeChord } from '../music';
+/** Collects the distinct canonical sounding chord names used on a song sheet. */
+import { displayChordName } from '../music';
 import type { Song } from '../types';
 
 export type UniqueSongChord = {
@@ -19,7 +19,7 @@ export function uniqueSongChordEntries(
   for (const section of song.sections ?? []) {
     for (const line of section.lines) {
       for (const chord of line.chords ?? []) {
-        const name = transposeChord(chord.chord, steps);
+        const name = displayChordName(chord.chord, steps);
         if (!name || seen.has(name)) continue;
         seen.add(name);
         entries.push({ name, sourceChord: chord.chord });

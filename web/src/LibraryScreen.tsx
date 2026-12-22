@@ -3,6 +3,7 @@ import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api } from './api';
+import { ArtistCover } from './ArtistCover';
 import { likedSongIds, likedSourcesForSong } from './likedSongs';
 import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy, transferPlaylistSongs } from './playlistMutations';
@@ -10,6 +11,7 @@ import { groupSongResults, songGroupKey } from './SearchScreen';
 import { movePlaylistGroupKey, serializePlaylistGroupOrder } from './playlistOrder';
 import { ActionMenu, SongActionsMenu } from './SongActionsMenu';
 import { SongCard } from './SongCard';
+import { SwipeableSongRow } from './SwipeableSongRow';
 import { useSongListView } from './songListView';
 import type { Playlist, PlaylistItem, SavedArtist, Song } from './types';
 import './search-library.css';
@@ -17,7 +19,7 @@ import './playlist-bulk.css';
 import './playlist-description.css';
 
 type LibraryData = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
-type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openDraft?: (song: Song) => void; openDraftInReader?: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
+type LibraryScreenProps = { data: LibraryData; refresh: () => void | Promise<void>; openSong: (song: Song, fallback?: Song[], source?: string) => void; openDraft?: (song: Song) => void; openDraftInReader?: (song: Song) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; onDeleteSong?: (song: Song) => void; onEditSong?: (song: Song) => void; selectedPlaylistId?: string; sharedPlaylistId?: string; openPlaylist: (playlistId: string) => void; openSharedPlaylist?: (shareId: string) => void; closePlaylist: () => void };
 const likedPlaylist: Playlist = { id: 'liked', name: 'Liked Songs', description: '', kind: 'liked' };
 
 /** Resolves which playlist management controls are available in a personal or shared view. */
@@ -28,7 +30,7 @@ export function playlistManagementAccess(playlist: Playlist, shared: boolean) {
   };
 }
 
-export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, openDraftInReader = openSong, openArtist, addToQueue, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
+export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, openDraftInReader = openSong, openArtist, addToQueue, onDeleteSong = () => undefined, onEditSong, selectedPlaylistId, sharedPlaylistId, openPlaylist, openSharedPlaylist = () => undefined, closePlaylist }: LibraryScreenProps) {
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; playlist: Playlist }>();
   const [sharing, setSharing] = useState<Playlist>();
   const [sharedData, setSharedData] = useState<LibraryData>();
@@ -126,6 +128,19 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
     });
   };
 
+  const deleteUserSong = (song: Song) => {
+    const isDraftSong = song.status === 'draft';
+    const label = song.title || (isDraftSong ? 'Untitled draft' : 'Untitled');
+    const prompt = isDraftSong
+      ? `Delete draft “${label}”? This cannot be undone.`
+      : `Delete “${label}”? It will also be removed from your playlists. This cannot be undone.`;
+    if (!window.confirm(prompt)) return;
+    void run(async () => {
+      await api.deleteSong(song.id);
+      onDeleteSong(song);
+    });
+  };
+
   const removeSavedPlaylist = (playlist: Playlist) => void run(async () => {
     if (!playlist.share_id) throw new Error('This saved playlist has no share link.');
     await api.removeSavedPlaylist(playlist.share_id);
@@ -143,7 +158,7 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
   ) : <div className="library-screen">
     <div className="page-title"><h1>Library</h1><button type="button" className="pill" onClick={() => setDialog({ mode: 'create' })}>+ Playlist</button></div>
     {error && <ErrorMessage message={error} />}
-    {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" onClick={() => openArtist(artist.name)}>{artist.name}</button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
+    {(data.artists?.length ?? 0) > 0 && <section aria-labelledby="saved-artists-title"><div className="section-head"><h2 id="saved-artists-title">Saved artists</h2></div><ul>{data.artists!.map(artist => <li key={artist.key}><button type="button" className="saved-artist-open" onClick={() => openArtist(artist.name)}><ArtistCover artist={artist.name} className="saved-artist-avatar" /><span>{artist.name}</span></button><button type="button" disabled={pending} aria-label={`Remove ${artist.name} from saved artists`} onClick={() => void run(async () => { await api.removeSavedArtist(artist.key); })}>Remove</button></li>)}</ul></section>}
     {createdSongCount > 0 && <section aria-labelledby="library-created-songs-title">
       <div className="section-head"><h2 id="library-created-songs-title">My songs</h2><i>{createdSongCount}</i></div>
       {draftUserSongs.length > 0 && <div className="library-song-group" aria-labelledby="library-drafts-title">
@@ -153,21 +168,32 @@ export function LibraryScreen({ data, refresh, openSong, openDraft = openSong, o
           return (
             <div key={song.id} className="library-song is-draft">
               <SongCard song={displaySong} openSong={() => openDraftInReader(song)} openArtist={openArtist} />
-              <button
-                type="button"
-                className="library-draft-edit"
-                aria-label={`Edit ${displaySong.title}`}
-                onClick={() => openDraft(song)}
-              >
-                Edit
-              </button>
+              <div className="library-draft-actions">
+                <button
+                  type="button"
+                  className="library-draft-edit"
+                  aria-label={`Edit ${displaySong.title}`}
+                  onClick={() => openDraft(song)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="library-draft-delete"
+                  disabled={pending}
+                  aria-label={`Delete ${displaySong.title}`}
+                  onClick={() => deleteUserSong(song)}
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           );
         })}</div>
       </div>}
       {publishedUserSongs.length > 0 && <div className="library-song-group">
         {draftUserSongs.length > 0 && <div className="library-subhead"><h3>Saved</h3><i>{publishedUserSongs.length}</i></div>}
-        <div className="song-list">{publishedUserSongs.map((song) => <div key={song.id} className="library-song"><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu" /></div>)}</div>
+        <div className="song-list">{publishedUserSongs.map((song) => <SwipeableSongRow key={song.id} className="library-song" onSwipeQueue={() => addToQueue(song)}><SongCard song={song} openSong={() => openSong(song, publishedUserSongs, 'My songs')} openArtist={openArtist} /><SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshCurrent} onError={setError} addToQueue={addToQueue} className="playlist-song-menu">{close => <>{onEditSong && <button type="button" className="song-action-edit" onClick={() => { close(); onEditSong(song); }}>Edit song</button>}<button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); deleteUserSong(song); }}>Delete song</button></>}</SongActionsMenu></SwipeableSongRow>)}</div>
       </div>}
     </section>}
     <section aria-labelledby="library-playlists-title"><div className="section-head"><h2 id="library-playlists-title">Playlists</h2></div>
@@ -280,8 +306,10 @@ function PlaylistDetail({ playlist, songs, shared, close, openSong, openArtist, 
 }
 
 function PlaylistSong({ playlist, song, groupKey, queue, otherVersions, openSong, openArtist, addToQueue, removeSong, pending, playlists, refreshLibrary, onError, selecting, selected, toggleSelected, reorderEnabled, dragSource, dragTarget, dragTargetAfter, onDragStart, onDragEnd, onDragOver, index, count, moveGroup }: { playlist: Playlist; song: Song; groupKey: string; queue: Song[]; otherVersions: Song[]; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; removeSong: (playlistId: string, song: Song) => void; pending: boolean; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selecting: boolean; selected: boolean; toggleSelected: () => void; reorderEnabled: boolean; dragSource: boolean; dragTarget: boolean; dragTargetAfter: boolean; onDragStart: () => void; onDragEnd: () => void; onDragOver: (after: boolean) => void; index: number; count: number; moveGroup: (from: number, to: number) => void }) {
-  return <div
+  return <SwipeableSongRow
     className={`library-song${selecting ? ' selecting' : ''}${reorderEnabled ? ' reordering' : ''}${dragSource ? ' drag-source' : ''}${dragTarget ? ` drag-target insert-${dragTargetAfter ? 'after' : 'before'}` : ''}`}
+    onSwipeQueue={() => addToQueue(song)}
+    disabled={selecting || reorderEnabled}
     draggable={reorderEnabled && !pending}
     onDragStart={event => { event.dataTransfer.setData('text/plain', groupKey); onDragStart(); }}
     onDragEnd={onDragEnd}
@@ -296,7 +324,7 @@ function PlaylistSong({ playlist, song, groupKey, queue, otherVersions, openSong
     {selecting && <input className="bulk-song-select" type="checkbox" checked={selected} onChange={toggleSelected} aria-label={`Select ${song.title}`}/>}
     <SongCard song={song} openSong={() => selecting ? toggleSelected() : openSong(song, queue, playlist.name)} openArtist={openArtist}/>
     {!selecting && !reorderEnabled && <SongActionsMenu song={song} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} addToQueue={addToQueue} otherVersions={otherVersions} openVersion={openSong} className="playlist-song-menu">{close => playlist.can_edit === false ? null : <button type="button" className="danger song-action-remove" disabled={pending} onClick={() => { close(); removeSong(playlist.id, song); }}>Remove from playlist</button>}</SongActionsMenu>}
-  </div>;
+  </SwipeableSongRow>;
 }
 
 function PlaylistSharingDialog({ playlist, close, save, openShared }: { playlist: Playlist; close: () => void; save: (settings: { visibility: 'private' | 'link' | 'public'; edit_permission: 'owner' | 'whitelist' | 'link' | 'anyone'; editor_ids?: string[] }) => Promise<Playlist>; openShared: (shareId: string) => void }) {
