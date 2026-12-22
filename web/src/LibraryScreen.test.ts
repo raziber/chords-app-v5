@@ -22,6 +22,24 @@ const tunerCss: string = readFileSync(new URL('./tuner.css', import.meta.url), '
 const createCss: string = readFileSync(new URL('./create-song/create-song.css', import.meta.url), 'utf8');
 const libraryScreenSource: string = readFileSync(new URL('./LibraryScreen.tsx', import.meta.url), 'utf8');
 
+describe('my songs create entry', () => {
+  it('shows My songs with a New song button even when empty', () => {
+    const markup = renderToStaticMarkup(createElement(LibraryScreen, {
+      data: { playlists: [], items: [], songs: [] },
+      refresh: () => undefined,
+      openSong: () => undefined,
+      openArtist: () => undefined,
+      addToQueue: () => undefined,
+      onCreateSong: () => undefined,
+      openPlaylist: () => undefined,
+      closePlaylist: () => undefined,
+    }));
+    expect(markup).toContain('>My songs</h2>');
+    expect(markup).toContain('class="pill library-new-song"');
+    expect(markup).toContain('+ New song</button>');
+  });
+});
+
 describe('playlist management controls', () => {
   it('limits shared playlist controls to the permissions returned by the API', () => {
     const shared = { id: 'set', name: 'Set list', kind: 'user' as const, can_edit: true, is_owner: false };

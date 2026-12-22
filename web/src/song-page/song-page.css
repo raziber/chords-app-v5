@@ -41,9 +41,12 @@
 .ltr-arrow,.rtl-arrow{display:block;flex:0 0 auto;width:12px;height:10px;overflow:visible}
 .ltr-arrow path,.rtl-arrow path{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .song-lines{min-width:0;width:100%}
-.chorded-line{min-width:0;max-width:100%;overflow-x:auto}
+.chorded-line{min-width:0;max-width:100%;overflow-x:visible}
 .chorded-line .chords{height:var(--chord-font-size,15px);min-width:0;width:100%;overflow:visible}
-.chorded-line pre{max-width:100%;overflow-x:clip;overflow-y:visible;white-space:pre}
+/* Painted glyphs can run slightly wider than the measured wrap; let them use
+   the section padding instead of cutting off at the row edge. */
+.chorded-line pre{max-width:100%;overflow:visible;white-space:pre}
+.sheet .song-lines>pre{white-space:pre-wrap;overflow-wrap:anywhere}
 /* The lyric pre must not widen the row. Inter is slightly wider in the browser than the measured wrap, and that extra width was a scrollbar under every line. */
 .measured-chords{overflow-x:hidden}
 .measured-chords.has-wide-row{overflow-x:auto}
@@ -116,4 +119,17 @@
 @media(min-width:760px){
   .song-page-recommendations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;overflow:visible;scroll-snap-type:none}
   .song-page-recommendations>.artist-more{flex:none;scroll-snap-align:none;scroll-margin-inline-start:0}
+}
+
+/* Narrow screens: keep the sheet nearly edge to edge, with the section accent
+   line close to the edge and only a small gap before the content. */
+@media (max-width: 767px) {
+  .stage-shell { --song-page-padding: 4px; }
+  .song-page-body { padding-inline: 4px; }
+  .sheet { padding-inline: 0; }
+  .sheet section.song-section { padding-inline: 6px 4px; }
+  .sheet section.song-section--chorus { padding-inline-start: 5px; }
+  .sheet section.song-section--info { padding-inline: 0; }
+  .song-info-summary, .song-info-body { padding-inline: 6px; }
+  .song-chord-strip { margin-inline: 10px; }
 }

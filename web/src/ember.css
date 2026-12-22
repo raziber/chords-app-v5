@@ -1798,6 +1798,7 @@ main .nav > button {
 
 @media (max-width: 767px) {
   main .nav .nav-brand,
+  main .nav > button.nav-item-create,
   main:has(.song-page-layout) .nav {
     display: none;
   }
@@ -1817,8 +1818,25 @@ main .nav > button {
     padding-right: 0;
   }
 
+  /* The sheet runs nearly edge to edge: the section accent line sits 4px
+     from the screen edge and lyrics start 6px after it. The hero, chord
+     strip, and strumming row align with the lyrics instead. */
   main:has(.song-page-layout) .song-page-body {
-    padding-inline: 16px;
+    padding-inline: 4px;
+  }
+
+  main:has(.song-page-layout) .sheet section.song-section {
+    padding-inline: 6px 4px;
+  }
+
+  main:has(.song-page-layout) .sheet section.song-section--chorus {
+    padding-inline-start: 5px;
+  }
+
+  main:has(.song-page-layout) .song-page-hero,
+  main:has(.song-page-layout) .song-chord-strip,
+  main:has(.song-page-layout) .song-strumming-section {
+    margin-inline: 10px;
   }
 
   main:has(.song-page-layout) .song-page-header {
@@ -2985,4 +3003,11 @@ header.app-header::before {
   .song-page-hero--body h1 {
     font-size: 20px;
   }
+}
+
+.library-screen .section-head .library-new-song {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-weight: 700;
 }

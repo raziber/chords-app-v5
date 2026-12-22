@@ -101,6 +101,12 @@ describe('left navigation rail', () => {
     expect(mainSource).toContain("view === 'create'");
   });
 
+  it('hides Create from the mobile bottom bar but keeps it in the desktop sidebar', () => {
+    expect(mainSource).toContain("nav-item-create");
+    expect(emberCss).toMatch(/@media \(max-width: 767px\) \{[\s\S]*?main \.nav > button\.nav-item-create,[\s\S]*?display: none;/);
+    expect(emberCss.match(/nav-item-create/g)).toHaveLength(1);
+  });
+
   it('omits the removed active sheet button and its unused props and CSS', () => {
     expect(mainSource).not.toContain('nav-active-sheet');
     expect(mainSource).not.toContain('Active sheet');

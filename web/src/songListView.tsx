@@ -5,7 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Song, SongSource } from './types';
 import './song-list-view.css';
 
-export type SongSort = 'default' | 'title' | 'artist' | 'key' | 'bpm';
+export type SongSort = 'default' | 'title' | 'artist' | 'key' | 'bpm' | 'popularity';
+export type SongSortDirection = 'asc' | 'desc';
+/** Popularity reads most-voted first; the other sorts start ascending. */
+export const naturalSortDirection = (sort: SongSort): SongSortDirection => sort === 'popularity' ? 'desc' : 'asc';
 export type SongFilters = { search: string; artist: string; key: string; tuning: string; source: string; type: string };
 
 export const EMPTY_SONG_FILTERS: SongFilters = { search: '', artist: '', key: '', tuning: '', source: '', type: '' };
@@ -17,14 +20,15 @@ const sourcesOf = (song: Song): SongSource[] => song.source_attributions?.length
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const normalized = (value?: string) => value?.trim().replace(/\s+/g, ' ').toLocaleLowerCase() ?? '';
 
-function compareOptional(left: string | number | undefined, right: string | number | undefined): number {
+function compareOptional(left: string | number | undefined, right: string | number | undefined, direction: SongSortDirection = 'asc'): number {
   const leftMissing = left == null || left === '', rightMissing = right == null || right === '';
   if (leftMissing || rightMissing) return Number(leftMissing) - Number(rightMissing);
-  return typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left), String(right));
+  const order = typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left), String(right));
+  return direction === 'desc' ? -order : order;
 }
 
 /** Returns a new visible list when controls are active and the original array for the default view. */
-export function filterAndSortSongs(songs: Song[], sort: SongSort, filters: SongFilters): Song[] {
+export function filterAndSortSongs(songs: Song[], sort: SongSort, filters: SongFilters, direction: SongSortDirection = naturalSortDirection(sort)): Song[] {
   const filtered = songs.filter(song =>
     (!filters.search || normalized(`${song.title} ${song.artist}`).includes(normalized(filters.search)))
     && (!filters.artist || normalized(song.artist) === normalized(filters.artist))
@@ -34,10 +38,11 @@ export function filterAndSortSongs(songs: Song[], sort: SongSort, filters: SongF
     && (!filters.type || normalized(song.type) === normalized(filters.type)));
   if (sort === 'default') return filtered.length === songs.length ? songs : filtered;
   return [...filtered].sort((left, right) => {
-    if (sort === 'title') return compareOptional(left.title, right.title) || compareOptional(left.artist, right.artist);
-    if (sort === 'artist') return compareOptional(left.artist, right.artist) || compareOptional(left.title, right.title);
-    if (sort === 'key') return compareOptional(left.tonality, right.tonality) || compareOptional(left.title, right.title);
-    return compareOptional(left.bpm, right.bpm) || compareOptional(left.title, right.title);
+    if (sort === 'title') return compareOptional(left.title, right.title, direction) || compareOptional(left.artist, right.artist);
+    if (sort === 'artist') return compareOptional(left.artist, right.artist, direction) || compareOptional(left.title, right.title);
+    if (sort === 'key') return compareOptional(left.tonality, right.tonality, direction) || compareOptional(left.title, right.title);
+    if (sort === 'popularity') return compareOptional(left.votes, right.votes, direction) || compareOptional(left.title, right.title);
+    return compareOptional(left.bpm, right.bpm, direction) || compareOptional(left.title, right.title);
   });
 }
 
@@ -61,7 +66,7 @@ export function availableSongFilters(songs: Song[]) {
   };
 }
 
-export function SongListControls({ songs, sort, filters, defaultSortLabel, onSort, onFilters, searchable = true, showEmptyFilters = false }: { songs: Song[]; sort: SongSort; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort) => void; onFilters: (filters: SongFilters) => void; searchable?: boolean; showEmptyFilters?: boolean }) {
+export function SongListControls({ songs, sort, direction = naturalSortDirection(sort), filters, defaultSortLabel, onSort, onFilters, searchable = true, showEmptyFilters = false }: { songs: Song[]; sort: SongSort; direction?: SongSortDirection; filters: SongFilters; defaultSortLabel: string; onSort: (sort: SongSort, direction: SongSortDirection) => void; onFilters: (filters: SongFilters) => void; searchable?: boolean; showEmptyFilters?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -94,7 +99,7 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
   return <section className="song-list-controls" aria-label="Song list controls">
     <div className="song-list-toolbar">
       {searchable && <div className="song-list-search-label"><SearchField className="song-list-search" label="Search in songs" placeholder="Title or artist" value={filters.search} onChange={value => filter('search', value)} clearLabel="Clear song search" /></div>}
-      <div className="song-list-sort" ref={sortRef}><button type="button" className="song-list-icon-button" aria-label="Sort songs" title="Sort" aria-expanded={sortOpen} aria-haspopup="menu" onClick={() => setSortOpen(!sortOpen)}><SortIcon /></button>{sortOpen && <div className="song-list-sort-menu" role="menu" aria-label="Sort songs">{([['default', defaultSortLabel], ['title', 'Title A\u2013Z'], ...(options.artists.length > 1 ? [['artist', 'Artist A\u2013Z']] : []), ...(options.keys.length > 1 ? [['key', 'Key A\u2013Z']] : []), ...(bpmCount > 1 ? [['bpm', 'BPM low\u2013high']] : [])] as [SongSort, string][]).map(([value, label]) => <button type="button" key={value} role="menuitemradio" aria-checked={sort === value} className={sort === value ? 'is-active' : undefined} onClick={() => { onSort(value); setSortOpen(false); }}>{label}</button>)}</div>}</div>
+      <div className="song-list-sort" ref={sortRef}><button type="button" className="song-list-icon-button" aria-label="Sort songs" title="Sort" aria-expanded={sortOpen} aria-haspopup="menu" onClick={() => setSortOpen(!sortOpen)}><SortIcon /></button>{sortOpen && <div className="song-list-sort-menu" role="menu" aria-label="Sort songs">{([['default', defaultSortLabel], ['title', direction === 'desc' && sort === 'title' ? 'Title Z\u2013A' : 'Title A\u2013Z'], ...(options.artists.length > 1 ? [['artist', direction === 'desc' && sort === 'artist' ? 'Artist Z\u2013A' : 'Artist A\u2013Z']] : []), ...(options.keys.length > 1 ? [['key', direction === 'desc' && sort === 'key' ? 'Key Z\u2013A' : 'Key A\u2013Z']] : []), ...(bpmCount > 1 ? [['bpm', direction === 'desc' && sort === 'bpm' ? 'BPM high\u2013low' : 'BPM low\u2013high']] : []), ['popularity', direction === 'asc' && sort === 'popularity' ? 'Popularity (least votes)' : 'Popularity (most votes)']] as [SongSort, string][]).map(([value, label]) => <button type="button" key={value} role="menuitemradio" aria-checked={sort === value} className={sort === value ? 'is-active' : undefined} onClick={() => { onSort(value, value === sort ? direction : naturalSortDirection(value)); setSortOpen(false); }}>{label}</button>)}<button type="button" className="song-list-sort-flip" disabled={sort === 'default'} aria-label="Reverse sort direction" onClick={() => onSort(sort, direction === 'asc' ? 'desc' : 'asc')}><span aria-hidden="true">\u21c5</span> Reverse direction</button></div>}</div>
       {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <button type="button" className="song-list-filter-trigger" aria-label="Filters" title="Filters" aria-expanded={filtersOpen} aria-controls={filterPanelId} onClick={() => setFiltersOpen(!filtersOpen)}><FilterIcon />{activeFacets.length > 0 && <b>{activeFacets.length}</b>}</button>}
     </div>
     {(hasFilters || showEmptyFilters || activeFacets.length > 0) && <div id={filterPanelId} className="song-list-filter-panel" hidden={!filtersOpen}>
@@ -111,14 +116,16 @@ export function SongListControls({ songs, sort, filters, defaultSortLabel, onSor
 /** Owns temporary controls and resets them when the containing search, playlist, or artist changes. */
 export function useSongListView(songs: Song[], resetKey: string, defaultSortLabel: string, options: { searchable?: boolean; showEmptyFilters?: boolean } = {}) {
   const [sort, setSort] = useState<SongSort>('default');
+  const [direction, setDirection] = useState<SongSortDirection>('asc');
+  const changeSort = (next: SongSort, nextDirection: SongSortDirection) => { setSort(next); setDirection(nextDirection); };
   const [filters, setFilters] = useState<SongFilters>(EMPTY_SONG_FILTERS);
-  useEffect(() => { setSort('default'); setFilters(EMPTY_SONG_FILTERS); }, [resetKey]);
-  const visibleSongs = useMemo(() => filterAndSortSongs(songs, sort, filters), [songs, sort, filters]);
+  useEffect(() => { setSort('default'); setDirection('asc'); setFilters(EMPTY_SONG_FILTERS); }, [resetKey]);
+  const visibleSongs = useMemo(() => filterAndSortSongs(songs, sort, filters, direction), [songs, sort, filters]);
   const isFiltered = Object.values(filters).some(Boolean);
   return {
     songs: visibleSongs,
     isDefault: sort === 'default' && !isFiltered,
     isFiltered,
-    controls: <SongListControls songs={songs} sort={sort} filters={filters} defaultSortLabel={defaultSortLabel} onSort={setSort} onFilters={setFilters} searchable={options.searchable} showEmptyFilters={options.showEmptyFilters}/>,
+    controls: <SongListControls songs={songs} sort={sort} direction={direction} filters={filters} defaultSortLabel={defaultSortLabel} onSort={changeSort} onFilters={setFilters} searchable={options.searchable} showEmptyFilters={options.showEmptyFilters}/>,
   };
 }
