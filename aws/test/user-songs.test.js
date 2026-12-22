@@ -548,3 +548,33 @@ test("DELETE /songs/{songId} enforces authentication, partition ownership, and r
   ));
   assert.equal(unauthenticated.statusCode, 401);
 });
+
+test("POST /songs stores uploaded cover data URL and strumming patterns, rejecting invalid ones", async () => {
+  const repository = {
+    tables: { library: "Library" },
+    documentClient: { async send() { return {}; } },
+  };
+  const handler = createHandler(repository);
+  const cover = `data:image/jpeg;base64,${"A".repeat(400)}`;
+  const ok = await handler(request("POST", "/songs", {
+    song: {
+      ...validPayload,
+      album_cover_url: cover,
+      strummings: [{ part: "Chorus", denominator: 8, bpm: 96, is_triplet: false, measures: [3, 202, 1, 103, 1, 101, 2, 202] }],
+    },
+  }));
+  assert.equal(ok.statusCode, 201);
+  const { song } = JSON.parse(ok.body);
+  assert.equal(song.album_cover_url, cover);
+  assert.deepEqual(song.strummings[0].measures, [3, 202, 1, 103, 1, 101, 2, 202]);
+
+  const badCover = await handler(request("POST", "/songs", {
+    song: { ...validPayload, album_cover_url: "https://example.com/x.jpg" },
+  }));
+  assert.equal(badCover.statusCode, 400);
+
+  const badCode = await handler(request("POST", "/songs", {
+    song: { ...validPayload, strummings: [{ part: "Chorus", denominator: 8, bpm: 96, measures: [999] }] },
+  }));
+  assert.equal(badCode.statusCode, 400);
+});

@@ -23,6 +23,10 @@ import { uniqueSongChordEntries } from '../song-page/uniqueChords';
 import { DEFAULT_READER_DISPLAY_PREFERENCES, type ReaderDisplayPreferences } from '../readerDisplayPreferences';
 import type { SavedArtist, SectionDirection, Song } from '../types';
 import { ArtistCombobox } from './ArtistCombobox';
+import { SongCover } from '../SongCover';
+import { StrummingPatterns } from '../song-page/StrummingPatterns';
+import { prepareCoverImage } from './coverImage';
+import { StrummingEditor } from './StrummingEditor';
 import {
   canRedoHistory,
   canUndoHistory,
@@ -287,6 +291,17 @@ export function CreateSongScreen({
         delete next[key];
         return next;
       });
+    }
+  };
+
+  const handleCoverChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      updateField('coverImage', await prepareCoverImage(file));
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not use that cover image.');
     }
   };
 
@@ -886,6 +901,32 @@ export function CreateSongScreen({
             )}
           </div>
         </div>
+
+        {!personalMode && (
+          <div className="create-field create-cover-field">
+            <label htmlFor="create-song-cover">Cover image</label>
+            <div className="create-cover-row">
+              <SongCover title={draft.title || 'Untitled song'} artist={draft.artist} url={draft.coverImage} />
+              <div className="create-cover-actions">
+                <label className="create-tool-btn create-cover-upload" htmlFor="create-song-cover">
+                  {draft.coverImage ? 'Replace cover' : 'Upload cover'}
+                </label>
+                <input
+                  id="create-song-cover"
+                  type="file"
+                  accept="image/*"
+                  className="create-cover-input"
+                  onChange={(event) => void handleCoverChange(event)}
+                />
+                {draft.coverImage && (
+                  <button type="button" className="create-tool-btn" onClick={() => updateField('coverImage', undefined)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="create-mobile-tabs" role="tablist" aria-label="Editor view">
@@ -1134,10 +1175,16 @@ export function CreateSongScreen({
               Monospace alignment preserved · Tab inserts spaces · Ctrl/Cmd+Z undo · Ctrl/Cmd+S saves draft
             </small>
           )}
+          <StrummingEditor
+            patterns={draft.strummings ?? []}
+            defaultBpm={Number(draft.bpm) || 120}
+            onChange={(strummings) => updateField('strummings', strummings)}
+          />
         </section>
 
         <section className="create-preview-pane" aria-label="Live song preview">
           <div className="create-preview-header" dir={previewDirection}>
+            <SongCover title={previewSong.title} artist={previewSong.artist} url={previewSong.album_cover_url} />
             <div className="create-preview-identity">
               <span className="create-preview-eyebrow" dir="ltr">LIVE PREVIEW</span>
               <h2>{previewSong.title}</h2>
@@ -1229,6 +1276,9 @@ export function CreateSongScreen({
               </div>
             )}
           </div>
+          {(previewSong.strummings?.length ?? 0) > 0 && (
+            <StrummingPatterns strummings={previewSong.strummings} songKey="create-preview" />
+          )}
         </section>
       </div>
     </div>

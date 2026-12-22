@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
-const MAX_SONG_BYTES = 300 * 1024;
+const MAX_SONG_BYTES = 380 * 1024;
+const MAX_COVER_DATA_URL_LENGTH = 180 * 1024;
+const MAX_STRUMMING_PATTERNS = 20;
+const VALID_STRUM_CODES = new Set([1, 2, 3, 101, 102, 103, 201, 202, 203, 1101]);
+const VALID_DENOMINATORS = new Set([4, 6, 8, 12, 16, 24, 32]);
 const MAX_TITLE_LENGTH = 200;
 const MAX_ARTIST_LENGTH = 200;
 const MAX_TONALITY_LENGTH = 20;
@@ -92,6 +96,40 @@ function validateSections(rawSections, { allowEmpty = false } = {}) {
   return sections;
 }
 
+/** Validates an optional uploaded cover stored as a capped image data URL. */
+function validateCoverImage(rawCover) {
+  if (rawCover == null || rawCover === "") return undefined;
+  if (typeof rawCover !== "string" || rawCover.length > MAX_COVER_DATA_URL_LENGTH ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawCover)) {
+    throw badRequest("cover image must be a jpeg, png, or webp image under the size limit");
+  }
+  return rawCover;
+}
+
+/** Validates optional user-authored strumming patterns using UG measure codes. */
+function validateStrummings(rawStrummings) {
+  if (rawStrummings == null) return undefined;
+  if (!Array.isArray(rawStrummings) || rawStrummings.length > MAX_STRUMMING_PATTERNS) {
+    throw badRequest(`strummings must be an array of at most ${MAX_STRUMMING_PATTERNS} patterns`);
+  }
+  if (rawStrummings.length === 0) return undefined;
+  return rawStrummings.map((pattern) => {
+    if (!pattern || typeof pattern !== "object" || Array.isArray(pattern)) {
+      throw badRequest("each strumming pattern must be an object");
+    }
+    const part = String(pattern.part ?? "").trim() || "Pattern";
+    if (part.length > 60) throw badRequest("strumming part name is too long");
+    const denominator = validateOptionalInteger(pattern.denominator, "denominator", 4, 32);
+    if (!VALID_DENOMINATORS.has(denominator)) throw badRequest("denominator is not supported");
+    const bpm = validateOptionalInteger(pattern.bpm, "bpm", 30, 300) ?? 120;
+    if (!Array.isArray(pattern.measures) || pattern.measures.length === 0 || pattern.measures.length > 128 ||
+        !pattern.measures.every((code) => VALID_STRUM_CODES.has(code))) {
+      throw badRequest("strumming measures contain an unsupported code");
+    }
+    return { part, denominator, bpm, is_triplet: pattern.is_triplet === true, measures: [...pattern.measures] };
+  });
+}
+
 /** Validates input and builds a user-owned song record scoped to the authenticated caller. */
 function buildUserSong(input, existing = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -123,6 +161,8 @@ function buildUserSong(input, existing = null) {
   }
   const rawContent = input.raw_content == null ? undefined : input.raw_content;
   const sections = validateSections(input.sections, { allowEmpty: isDraft });
+  const coverImage = validateCoverImage(input.album_cover_url);
+  const strummings = validateStrummings(input.strummings);
   if (isDraft && !title && !(rawContent && rawContent.trim()) && sections.length === 0) {
     throw badRequest("draft must include a title or song content");
   }
@@ -146,6 +186,8 @@ function buildUserSong(input, existing = null) {
     type,
     ...(sourceFont ? { source_font: sourceFont } : {}),
     ...(rawContent !== undefined ? { raw_content: rawContent } : {}),
+    ...(coverImage ? { album_cover_url: coverImage } : {}),
+    ...(strummings ? { strummings } : {}),
     sections,
     user_owned: true,
     status,
@@ -320,6 +362,7 @@ export function userSongSummaryDto(item) {
     capo: song.capo ?? null,
     tuning: song.tuning ?? null,
     bpm: song.bpm ?? null,
+    album_cover_url: song.album_cover_url ?? null,
     type: song.type ?? "Chords",
     user_owned: true,
     status,

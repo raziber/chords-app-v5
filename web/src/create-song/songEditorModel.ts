@@ -20,7 +20,7 @@ import {
   editableSongText,
   songDirection,
 } from '../song-page/songPageUtils';
-import type { Chord, CreateSongInput, Line, SectionDirection, Song, SongStatus } from '../types';
+import type { Chord, CreateSongInput, Line, SectionDirection, Song, SongStatus, StrummingPattern } from '../types';
 
 export type SongDraft = {
   id?: string;
@@ -31,6 +31,9 @@ export type SongDraft = {
   bpm: string;
   tuning: string;
   body: string;
+  /** Uploaded cover as a compressed image data URL; undefined uses the generative cover. */
+  coverImage?: string;
+  strummings?: StrummingPattern[];
 };
 
 export type DraftValidationErrors = {
@@ -842,6 +845,8 @@ export function buildCreateSongInput(draft: SongDraft, status: SongStatus = 'pub
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
     status,
     ...(draft.body ? { raw_content: draft.body } : {}),
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : {}),
     sections,
   };
 }
@@ -917,6 +922,8 @@ export function draftFromSong(song: Song): SongDraft {
     bpm: song.bpm != null ? String(song.bpm) : '',
     tuning: song.tuning ?? '',
     body,
+    ...(song.album_cover_url?.startsWith('data:image/') ? { coverImage: song.album_cover_url } : {}),
+    ...(song.strummings?.length ? { strummings: song.strummings.map((pattern) => ({ ...pattern, measures: [...pattern.measures] })) } : {}),
   };
 }
 
@@ -941,6 +948,8 @@ export function buildPersonalVersionSong(source: Song, draft: SongDraft): Song {
     user_owned: source.user_owned,
     status: source.status,
     raw_content: draft.body,
+    album_cover_url: input.album_cover_url ?? source.album_cover_url,
+    strummings: input.strummings ?? source.strummings,
     sections: input.sections,
   };
 }
@@ -955,7 +964,9 @@ export function draftsEqual(left: SongDraft, right: SongDraft): boolean {
     left.capo === right.capo &&
     left.bpm === right.bpm &&
     left.tuning === right.tuning &&
-    left.body === right.body
+    left.body === right.body &&
+    (left.coverImage ?? '') === (right.coverImage ?? '') &&
+    JSON.stringify(left.strummings ?? []) === JSON.stringify(right.strummings ?? [])
   );
 }
 
@@ -981,6 +992,8 @@ export function buildPreviewSong(draft: SongDraft): Song {
     bpm,
     tuning,
     source_font: direction === 'rtl' ? 'cousine' : 'roboto-mono',
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : {}),
     sections,
   };
 }
@@ -1007,9 +1020,9 @@ export function buildDraftReaderSong(draft: SongDraft, sourceSong?: Song): Song 
   const direction = draftDirection(draft);
 
   return {
-    ...(sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),
+    ...(draft.strummings?.length ? { strummings: draft.strummings } : sourceSong?.strummings ? { strummings: sourceSong.strummings } : {}),
     ...(sourceSong?.chord_shapes ? { chord_shapes: sourceSong.chord_shapes } : {}),
-    ...(sourceSong?.album_cover_url ? { album_cover_url: sourceSong.album_cover_url } : {}),
+    ...(draft.coverImage ? { album_cover_url: draft.coverImage } : sourceSong?.album_cover_url ? { album_cover_url: sourceSong.album_cover_url } : {}),
     ...(sourceSong?.created_at ? { created_at: sourceSong.created_at } : {}),
     ...(sourceSong?.updated_at ? { updated_at: sourceSong.updated_at } : {}),
     id,
@@ -1063,7 +1076,9 @@ export function isDraftEmpty(draft: SongDraft): boolean {
     draft.capo.trim() ||
     draft.bpm.trim() ||
     draft.tuning.trim() ||
-    draft.body.trim()
+    draft.body.trim() ||
+    draft.coverImage ||
+    (draft.strummings?.length ?? 0) > 0
   );
 }
 
@@ -1090,6 +1105,10 @@ export function loadCreateSongDraft(storage: DraftStorage | undefined = defaultS
       bpm: typeof parsed.bpm === 'string' ? parsed.bpm : '',
       tuning: typeof parsed.tuning === 'string' ? parsed.tuning : '',
       body: typeof parsed.body === 'string' ? parsed.body : '',
+      ...(typeof parsed.coverImage === 'string' && parsed.coverImage.startsWith('data:image/')
+        ? { coverImage: parsed.coverImage }
+        : {}),
+      ...(Array.isArray(parsed.strummings) && parsed.strummings.length ? { strummings: parsed.strummings } : {}),
     };
     return isDraftEmpty(draft) ? null : draft;
   } catch {

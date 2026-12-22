@@ -11,8 +11,8 @@ import { QueueFilledIcon } from './icons';
 
 export const SWIPE_LOCK_DISTANCE = 10;
 export const SWIPE_HORIZONTAL_RATIO = 1.25;
-export const SWIPE_THRESHOLD = 72;
-export const SWIPE_MAX_OFFSET = 116;
+export const SWIPE_THRESHOLD = 120;
+export const SWIPE_MAX_OFFSET = 164;
 
 export type SwipeIntent = 'undecided' | 'horizontal' | 'scroll';
 

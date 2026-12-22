@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CloseIcon, PlusIcon } from "../icons";
-import { lockPageScroll } from "../SongActionsMenu";
+import { lockPageScroll, shouldDismissSheetDrag } from "../SongActionsMenu";
 import { SongCover } from "../SongCover";
 import { queueEntryKey, type SongQueue } from "../songQueue";
 import type { Song } from "../types";
@@ -18,6 +18,8 @@ export const QUEUE_LONG_PRESS_MS = 320;
 export const QUEUE_LONG_PRESS_SLOP = 8;
 export const QUEUE_AUTOSCROLL_EDGE = 56;
 export const QUEUE_AUTOSCROLL_MAX_STEP = 12;
+/** Swipe-down distance on the sheet handle/header that closes the queue. */
+export const QUEUE_SHEET_DISMISS_DISTANCE = 80;
 
 export type QueueIndexedSong = { song: Song; index: number };
 
@@ -222,6 +224,8 @@ export function QueueSheet({
   const { nowPlaying, upNext, recentlyPlayed, minReorderIndex } =
     partitionQueueForDisplay(queue);
   const [closing, setClosing] = useState(false);
+  const [sheetDrag, setSheetDrag] = useState(0);
+  const sheetDragStart = useRef<number | null>(null);
   const [dragSource, setDragSource] = useState<QueueDragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<QueueDropTarget | null>(null);
   const [touchDrag, setTouchDrag] = useState<TouchDragVisual | null>(null);
@@ -250,6 +254,30 @@ export function QueueSheet({
     }
     setClosing(true);
     timer.current = setTimeout(afterClose, 200);
+  };
+
+  const startSheetDrag = (event: ReactPointerEvent) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    if ((event.target as HTMLElement).closest("button")) return;
+    sheetDragStart.current = event.clientY;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveSheetDrag = (event: ReactPointerEvent) => {
+    if (sheetDragStart.current === null) return;
+    setSheetDrag(Math.max(0, event.clientY - sheetDragStart.current));
+  };
+  const endSheetDrag = (event: ReactPointerEvent, cancelled = false) => {
+    if (sheetDragStart.current === null) return;
+    const distance = Math.max(0, event.clientY - sheetDragStart.current);
+    sheetDragStart.current = null;
+    setSheetDrag(0);
+    if (!cancelled && shouldDismissSheetDrag(distance)) dismiss();
+  };
+  const sheetDragHandlers = {
+    onPointerDown: startSheetDrag,
+    onPointerMove: moveSheetDrag,
+    onPointerUp: (event: ReactPointerEvent) => endSheetDrag(event),
+    onPointerCancel: (event: ReactPointerEvent) => endSheetDrag(event, true),
   };
 
   useEffect(() => {
@@ -556,7 +584,8 @@ export function QueueSheet({
       <section
         ref={sheet}
         tabIndex={-1}
-        className={`queue-sheet${touchDrag ? " is-touch-dragging" : ""}`}
+        className={`queue-sheet${touchDrag ? " is-touch-dragging" : ""}${sheetDrag > 0 ? " is-sheet-dragging" : ""}`}
+        style={sheetDrag > 0 ? { transform: `translateY(${sheetDrag}px)` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="queue-title"
@@ -568,8 +597,8 @@ export function QueueSheet({
           event.stopPropagation();
         }}
       >
-        <div className="queue-sheet-handle" aria-hidden="true" />
-        <header className="queue-header">
+        <div className="queue-sheet-handle" aria-hidden="true" {...sheetDragHandlers} />
+        <header className="queue-header" {...sheetDragHandlers}>
           <div className="queue-header-title">
             <h2 id="queue-title">Queue</h2>
             {subtitle && <span className="queue-source-label">{subtitle}</span>}

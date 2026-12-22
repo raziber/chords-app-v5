@@ -85,6 +85,8 @@
 }
 
 .queue-sheet-handle {
+  touch-action: none;
+  cursor: grab;
   width: 36px;
   height: 4px;
   margin: 10px auto 2px;
@@ -94,6 +96,9 @@
 }
 
 .queue-header {
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -111,6 +116,7 @@
 }
 
 .queue-header-title h2 {
+  background: transparent;
   margin: 0;
   color: var(--ink-bright, #f8fafc);
   font-size: 18px;
@@ -595,3 +601,6 @@
     animation: none !important;
   }
 }
+
+.queue-sheet.is-sheet-dragging { animation: none; transition: none; }
+.queue-sheet:not(.is-sheet-dragging) { transition: transform 180ms ease; }

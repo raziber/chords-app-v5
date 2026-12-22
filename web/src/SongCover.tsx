@@ -11,6 +11,8 @@ import './SongCover.css';
 
 export function validAlbumCoverUrl(value?: string): string | undefined {
   if (!value) return undefined;
+  // Uploaded covers for user-created songs are stored as capped image data URLs.
+  if (/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= 180 * 1024) return value;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined;

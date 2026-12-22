@@ -821,3 +821,28 @@
     scrollbar-gutter: stable;
   }
 }
+
+/* Uploaded cover + strumming pattern editor */
+.create-cover-row { display: flex; align-items: center; gap: 12px; }
+.create-cover-row .cover { width: 56px; height: 56px; flex: none; border-radius: 10px; overflow: hidden; }
+.create-cover-row .cover img { width: 100%; height: 100%; object-fit: cover; }
+.create-cover-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.create-cover-upload { cursor: pointer; }
+.create-cover-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.create-preview-header .cover { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; }
+.create-preview-header .cover img { width: 100%; height: 100%; object-fit: cover; }
+.strumming-editor { margin-top: 18px; display: grid; gap: 12px; }
+.strumming-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.strumming-editor-head h3 { margin: 0; font-size: 14px; }
+.strumming-editor-hint { margin: 0; color: var(--muted, #8e96a8); font-size: 13px; }
+.strumming-editor-pattern { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border-subtle, rgba(255,255,255,.08)); border-radius: 12px; }
+.strumming-editor-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.strumming-editor-controls label { display: grid; gap: 4px; font-size: 11px; color: var(--muted, #8e96a8); }
+.strumming-editor-controls input[type="text"] { min-width: 130px; }
+.strumming-editor-controls input[type="number"] { width: 72px; }
+.strumming-editor-check { display: flex !important; align-items: center; gap: 6px; padding-bottom: 8px; }
+.strumming-editor-remove { margin-left: auto; color: var(--muted, #8e96a8); }
+.strumming-editor-grid { display: grid; gap: 6px; }
+.strumming-editor-slot { min-height: 44px; border-radius: 8px; border: 1px solid var(--border-subtle, rgba(255,255,255,.1)); background: var(--surface, #14171f); color: var(--amber-accent, #e8a857); font-size: 17px; font-weight: 700; }
+.strumming-editor-slot.is-rest { color: var(--muted, #8e96a8); font-weight: 400; }
+.strumming-editor-slot:active { transform: scale(.96); }
