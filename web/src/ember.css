@@ -1818,8 +1818,25 @@ main .nav > button {
     padding-right: 0;
   }
 
+  /* The sheet runs nearly edge to edge: the section accent line sits 4px
+     from the screen edge and lyrics start 6px after it. The hero, chord
+     strip, and strumming row align with the lyrics instead. */
   main:has(.song-page-layout) .song-page-body {
-    padding-inline: 16px;
+    padding-inline: 4px;
+  }
+
+  main:has(.song-page-layout) .sheet section.song-section {
+    padding-inline: 6px 4px;
+  }
+
+  main:has(.song-page-layout) .sheet section.song-section--chorus {
+    padding-inline-start: 5px;
+  }
+
+  main:has(.song-page-layout) .song-page-hero,
+  main:has(.song-page-layout) .song-chord-strip,
+  main:has(.song-page-layout) .song-strumming-section {
+    margin-inline: 10px;
   }
 
   main:has(.song-page-layout) .song-page-header {

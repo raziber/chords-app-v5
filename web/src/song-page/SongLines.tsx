@@ -9,6 +9,15 @@ import { TabStaff } from "./TabStaff";
 import { prepareReaderLines } from "./tabParse";
 import type { ChordShape, Instrument, Line } from "../types";
 
+/**
+ * Width handed to the measured wrap. Painted glyphs can run a little wider
+ * than the font metrics, so rows wrap with a small reserve instead of
+ * filling the box exactly and clipping at the edge.
+ */
+export function readerLayoutWidth(containerWidth: number): number {
+  return Math.max(1, Math.floor(containerWidth * 0.98) - 2);
+}
+
 export function SongLines({
   lines,
   steps,
@@ -44,8 +53,8 @@ export function SongLines({
     const observer = new ResizeObserver(() => {
       const next = element.clientWidth;
       const fontSize = Number.parseFloat(getComputedStyle(element).fontSize) || lyricSize;
-      setWidth(next);
-      setColumns(Math.max(1, Math.floor(next / (fontSize * 0.61))));
+      setWidth(readerLayoutWidth(next));
+      setColumns(Math.max(1, Math.floor(readerLayoutWidth(next) / (fontSize * 0.61))));
     });
     observer.observe(element);
     return () => observer.disconnect();
