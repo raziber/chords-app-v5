@@ -5,6 +5,11 @@ import type { MetronomePresentation } from "../Metronome";
 import { notesInKey } from "../music";
 import type { Song } from "../types";
 
+/** Signed transpose amount shown beside the key, empty at the original key. */
+export function transposeStepsLabel(steps: number): string {
+  return steps === 0 ? "" : steps > 0 ? `+${steps}` : `${steps}`;
+}
+
 /** Compact font-size stepper rendered inside the song-page context menu. */
 export function SongFontSizeControl({
   lyricsSize,
@@ -127,6 +132,11 @@ export function SongHeader({
               <output aria-label={transposeLabel}>
                 {displayedKey ?? (steps > 0 ? `+${steps}` : steps)}
               </output>
+              {displayedKey && steps !== 0 && (
+                <span className="transpose-steps" aria-hidden="true">
+                  {transposeStepsLabel(steps)}
+                </span>
+              )}
             </button>
             <button
               type="button"

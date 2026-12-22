@@ -3,6 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { PlaylistPicker } from './PlaylistPicker';
 import { SongCover } from './SongCover';
 import type { Playlist, Song } from './types';
+import { lockPageScroll, shouldDismissSheetDrag } from './sheetDrag';
+
+export { lockPageScroll, shouldDismissSheetDrag };
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -11,16 +14,6 @@ type Interaction = { type: 'pointerdown'; inside: boolean } | { type: 'keydown';
 export function shouldDismissSongActionsMenu(interaction: Interaction): boolean {
   return interaction.type === 'pointerdown' ? !interaction.inside : interaction.key === 'Escape';
 }
-
-/** Locks the current page position while a mobile sheet is visible and restores it on dismissal. */
-export function lockPageScroll(body: HTMLElement, viewport: Pick<Window, 'scrollY' | 'scrollTo'>): () => void {
-  const previous = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width, overflow: body.style.overflow };
-  const scrollY = viewport.scrollY;
-  Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', width: '100%', overflow: 'hidden' });
-  return () => { Object.assign(body.style, previous); viewport.scrollTo(0, scrollY); };
-}
-
-export function shouldDismissSheetDrag(distance: number): boolean { return distance >= 80; }
 
 /** Keeps a right-opening desktop menu within the horizontal viewport. */
 export function desktopMenuOffset(left: number, width: number, viewportWidth: number): number {

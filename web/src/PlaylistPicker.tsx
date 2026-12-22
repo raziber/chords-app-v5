@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode
 import { api } from './api';
 import { closedPlaylistPicker, createPlaylistWithSong, matchingPlaylists, reducePlaylistPicker } from './playlistPickerLogic';
 import type { Playlist, Song } from './types';
+import { DialogBackdrop } from './DialogBackdrop';
 import './playlist-picker.css';
 
 type Props = {
@@ -21,6 +22,13 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const update = () => setMobile(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const available = playlists.filter(playlist => playlist.kind === 'user' && playlist.id !== 'liked');
   const matches = matchingPlaylists(available, query);
 
@@ -31,6 +39,7 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
       return;
     }
     const dismissOutside = (event: PointerEvent) => {
+      if (mobile && !inline) return;
       if (!container.current?.contains(event.target as Node)) dispatch('dismiss');
     };
     const dismissWithEscape = (event: KeyboardEvent) => {
@@ -42,7 +51,7 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
       document.removeEventListener('pointerdown', dismissOutside);
       document.removeEventListener('keydown', dismissWithEscape);
     };
-  }, [state.open]);
+  }, [state.open, mobile, inline]);
 
   const announce = (playlistName: string) => window.dispatchEvent(new CustomEvent('chords:playlist-added', { detail: playlistName }));
   const add = async (playlistId: string) => {
@@ -77,9 +86,7 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
     }
   };
 
-  return <div className={`playlist-picker${inline ? ' playlist-picker-inline' : ''}`} ref={container}>
-    <button className="playlist-picker-trigger" type="button" aria-label="Add to playlist" aria-haspopup="dialog" aria-expanded={state.open} onClick={() => dispatch('toggle')}>{trigger}</button>
-    {state.open && <div className="add-menu" role="dialog" aria-label="Add to playlist">
+  const menu = state.open ? <div className="add-menu" role="dialog" aria-modal={mobile && !inline ? true : undefined} aria-label="Add to playlist">
       {state.creating ? <form className="playlist-picker-form" onSubmit={create}>
         <label htmlFor={`new-playlist-name-${song.id}`}>New playlist name</label>
         <input id={`new-playlist-name-${song.id}`} autoFocus maxLength={80} value={name} onChange={event => setName(event.target.value)} />
@@ -91,6 +98,12 @@ export function PlaylistPicker({ song, playlists, onRefresh, onError, onSelectio
         {!available.length && <small>No playlists yet.</small>}
         <button type="button" className="playlist-picker-create" onClick={() => dispatch('start-create')}>+ Create new playlist</button>
       </>}
-    </div>}
+    </div> : null;
+
+  return <div className={`playlist-picker${inline ? ' playlist-picker-inline' : ''}`} ref={container}>
+    <button className="playlist-picker-trigger" type="button" aria-label="Add to playlist" aria-haspopup="dialog" aria-expanded={state.open} onClick={() => dispatch('toggle')}>{trigger}</button>
+    {menu && (mobile && !inline
+      ? <DialogBackdrop close={() => dispatch('dismiss')}>{menu}</DialogBackdrop>
+      : menu)}
   </div>;
 }

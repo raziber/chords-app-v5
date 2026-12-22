@@ -546,7 +546,7 @@ describe('song header transpose and key-notes controls', () => {
     const pill = pills[0] ?? '';
     expect(pill.match(/<button\b/g)).toHaveLength(3);
     expect(pill).toContain('aria-label="Transpose down"');
-    expect(pill).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="false"[^>]*aria-label="Notes in key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><\/button>/);
+    expect(pill).toMatch(/<button[^>]*class="transpose-key"[^>]*aria-expanded="false"[^>]*aria-label="Notes in key D"[^>]*><output aria-label="Transpose \+2 semitones">D<\/output><span class="transpose-steps" aria-hidden="true">\+2<\/span><\/button>/);
     expect(pill).toContain('aria-label="Transpose up"');
 
     expect(markup).not.toContain('key-meta-pill');
