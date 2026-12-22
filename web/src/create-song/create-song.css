@@ -949,3 +949,19 @@
 .strumming-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .strumming-remove { color: #ffb4aa; font-size: 13px; font-weight: 600; padding: 8px 4px; }
 .strumming-done { min-height: 40px; padding: 0 22px; border-radius: 999px; font-weight: 700; }
+
+@media (max-width: 767px) {
+  .strumming-dialog-backdrop {
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+  .strumming-dialog {
+    touch-action: none;
+  }
+  .strumming-dialog-close {
+    display: none;
+  }
+  .strumming-dialog input {
+    touch-action: pan-y;
+  }
+}
