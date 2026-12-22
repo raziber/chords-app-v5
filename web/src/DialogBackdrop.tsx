@@ -1,6 +1,6 @@
 /** Modal backdrop with shared keyboard, focus, scroll-lock, and mobile swipe-down dismissal. */
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { lockPageScroll, shouldDismissSheetDrag } from './sheetDrag';
+import { claimSheetDragTouch, lockPageScroll, shouldDismissSheetDrag } from './sheetDrag';
 
 /** Downward flick velocity (px/ms) that dismisses even on a short drag. */
 export const SHEET_FLICK_VELOCITY = 0.55;
@@ -56,6 +56,7 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
   const dragRef = useRef<Drag | null>(null);
   const closingRef = useRef(false);
   const suppressClickRef = useRef(false);
+  const dragMovedRef = useRef(false);
   const onClose = useRef(close);
   onClose.current = close;
   useEffect(() => {
@@ -75,7 +76,8 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
       else if (!event.shiftKey && (document.activeElement === last || !container?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => { document.removeEventListener('keydown', onKeyDown); unlock(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
+    const unclaimTouch = claimSheetDragTouch(container, () => dragMovedRef.current);
+    return () => { document.removeEventListener('keydown', onKeyDown); unclaimTouch(); unlock(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
   }, []);
 
   const sheet = () => root.current?.firstElementChild as HTMLElement | null;
@@ -98,6 +100,7 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     if (!window.matchMedia('(max-width: 767px)').matches) return;
     const node = sheet();
     if (!node || !node.contains(event.target as Node) || !isSheetDragTarget(event.target)) return;
+    dragMovedRef.current = false;
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -122,6 +125,7 @@ export function DialogBackdrop({ close, children, className = 'modal-backdrop' }
     drag.lastTime = event.timeStamp;
     const rawDelta = event.clientY - drag.startY;
     drag.moved = Math.max(drag.moved, Math.abs(rawDelta));
+    if (drag.moved > 10) dragMovedRef.current = true;
     const offset = sheetDragOffset(rawDelta, drag.startScrollTop);
     drag.distance = offset.distance;
     const node = sheet();
