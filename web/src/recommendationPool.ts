@@ -5,6 +5,13 @@ import type { PlaylistItem, Song } from './types';
 export type RecommendationPool = { songs: Song[]; items: PlaylistItem[]; partial: boolean };
 export const normalizedRecommendationArtist = (artist: string) => artist.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+let cachedPool: RecommendationPool | undefined;
+
+/** Last loaded pool, so a remounted Home starts blended instead of swapping songs in. */
+export function peekRecommendationPool(): RecommendationPool {
+  return cachedPool ?? { songs: [], items: [], partial: false };
+}
+
 /** Loads a bounded public catalog sample, prioritizing playlists containing the seed artists. */
 export async function loadRecommendationPool(seeds: Song[], signal: AbortSignal): Promise<RecommendationPool> {
   const { playlists } = await api.catalogPlaylists(signal);
@@ -23,5 +30,6 @@ export async function loadRecommendationPool(seeds: Song[], signal: AbortSignal)
     songs = mergeUniqueSongs(songs, page.value.songs);
     page.value.songs.forEach(song => items.push({ playlist_id: `catalog:${ordered[index].id}`, song_id: song.id }));
   });
-  return { songs, items, partial: pages.some(page => page.status === 'rejected') };
+  cachedPool = { songs, items, partial: pages.some(page => page.status === 'rejected') };
+  return cachedPool;
 }

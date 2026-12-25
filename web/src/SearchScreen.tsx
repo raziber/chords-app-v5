@@ -5,7 +5,8 @@ import { ArtistCover } from './ArtistCover';
 import { CatalogPlaylists } from './CatalogPlaylists';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { displayChordName } from './music';
-import { loadRecommendationPool, type RecommendationPool } from './recommendationPool';
+import { loadRecommendationPool, peekRecommendationPool, type RecommendationPool } from './recommendationPool';
+import { displayedHomeSuggestions, loadCachedHomeSuggestions, saveCachedHomeSuggestions } from './homeSuggestionsCache';
 import { buildHomeSuggestions } from './recommendations';
 import { loadSearchHistory, recordSearch, saveSearchHistory } from './searchHistory';
 import { mergeUniqueSongs, normalizedSourceUrl, songIdentity } from './songIdentity';
@@ -95,7 +96,8 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   const [results, setResults] = useState<Song[]>([]);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
-  const [suggestionPool, setSuggestionPool] = useState<RecommendationPool>({ songs: [], items: [], partial: false });
+  const [suggestionPool, setSuggestionPool] = useState<RecommendationPool>(peekRecommendationPool);
+  const [cachedSuggestions] = useState(loadCachedHomeSuggestions);
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
   const requestAbort = useRef<AbortController>(), paginationAbort = useRef<AbortController>();
 
@@ -187,6 +189,10 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     [history, librarySongs],
   );
   const suggestionSeedKey = suggestionSeeds.map(songIdentity).join('|');
+  // Cache key from local history only: it is known on first render, unlike the
+  // library, so the cached list matches immediately and never swaps in.
+  // The discovery preference changes the blend, so it is part of the key.
+  const historySeedKey = `${recommendationDiscovery}#${history.filter(item => item.status !== 'draft').slice(0, 3).map(songIdentity).join('|')}`;
   const suggestionSeedsRef = useRef<Song[]>(suggestionSeeds);
   suggestionSeedsRef.current = suggestionSeeds;
   const hasQuery = Boolean(query.trim());
@@ -204,7 +210,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   }, [suggestionSeedKey, hasQuery, hasSelectedPlaylist]);
 
   const showSongs = showHomeSongSection(query, results.length, isLoading || isSearchingLive, Boolean(error));
-  const suggestedSongs = useMemo(
+  const liveSuggestedSongs = useMemo(
     () =>
       buildHomeSuggestions({
         history,
@@ -216,6 +222,12 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
       }),
     [history, librarySongs, playlists, libraryItems, recommendationDiscovery, suggestionPool],
   );
+  // Show the last blended list instantly; fetches refresh the cache for the
+  // next visit instead of swapping the songs already on screen.
+  const suggestedSongs = displayedHomeSuggestions(cachedSuggestions, historySeedKey, liveSuggestedSongs);
+  useEffect(() => {
+    if (suggestionPool.songs.length > 0) saveCachedHomeSuggestions(historySeedKey, liveSuggestedSongs);
+  }, [historySeedKey, liveSuggestedSongs, suggestionPool]);
   const topGroup = visibleGroups[0];
   const matchingGroups = visibleGroups.slice(1);
   return <div className="search-screen home-stage stage-shell">
