@@ -3191,3 +3191,27 @@ main.has-now-playing {
     padding-bottom: 88px;
   }
 }
+
+.reader-home-fab {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .reader-home-fab {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    right: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 30;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 50%;
+    background: rgba(20, 22, 28, 0.92);
+    box-shadow: var(--floating-shadow);
+    color: var(--ink-bright);
+    font-size: 20px;
+  }
+}

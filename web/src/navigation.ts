@@ -125,3 +125,13 @@ export const entryFromState = (state: EntrySource, id: number): StackEntry => {
   const detail = Boolean(state.playlistId || state.sharedPlaylistId || state.catalogPlaylistId || state.editingDraft || state.editingSong || state.personalEditSong);
   return { id, view, ...(songId ? { songId } : {}), ...(detail ? { detail } : {}), ...(state.overlay ? { overlay: state.overlay } : {}) };
 };
+
+/** Opening a song from a plain reader replaces its entry so song-to-song hops stay one history step; drafts and queue overlays always push. */
+export const replacesReaderEntry = (current: StackEntry | undefined, draftMode: boolean) =>
+  Boolean(current && current.view === 'reader' && !current.overlay && !draftMode);
+
+/** Home from anywhere: stay on the home root, pop a whole chain to a home root below, otherwise replace the active entry. */
+export const planHomeNavigation = (stack: NavStack): { kind: 'stay' } | { kind: 'pop'; delta: number } | { kind: 'replace' } => {
+  const plan = planTabNavigation(stack, 'home');
+  return plan.kind === 'push' ? { kind: 'replace' } : plan;
+};

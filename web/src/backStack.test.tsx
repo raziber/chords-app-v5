@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 // @ts-expect-error Node types are intentionally not shipped with the browser app.
 import { readFileSync } from 'node:fs';
-import { createStack, currentEntry, entryFromState, moveToEntry, needsHomeSeed, nowPlayingVisible, planTabNavigation, pushEntry, readerEntryDelta, type StackEntry } from './navigation';
+import { createStack, currentEntry, entryFromState, moveToEntry, needsHomeSeed, nowPlayingVisible, planHomeNavigation, planTabNavigation, replaceEntry, replacesReaderEntry, pushEntry, readerEntryDelta, type StackEntry } from './navigation';
 import { NowPlaying } from './NowPlaying';
 
 const emberCss: string = readFileSync(new URL('./ember.css', import.meta.url), 'utf8');
@@ -116,5 +116,33 @@ describe('main wiring', () => {
     expect(mainSource).toContain("overlay: 'queue'");
     expect(mainSource).toContain('onClick={openQueue}');
     expect(mainSource).toContain('closeQueue(() => openQueueIndex(index))');
+  });
+});
+
+describe('reader chain collapse and home', () => {
+  it('replaces only a plain reader entry; drafts, overlays and non-reader push', () => {
+    expect(replacesReaderEntry(entry(2, 'reader', { songId: 'a' }), false)).toBe(true);
+    expect(replacesReaderEntry(entry(2, 'reader'), true)).toBe(false);
+    expect(replacesReaderEntry(entry(2, 'reader', { overlay: 'queue' }), false)).toBe(false);
+    expect(replacesReaderEntry(entry(1, 'home'), false)).toBe(false);
+    expect(replacesReaderEntry(undefined, false)).toBe(false);
+  });
+
+  it('keeps the origin one step below after repeated song replacement', () => {
+    let stack = pushEntry(stackOf([entry(1, 'home')]), entry(2, 'reader', { songId: 'a' }));
+    stack = replaceEntry(stack, entry(2, 'reader', { songId: 'b' }));
+    stack = replaceEntry(stack, entry(2, 'reader', { songId: 'c' }));
+    expect(stack.entries.map(item => item.id)).toEqual([1, 2]);
+    expect(currentEntry(stack)?.songId).toBe('c');
+  });
+
+  it('home pops the whole chain to a home root below', () => {
+    const stack = stackOf([entry(1, 'home'), entry(2, 'library'), entry(3, 'reader', { songId: 'a' })]);
+    expect(planHomeNavigation(stack)).toEqual({ kind: 'pop', delta: -2 });
+  });
+
+  it('home replaces the entry when no home root is below', () => {
+    expect(planHomeNavigation(stackOf([entry(1, 'library'), entry(2, 'reader', { songId: 'a' })]))).toEqual({ kind: 'replace' });
+    expect(planHomeNavigation(stackOf([entry(1, 'home')]))).toEqual({ kind: 'stay' });
   });
 });

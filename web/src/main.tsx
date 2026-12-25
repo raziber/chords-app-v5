@@ -23,7 +23,7 @@ import { loadRecommendationDiscovery, saveRecommendationDiscovery } from './reco
 import { TunerScreen } from './TunerScreen';
 import { TuningForkIcon } from './TuningForkIcon';
 import { NowPlaying } from './NowPlaying';
-import { catalogPlaylistHistoryState, createStack, currentEntry, entryFromState, initialViewFromLocation, moveToEntry, needsHomeSeed, nowPlayingVisible, planTabNavigation, playlistHistoryState, pushEntry, readerEntryDelta, type NavStack, type StackEntry, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop, type View } from './navigation';
+import { catalogPlaylistHistoryState, createStack, currentEntry, entryFromState, initialViewFromLocation, moveToEntry, needsHomeSeed, planHomeNavigation, replaceEntry, replacesReaderEntry, nowPlayingVisible, planTabNavigation, playlistHistoryState, pushEntry, readerEntryDelta, type NavStack, type StackEntry, sharedPlaylistHistoryState, sharedPlaylistIdFromLocation, scrollPageToTop, type View } from './navigation';
 import { useTransientNotice } from './notice';
 import { openSongWithCache, songCache, songReaderKey, songStubFromLoaded } from './songCache';
 import { chordShapeCache } from './song-page/chordShapeCache';
@@ -245,15 +245,16 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     };
   }, [refresh]);
   /** Saves the current viewport before changing the active browser-history entry. */
-  const changeRoute = (state: AppHistoryState, url: string, options?: { keepNotice?: boolean }) => {
+  const changeRoute = (state: AppHistoryState, url: string, options?: { keepNotice?: boolean; replace?: boolean }) => {
     if (!options?.keepNotice) { clearNotice(); clearPlaylistNotice(); }
     if (state.view !== 'reader') { songRequestId.current += 1; setSheetPending(false); }
     rememberScroll();
     pendingNavigationScroll.current = 0;
-    const navigationId = nextNavigationId.current++;
+    const replacing = Boolean(options?.replace) && currentEntry(navStack.current) !== undefined;
+    const navigationId = replacing ? currentEntry(navStack.current)!.id : nextNavigationId.current++;
     currentNavigationId.current = navigationId;
-    history.pushState({ ...state, navigationId }, '', url);
-    navStack.current = pushEntry(navStack.current, entryFromState(state, navigationId));
+    if (replacing) { history.replaceState({ ...state, navigationId }, '', url); navStack.current = replaceEntry(navStack.current, entryFromState(state, navigationId)); }
+    else { history.pushState({ ...state, navigationId }, '', url); navStack.current = pushEntry(navStack.current, entryFromState(state, navigationId)); }
     setQueueOpen(false);
     setNavigationSerial(current => current + 1);
   };
@@ -275,7 +276,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     setReaderDraftSource(undefined);
     setSheetPending(false);
     setView('reader');
-    changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song');
+    changeRoute({ view: 'reader', song: shown, originalSong: loaded }, '#song', { replace: replacesReaderEntry(currentEntry(navStack.current), Boolean(readerDraftMode)) });
   };
   const openSong = async (item: Song, fallbackSongs?: Song[], queueSource?: string) => {
     const requestId = ++songRequestId.current;
@@ -366,12 +367,12 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
   const setCreateDirty = useCallback((dirty: boolean) => { createDirtyRef.current = dirty; }, []);
   const canLeaveCurrentView = (next: View) => view !== 'create' || next === 'create' || !createDirtyRef.current || window.confirm('Leave song editor? Your draft stays saved on this device.');
   /** Tab taps never stack duplicates: the active root is a no-op and a root already below is returned to. */
-  const navigate = (next: View): boolean => {
+  const navigate = (next: View, replaceCurrent = false): boolean => {
     if (!canLeaveCurrentView(next)) return false;
-    const plan = planTabNavigation(navStack.current, next);
+    const plan = replaceCurrent && next === 'home' ? planHomeNavigation(navStack.current) : planTabNavigation(navStack.current, next);
     if (plan.kind === 'stay') { if (view !== next) { songRequestId.current += 1; setSheetPending(false); setView(next); } return true; }
     if (plan.kind === 'pop') { history.go(plan.delta); return true; }
-    setSong(undefined); setReaderDraftMode(undefined); setReaderDraftSource(undefined); setEditingDraft(undefined); setEditingSong(undefined); setPersonalEditSong(undefined); setPersonalOriginalSong(undefined); setCreateDraft(undefined); setCreateBaselineDraft(undefined); setLibraryPlaylistId(undefined); setSharedPlaylistId(undefined); setCatalogPlaylistId(undefined); setView(next); changeRoute({ view: next }, next === 'home' ? location.pathname : `#${next}`); return true;
+    setSong(undefined); setReaderDraftMode(undefined); setReaderDraftSource(undefined); setEditingDraft(undefined); setEditingSong(undefined); setPersonalEditSong(undefined); setPersonalOriginalSong(undefined); setCreateDraft(undefined); setCreateBaselineDraft(undefined); setLibraryPlaylistId(undefined); setSharedPlaylistId(undefined); setCatalogPlaylistId(undefined); setView(next); changeRoute({ view: next }, next === 'home' ? location.pathname : `#${next}`, { replace: replaceCurrent && next === 'home' }); return true;
   };
   const openDraft = async (item: Song) => {
     setNotice(undefined);
@@ -527,7 +528,8 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     setNotice(`Deleted “${deleted.title || (deleted.status === 'draft' ? 'Untitled draft' : 'song')}”.`);
   };
   const openArtist = (name: string) => { setArtist(name); setView('artist'); changeRoute({ view: 'artist', artist: name }, `#artist=${encodeURIComponent(name)}`); };
-  const goHomeFromLogo = () => { if (!navigate('home')) return; setSearchQuery(''); setSearchSession(current => current + 1); };
+  const goHome = () => navigate('home', true);
+  const goHomeFromLogo = () => { if (!goHome()) return; setSearchQuery(''); setSearchSession(current => current + 1); };
   const openPlaylist = (playlistId: string) => { setSharedPlaylistId(undefined); setLibraryPlaylistId(playlistId); setView('library'); changeRoute(playlistHistoryState(playlistId), '#library'); };
   const openSharedPlaylist = (shareId: string) => { setLibraryPlaylistId(undefined); setSharedPlaylistId(shareId); setView('library'); changeRoute(sharedPlaylistHistoryState(shareId), `#shared=${encodeURIComponent(shareId)}`); };
   const openCatalogPlaylist = (playlistId: string) => { setCatalogPlaylistId(playlistId); changeRoute(catalogPlaylistHistoryState(playlistId), '#playlist'); };
@@ -561,6 +563,7 @@ const [sharedPlaylistId, setSharedPlaylistId] = useState(() => sharedPlaylistIdF
     </section>
     {queueOpen && <QueueSheet queue={queue} move={index => closeQueue(() => openQueueIndex(index))} restore={index => closeQueue(() => openQueueHistoryIndex(index))} remove={removeQueueIndex} reorder={(from, to) => setQueue(current => reorderQueuedSong(current, from, to))} addFromHistory={addHistoryToQueue} clear={() => setQueue(current => clearQueue(current))} close={() => closeQueue()}/>}
     {nowPlayingShown && nowPlaying && <NowPlaying song={nowPlaying.song} onOpen={openNowPlaying}/>}
+    {view === 'reader' && <button type="button" className="reader-home-fab" aria-label="Home" onClick={goHome}><span aria-hidden="true">⌂</span></button>}
     <Navigation active={view} navigate={navigate} version={packageInfo.version} onHome={goHomeFromLogo} signedIn={signedIn} onOptions={() => navigate('settings')} onSignOut={signOut}/>
   </main>;
 }
