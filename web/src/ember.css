@@ -3125,3 +3125,69 @@ header.app-header::before {
   font-size: 10px;
   font-weight: 600;
 }
+
+/* Now-playing bar: sits above the mobile bottom nav and beside the desktop sidebar. */
+.now-playing {
+  position: fixed;
+  z-index: 4;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: rgba(20, 22, 28, 0.96);
+  box-shadow: var(--floating-shadow);
+  text-align: start;
+}
+
+.now-playing-glyph {
+  flex: none;
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.now-playing-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.now-playing-text strong,
+.now-playing-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-playing-text strong {
+  font-size: 14px;
+}
+
+.now-playing-text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+main.has-now-playing {
+  padding-bottom: calc(144px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .now-playing {
+    left: calc(var(--sidebar-width) + 24px);
+    right: auto;
+    bottom: 16px;
+    width: min(360px, calc(100vw - var(--sidebar-width) - 48px));
+  }
+
+  main.has-now-playing {
+    padding-bottom: 88px;
+  }
+}
