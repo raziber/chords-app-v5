@@ -4,6 +4,7 @@ import { validAlbumCoverUrl } from './SongCover';
 import { artistCoverSeed, coverInitial, DEFAULT_COVER_SIZE } from './generativeCover';
 import { useGenerativeCover } from './useGenerativeCover';
 import './SongCover.css';
+import { CoverImage } from './CoverImage';
 
 export function ArtistCover({
   artist,
@@ -25,7 +26,7 @@ export function ArtistCover({
     enabled: !showImage,
   });
   const letter = coverInitial(artist) || '♪';
-  const classes = ['artist-cover', className, showImage ? '' : 'cover-generative']
+  const classes = ['artist-cover', className, showImage ? 'cover-image' : 'cover-generative']
     .filter(Boolean)
     .join(' ');
 
@@ -37,16 +38,10 @@ export function ArtistCover({
       aria-hidden="true"
     >
       {showImage ? (
-        <img
-          src={photoUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailedUrl(photoUrl)}
-        />
+        <CoverImage src={photoUrl!} onError={() => setFailedUrl(photoUrl)} />
       ) : (
         <>
-          {dataUrl && <img className="cover-art" src={dataUrl} alt="" decoding="async" />}
+          {dataUrl && <CoverImage className="cover-art" src={dataUrl} loading="eager" />}
           <span className="cover-letter">{letter}</span>
         </>
       )}
