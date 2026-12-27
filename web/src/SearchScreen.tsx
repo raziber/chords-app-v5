@@ -6,7 +6,7 @@ import { CatalogPlaylists } from './CatalogPlaylists';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { displayChordName } from './music';
 import { loadRecommendationPool, peekRecommendationPool, type RecommendationPool } from './recommendationPool';
-import { displayedHomeSuggestions, loadCachedHomeSuggestions, saveCachedHomeSuggestions } from './homeSuggestionsCache';
+import { selectHomeSuggestionSnapshot, loadCachedHomeSuggestions, saveCachedHomeSuggestions, type HomeSuggestionSnapshot } from './homeSuggestionsCache';
 import { buildHomeSuggestions } from './recommendations';
 import { loadSearchHistory, recordSearch, saveSearchHistory } from './searchHistory';
 import { mergeUniqueSongs, normalizedSourceUrl, songIdentity } from './songIdentity';
@@ -92,12 +92,15 @@ export function liveSearchFailureMessage(catalogSucceeded: boolean): string {
   return catalogSucceeded ? 'Ultimate Guitar search is unavailable right now. Try the direct UG link below.' : 'Search is unavailable right now. Try the direct UG link below.';
 }
 
-export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, librarySongs = [], libraryItems = [], history = [], recommendationDiscovery = 50, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; librarySongs?: Song[]; libraryItems?: PlaylistItem[]; history?: Song[]; recommendationDiscovery?: number; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
+export function SearchScreen({ query, onQueryChange, openSong, openArtist, addToQueue, playlists, librarySongs = [], libraryItems = [], history = [], recommendationDiscovery = 50, recommendationsReady = true, homeVisible = true, homeVisit = 0, refreshLibrary, onError, selectedPlaylistId, openPlaylist, closePlaylist }: { query: string; onQueryChange: (value: string) => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; librarySongs?: Song[]; libraryItems?: PlaylistItem[]; history?: Song[]; recommendationDiscovery?: number; recommendationsReady?: boolean; homeVisible?: boolean; homeVisit?: number; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void; selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void }) {
   const [results, setResults] = useState<Song[]>([]);
   const [nextToken, setNextToken] = useState<string>(), [ugHasMore, setUgHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false), [isSearchingLive, setIsSearchingLive] = useState(false), [isLoadingMore, setIsLoadingMore] = useState(false), [error, setError] = useState<string>();
   const [suggestionPool, setSuggestionPool] = useState<RecommendationPool>(peekRecommendationPool);
-  const [cachedSuggestions] = useState(loadCachedHomeSuggestions);
+  const cachedSuggestions = useMemo(() => isDemo ? undefined : loadCachedHomeSuggestions(), [homeVisit]);
+  const [suggestionSnapshot, setSuggestionSnapshot] = useState<HomeSuggestionSnapshot>();
+  const [settledPoolKey, setSettledPoolKey] = useState<string>();
+  const [timedOutVisit, setTimedOutVisit] = useState<number>();
   const requestId = useRef(0), catalogPage = useRef(1), ugPage = useRef(1);
   const requestAbort = useRef<AbortController>(), paginationAbort = useRef<AbortController>();
 
@@ -199,15 +202,21 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
   const hasSelectedPlaylist = Boolean(selectedPlaylistId);
 
   useEffect(() => {
-    if (isDemo || hasQuery || hasSelectedPlaylist || typeof api.catalogPlaylists !== 'function') return;
+    if (isDemo || !recommendationsReady || hasQuery || hasSelectedPlaylist || typeof api.catalogPlaylists !== 'function') return;
     const controller = new AbortController();
     loadRecommendationPool(suggestionSeedsRef.current, controller.signal)
       .then(result => {
-        if (!controller.signal.aborted) setSuggestionPool(result);
+        if (!controller.signal.aborted) { setSuggestionPool(result); setSettledPoolKey(suggestionSeedKey); }
       })
-      .catch(() => undefined);
+      .catch(() => { if (!controller.signal.aborted) setSettledPoolKey(suggestionSeedKey); });
     return () => controller.abort();
-  }, [suggestionSeedKey, hasQuery, hasSelectedPlaylist]);
+  }, [suggestionSeedKey, hasQuery, hasSelectedPlaylist, recommendationsReady]);
+  const activeHome = homeVisible && !hasQuery && !hasSelectedPlaylist;
+  useEffect(() => {
+    if (!activeHome) return;
+    const timer = window.setTimeout(() => setTimedOutVisit(homeVisit), 5000);
+    return () => window.clearTimeout(timer);
+  }, [activeHome, homeVisit]);
 
   const showSongs = showHomeSongSection(query, results.length, isLoading || isSearchingLive, Boolean(error));
   const liveSuggestedSongs = useMemo(
@@ -222,12 +231,19 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
       }),
     [history, librarySongs, playlists, libraryItems, recommendationDiscovery, suggestionPool],
   );
-  // Show the last blended list instantly; fetches refresh the cache for the
-  // next visit instead of swapping the songs already on screen.
-  const suggestedSongs = displayedHomeSuggestions(cachedSuggestions, historySeedKey, liveSuggestedSongs);
+  const poolReady = isDemo || typeof api.catalogPlaylists !== 'function' || settledPoolKey === suggestionSeedKey;
+  const inputsReady = recommendationsReady && poolReady;
+  const ready = inputsReady || timedOutVisit === homeVisit;
+  // Commit the snapshot before painting, including when an explicit navigation
+  // starts a new visit. A hidden or searching home cannot replace its snapshot.
+  const nextSnapshot = activeHome
+    ? selectHomeSuggestionSnapshot(suggestionSnapshot, homeVisit, cachedSuggestions, historySeedKey, liveSuggestedSongs, ready)
+    : suggestionSnapshot;
+  if (nextSnapshot !== suggestionSnapshot) setSuggestionSnapshot(nextSnapshot);
+  const suggestedSongs = nextSnapshot?.visit === homeVisit ? nextSnapshot.songs : [];
   useEffect(() => {
-    if (suggestionPool.songs.length > 0) saveCachedHomeSuggestions(historySeedKey, liveSuggestedSongs);
-  }, [historySeedKey, liveSuggestedSongs, suggestionPool]);
+    if (!isDemo && inputsReady && suggestionPool.songs.length > 0) saveCachedHomeSuggestions(historySeedKey, liveSuggestedSongs);
+  }, [historySeedKey, liveSuggestedSongs, suggestionPool, inputsReady]);
   const topGroup = visibleGroups[0];
   const matchingGroups = visibleGroups.slice(1);
   return <div className="search-screen home-stage stage-shell">
@@ -236,6 +252,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     <div hidden={Boolean(selectedPlaylistId)}>
     {!query.trim() && <div className="page-title home-heading"><h1>Find a song and play.</h1></div>}
     <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" recent />
+    {activeHome && !ready && suggestedSongs.length === 0 && <section className="home-song-list" aria-label="Loading suggestions" aria-busy="true"><div className="section-head"><h2>Suggested</h2><i role="status">Loading…</i></div></section>}
     {!query.trim() && suggestedSongs.length > 0 && <section className="home-song-list" aria-labelledby="suggested-home-title"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><div className="song-list">{suggestedSongs.map(song => <HomeSongRow key={songIdentity(song)} song={song} openSong={item => openSong(item, suggestedSongs, 'Suggested')} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}

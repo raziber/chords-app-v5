@@ -42,11 +42,22 @@ export function saveCachedHomeSuggestions(seedKey: string, songs: Song[], storag
   }
 }
 
-/** Cached list wins only while the seeds it was blended from are unchanged. */
-export function displayedHomeSuggestions(
+export type HomeSuggestionSnapshot = { visit: number; songs: Song[] };
+
+/**
+ * Publish one list per home visit. A matching cache is instant; a cold visit
+ * waits until its inputs settle. Background updates may refresh storage for a
+ * future visit, but cannot replace visible rows.
+ */
+export function selectHomeSuggestionSnapshot(
+  previous: HomeSuggestionSnapshot | undefined,
+  visit: number,
   cached: CachedHomeSuggestions | undefined,
   seedKey: string,
   live: Song[],
-): Song[] {
-  return cached && cached.seedKey === seedKey ? cached.songs : live;
+  ready: boolean,
+): HomeSuggestionSnapshot | undefined {
+  if (previous?.visit === visit) return previous;
+  const songs = cached?.seedKey === seedKey ? cached.songs : ready ? live : [];
+  return songs.length ? { visit, songs } : undefined;
 }

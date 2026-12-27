@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayedHomeSuggestions, loadCachedHomeSuggestions, saveCachedHomeSuggestions } from './homeSuggestionsCache';
+import { selectHomeSuggestionSnapshot, loadCachedHomeSuggestions, saveCachedHomeSuggestions } from './homeSuggestionsCache';
 import type { Song } from './types';
 
 const song = (id: string): Song => ({ id, title: `Song ${id}`, artist: 'Artist' });
@@ -18,15 +18,26 @@ describe('home suggestions cache', () => {
     expect(loadCachedHomeSuggestions(storage)).toEqual({ seedKey: 'h1|h2', songs: [song('h1'), song('r1')] });
   });
 
-  it('keeps showing the cached list while seeds are unchanged, so fetches cannot swap songs', () => {
+  it('keeps the cached list through asynchronous preference, library, and pool changes', () => {
     const cached = { seedKey: 'h1', songs: [song('h1'), song('r1')] };
-    expect(displayedHomeSuggestions(cached, 'h1', [song('h1'), song('h2')]).map(item => item.id)).toEqual(['h1', 'r1']);
+    const first = selectHomeSuggestionSnapshot(undefined, 1, cached, 'h1', [song('h1')], false);
+    expect(first?.songs.map(item => item.id)).toEqual(['h1', 'r1']);
+    expect(selectHomeSuggestionSnapshot(first, 1, cached, 'h9', [song('h9'), song('r2')], true)).toBe(first);
   });
 
-  it('recomputes live when listening history changed the seeds', () => {
-    const cached = { seedKey: 'h1', songs: [song('h1'), song('r1')] };
-    expect(displayedHomeSuggestions(cached, 'h9|h1', [song('h9'), song('h1')]).map(item => item.id)).toEqual(['h9', 'h1']);
-    expect(displayedHomeSuggestions(undefined, 'h1', [song('h1')]).map(item => item.id)).toEqual(['h1']);
+  it('waits for complete inputs on a cold visit, then preserves the first visible list', () => {
+    const stale = { seedKey: 'old', songs: [song('old')] };
+    expect(selectHomeSuggestionSnapshot(undefined, 2, stale, 'h1', [song('h1')], false)).toBeUndefined();
+    expect(selectHomeSuggestionSnapshot(undefined, 2, undefined, 'h1', [song('h1'), song('saved')], false)).toBeUndefined();
+    const first = selectHomeSuggestionSnapshot(undefined, 2, undefined, 'h1', [song('h1'), song('r1')], true);
+    expect(first?.songs.map(item => item.id)).toEqual(['h1', 'r1']);
+    expect(selectHomeSuggestionSnapshot(first, 2, undefined, 'h1', [song('r2')], true)).toBe(first);
+  });
+
+  it('refreshes on a new visit and does not freeze an empty initial list', () => {
+    const previous = { visit: 1, songs: [song('old')] };
+    expect(selectHomeSuggestionSnapshot(previous, 2, undefined, 'h2', [], true)).toBeUndefined();
+    expect(selectHomeSuggestionSnapshot(previous, 2, undefined, 'h2', [song('new')], true)).toEqual({ visit: 2, songs: [song('new')] });
   });
 
   it('ignores corrupt or empty cache entries', () => {
