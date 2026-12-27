@@ -81,9 +81,9 @@ export function ultimateGuitarSearchUrl(query: string): string {
   return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query.trim())}`;
 }
 
-/** The home song list is omitted until a search, a result, or a loading or error state exists. */
-export function showHomeSongSection(query: string, resultCount: number, pending: boolean, failed: boolean): boolean {
-  return Boolean(query.trim() || resultCount || pending || failed);
+/** Search results are never part of the idle Home layout, even during cancellation. */
+export function showHomeSongSection(query: string): boolean {
+  return Boolean(query.trim());
 }
 
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
@@ -140,7 +140,14 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     }
   };
 
-  useEffect(() => { const id = ++requestId.current; requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined; setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false); const timer = window.setTimeout(() => void search(query, id), 280); return () => window.clearTimeout(timer); }, [query]);
+  useEffect(() => {
+    const id = ++requestId.current;
+    requestAbort.current?.abort(); paginationAbort.current?.abort(); paginationAbort.current = undefined;
+    setIsSearchingLive(false); setIsLoadingMore(false); setNextToken(undefined); setUgHasMore(false);
+    if (!query.trim()) { setResults([]); setIsLoading(false); setError(undefined); return; }
+    const timer = window.setTimeout(() => void search(query, id), 280);
+    return () => window.clearTimeout(timer);
+  }, [query]);
   useEffect(() => () => { requestAbort.current?.abort(); paginationAbort.current?.abort(); }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -219,7 +226,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     return () => window.clearTimeout(timer);
   }, [activeHome, homeVisit]);
 
-  const showSongs = showHomeSongSection(query, results.length, isLoading || isSearchingLive, Boolean(error));
+  const showSongs = showHomeSongSection(query);
   const liveSuggestedSongs = useMemo(
     () =>
       buildHomeSuggestions({
@@ -268,7 +275,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
         })}
       </div>
     </section>}
-    {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
+    {showSongs && <><div className="section-head"><h2>Results</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}
     {artists.length > 0 && <section className="artist-results" aria-labelledby="artist-results-title"><h3 id="artist-results-title">Artists</h3><div>{artists.map(artist => <button type="button" className="artist-result-card" key={artist} onClick={() => openArtist(artist)}><ArtistCover artist={artist} className="artist-result-avatar" /><strong>{artist}</strong><small>View artist</small></button>)}</div></section>}
     {songList.controls}
