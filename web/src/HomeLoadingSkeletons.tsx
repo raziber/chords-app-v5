@@ -1,31 +1,60 @@
+import { useState } from 'react';
 import './home-loading-skeletons.css';
 
 export function showHomeLoadingSkeletons(loading: boolean, contentCount: number, hasError = false): boolean {
   return loading && contentCount === 0 && !hasError;
 }
 
-/** Keep the same grid, row and card boxes as the real Home sections. */
-export function SuggestedSkeletons({ count = 8 }: { count?: number }) {
-  return <div className="song-list home-loading-skeleton" aria-hidden="true">
-    {Array.from({ length: count }, (_, index) => <div className="library-song song-swipe-row" key={index}>
-      <div className="song-card interactive-song-card">
-        <span className="cover skeleton-fill" />
-        <div className="song-card-info">
-          <div className="song-card-title-wrap"><span className="skeleton-line skeleton-title" /></div>
-          <div className="song-card-meta"><span className="skeleton-line skeleton-artist" /></div>
-        </div>
+export type HomeLayoutReservation = { visit: number; count: number };
+
+/** A cold loading visit keeps its original slot count until it ends.
+ * A confirmed empty/error result does not retain empty space. */
+export function nextHomeLayoutReservation(previous: HomeLayoutReservation, visit: number, loading: boolean, placeholderCount: number, contentCount: number, failed = false): HomeLayoutReservation {
+  const priorCount = previous.visit === visit ? previous.count : 0;
+  const count = failed || (!loading && contentCount === 0) ? 0 : loading ? Math.max(priorCount, placeholderCount) : priorCount;
+  return previous.visit === visit && previous.count === count ? previous : { visit, count };
+}
+
+export function useHomeLayoutReservation(visit: number, loading: boolean, placeholderCount: number, contentCount: number, failed = false): number {
+  const [reservation, setReservation] = useState<HomeLayoutReservation>({ visit, count: 0 });
+  // Render-phase reconciliation: the loading and loaded grids never paint an
+  // intermediate frame with a smaller slot count.
+  const next = nextHomeLayoutReservation(reservation, visit, loading, placeholderCount, contentCount, failed);
+  if (next !== reservation) setReservation(next);
+  return failed || (!loading && contentCount === 0) ? contentCount : Math.max(contentCount, next.count);
+}
+
+export function SuggestedSkeletonRow() {
+  return <div className="song-swipe-row home-loading-skeleton" aria-hidden="true">
+    <div className="library-song song-swipe-content">
+    <div className="song-card interactive-song-card">
+      <span className="cover skeleton-fill" />
+      <div className="song-card-info">
+        <div className="song-card-title-wrap"><span className="skeleton-line skeleton-title" /></div>
+        <div className="song-card-meta"><span className="skeleton-line skeleton-artist" /></div>
       </div>
-    </div>)}
+    </div>
+    </div>
   </div>;
 }
 
+export function CatalogPlaylistSkeletonCard() {
+  return <div className="catalog-playlist-card home-loading-skeleton" aria-hidden="true">
+    <div className="playlist-cover playlist-cover-large skeleton-fill" />
+    <strong><span className="skeleton-line skeleton-title" /></strong>
+    <small><span className="skeleton-line skeleton-caption" /></small>
+  </div>;
+}
+
+/** Backward-compatible standalone render helpers, useful for testing the row geometry. */
+export function SuggestedSkeletons({ count = 8 }: { count?: number }) {
+  return <div className="song-list home-loading-skeleton" aria-hidden="true">
+    {Array.from({ length: count }, (_, index) => <SuggestedSkeletonRow key={index} />)}
+  </div>;
+}
 export function CatalogPlaylistSkeletons({ count }: { count: number }) {
   return <div className="catalog-playlist-grid home-loading-skeleton" aria-hidden="true">
-    {Array.from({ length: count }, (_, index) => <div className="catalog-playlist-card" key={index}>
-      <div className="playlist-cover playlist-cover-large skeleton-fill" />
-      <strong><span className="skeleton-line skeleton-title" /></strong>
-      <small><span className="skeleton-line skeleton-caption" /></small>
-    </div>)}
+    {Array.from({ length: count }, (_, index) => <CatalogPlaylistSkeletonCard key={index} />)}
   </div>;
 }
 

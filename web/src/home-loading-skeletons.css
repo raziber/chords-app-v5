@@ -1,4 +1,63 @@
-/* The skeletons reuse the real layout classes rather than approximate grids. */
+/* Both loading and real content occupy the same responsive Home grid slots.
+   Fixed row/text geometry avoids reflow when fonts, covers or results arrive. */
+.home-song-list .home-song-slot {
+  min-width: 0;
+  block-size: 65px;
+}
+.home-song-list .home-song-slot > .song-swipe-row,
+.home-song-list .home-song-slot .library-song {
+  box-sizing: border-box;
+  block-size: 65px;
+}
+.home-song-list .home-song-slot .song-card {
+  box-sizing: border-box;
+  block-size: 64px;
+  min-block-size: 64px;
+}
+.home-song-list .home-song-slot .song-card-info {
+  display: grid;
+  grid-template-rows: 22px 20px;
+  gap: 2px;
+  align-content: center;
+}
+.home-song-list .home-song-slot .song-card-title-wrap,
+.home-song-list .home-song-slot .song-card-meta {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  min-width: 0;
+}
+.catalog-playlists .home-playlist-slot {
+  display: grid;
+  min-width: 0;
+}
+.catalog-playlists .home-playlist-slot > .catalog-playlist-card {
+  display: grid;
+  grid-template-rows: auto 38px 20px;
+  align-content: start;
+  box-sizing: border-box;
+  width: 100%;
+}
+.catalog-playlists .home-playlist-slot .playlist-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.catalog-playlists .home-playlist-slot .catalog-playlist-card > strong {
+  block-size: 38px;
+  min-block-size: 38px;
+  line-height: 19px;
+}
+.catalog-playlists .home-playlist-slot .catalog-playlist-card > small {
+  block-size: 20px;
+  min-block-size: 20px;
+  line-height: 20px;
+}
+/* A few unfilled slots on a cold visit retain geometry, never clickable. */
+.home-layout-spacer {
+  visibility: hidden;
+  pointer-events: none;
+}
 .home-loading-skeleton {
   pointer-events: none;
 }
@@ -6,39 +65,22 @@
 .home-loading-skeleton .skeleton-line {
   background: color-mix(in srgb, var(--muted, #8c919a) 17%, transparent);
 }
-.home-loading-skeleton .skeleton-fill,
-.home-loading-skeleton .skeleton-line {
-  animation: home-skeleton-pulse 1.6s ease-in-out infinite alternate;
-}
 .home-loading-skeleton .skeleton-line {
   display: block;
-  height: .72em;
+  height: 11px;
   border-radius: 4px;
 }
-.home-loading-skeleton .song-card-title-wrap {
-  padding-top: .2em;
-  padding-bottom: .2em;
-}
-.home-loading-skeleton .song-card-meta {
-  width: 100%;
-  padding-top: .17em;
-  padding-bottom: .17em;
-}
 .home-loading-skeleton .skeleton-title { width: min(68%, 220px); }
-.home-loading-skeleton .skeleton-artist { width: min(40%, 132px); }
-.catalog-playlists .catalog-playlist-card > strong {
-  /* Reserve the same two-line title area for every real and loading card. */
-  min-height: 2.5em;
-}
-.catalog-playlists .catalog-playlist-card > small { min-height: 1.25em; }
-.home-loading-skeleton .catalog-playlist-card > strong,
-.home-loading-skeleton .catalog-playlist-card > small {
+.home-loading-skeleton .skeleton-artist { width: min(40%, 132px); height: 10px; }
+.home-loading-skeleton .song-card-meta { width: 100%; }
+.home-loading-skeleton.catalog-playlist-card > strong,
+.home-loading-skeleton.catalog-playlist-card > small {
   display: flex;
   align-items: center;
 }
-.home-loading-skeleton .catalog-playlist-card .skeleton-title { width: 82%; }
-.home-loading-skeleton .catalog-playlist-card .skeleton-caption { width: 60%; }
-.home-loading-skeleton .catalog-playlist-card .skeleton-fill {
+.home-loading-skeleton.catalog-playlist-card .skeleton-title { width: 82%; }
+.home-loading-skeleton.catalog-playlist-card .skeleton-caption { width: 60%; }
+.home-loading-skeleton.catalog-playlist-card .skeleton-fill {
   background: color-mix(in srgb, var(--muted, #8c919a) 17%, transparent);
 }
 .home-loading-status {
@@ -49,11 +91,5 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@keyframes home-skeleton-pulse {
-  from { opacity: .55; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-loading-skeleton .skeleton-fill,
-  .home-loading-skeleton .skeleton-line { animation: none; }
-}
+/* Browser scroll anchoring should not choose a placeholder that disappears. */
+.home-loading-skeleton, .home-layout-spacer { overflow-anchor: none; }
