@@ -1,0 +1,29 @@
+name: AWS development preview authentication
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  read-dev:
+    if: github.ref == 'refs/heads/main' && github.actor == 'raziber'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: chords-dev-preview
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          role-duration-seconds: 900
+          role-session-name: chords-dev-preview
+      - name: Verify read-only development stack access
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws cloudformation describe-stacks --stack-name chords-app-dev --region eu-north-1 --query 'Stacks[0].StackStatus' --output text --no-cli-pager >/dev/null
