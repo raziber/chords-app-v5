@@ -146,8 +146,10 @@ describe('RTL song page markup', () => {
 
 describe('RTL song page CSS and fonts', () => {
   it('loads Assistant weights 400-700 for Hebrew headings, hero, and bold RTL chords', () => {
-    expect(indexHtml).toContain('Assistant:wght@400;500;600;700');
-    expect(hebrewFontCss).toContain('Assistant:wght@400;500;600;700');
+    expect(indexHtml).toContain('assistant-hebrew-wght-normal.woff2');
+    expect(hebrewFontCss).not.toContain('family=Assistant');
+    const uiFonts = readFileSync(new URL('../../public/ui-fonts-v1/ui-fonts.css', import.meta.url), 'utf8');
+    expect(uiFonts).toMatch(/font-family: 'Assistant';[^}]*font-weight: 400 700;[^}]*assistant-hebrew-wght-normal\.woff2/s);
     expect(emberCss).toMatch(/--font-ui:\s*Inter,\s*"Assistant"/);
   });
 

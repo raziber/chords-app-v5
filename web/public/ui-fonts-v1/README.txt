@@ -1,0 +1,1 @@
+Open Font License variable WOFF2 fonts from Fontsource: @fontsource-variable/inter 6.0.1, assistant 6.0.0, jetbrains-mono 6.0.1. Original licenses included. CSS preserves existing family names and 400-700 range.

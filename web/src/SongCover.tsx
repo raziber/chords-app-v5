@@ -8,6 +8,7 @@ import {
 } from './generativeCover';
 import { useGenerativeCover } from './useGenerativeCover';
 import './SongCover.css';
+import { CoverImage } from './CoverImage';
 
 export function validAlbumCoverUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -52,21 +53,15 @@ export function SongCover({
   return (
     <div
       ref={ref}
-      className={`cover${showImage ? '' : ' cover-placeholder cover-generative'}`}
+      className={`cover${showImage ? ' cover-image' : ' cover-placeholder cover-generative'}`}
       style={showImage ? undefined : { background: fallbackGradient }}
       aria-hidden="true"
     >
       {showImage ? (
-        <img
-          src={coverUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailedUrl(coverUrl)}
-        />
+        <CoverImage src={coverUrl!} onError={() => setFailedUrl(coverUrl)} />
       ) : (
         <>
-          {dataUrl && <img className="cover-art" src={dataUrl} alt="" decoding="async" />}
+          {dataUrl && <CoverImage className="cover-art" src={dataUrl} loading="eager" />}
           {letter && <span className="cover-letter">{letter}</span>}
         </>
       )}

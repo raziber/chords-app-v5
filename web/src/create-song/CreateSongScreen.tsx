@@ -185,16 +185,6 @@ export function CreateSongScreen({
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
-
   // Debounce live preview updates while typing so longer charts stay responsive.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedDraft(draft), 160);

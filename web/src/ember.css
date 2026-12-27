@@ -43,6 +43,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* A slow startup keeps one typography stack for the entire navigation. */
+:root.ui-fonts-fallback {
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
+}
+.ui-fonts-fallback .song-card.interactive-song-card {
+  font-family: var(--font-ui);
+}
+
 html {
   scrollbar-gutter: stable;
 }
@@ -3124,4 +3133,94 @@ header.app-header::before {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
+}
+
+/* Now-playing bar: sits above the mobile bottom nav and beside the desktop sidebar. */
+.now-playing {
+  position: fixed;
+  z-index: 4;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: rgba(20, 22, 28, 0.96);
+  box-shadow: var(--floating-shadow);
+  text-align: start;
+}
+
+.now-playing-glyph {
+  flex: none;
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.now-playing-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.now-playing-text strong,
+.now-playing-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-playing-text strong {
+  font-size: 14px;
+}
+
+.now-playing-text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+main.has-now-playing {
+  padding-bottom: calc(144px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .now-playing {
+    left: calc(var(--sidebar-width) + 24px);
+    right: auto;
+    bottom: 16px;
+    width: min(360px, calc(100vw - var(--sidebar-width) - 48px));
+  }
+
+  main.has-now-playing {
+    padding-bottom: 88px;
+  }
+}
+
+.reader-home-fab {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .reader-home-fab {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    right: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 30;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 50%;
+    background: rgba(20, 22, 28, 0.92);
+    box-shadow: var(--floating-shadow);
+    color: var(--ink-bright);
+    font-size: 20px;
+  }
 }
