@@ -16,7 +16,23 @@ function sessionManager(): UserManager {
     scope: 'openid email profile',
     userStore: new WebStorageStateStore({ store: window.localStorage }),
     automaticSilentRenew: false,
+    loadUserInfo: true,
   });
+}
+
+/** Loads Google profile fields Cognito keeps off the ID token. Uses the access token only for this read. */
+export async function loadAccountClaims(): Promise<Record<string, unknown> | undefined> {
+  if (!issuer) return undefined;
+  const user = await sessionManager().getUser();
+  if (!user?.access_token) return undefined;
+  const discovery = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`);
+  if (!discovery.ok) return undefined;
+  const endpoint = (await discovery.json() as { userinfo_endpoint?: unknown }).userinfo_endpoint;
+  if (typeof endpoint !== 'string' || !endpoint.startsWith('https://')) return undefined;
+  const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${user.access_token}` } });
+  if (!response.ok) return undefined;
+  const claims = await response.json() as unknown;
+  return claims && typeof claims === 'object' && !Array.isArray(claims) ? claims as Record<string, unknown> : undefined;
 }
 
 const tokenSkewMs = 30_000;

@@ -1,13 +1,25 @@
-/** Signed-in account row. The photo and name come from the Google sign-in token. */
+/** Signed-in account row. The photo and name come from Google, through Cognito user info when the ID token omits them. */
 import { useEffect, useRef, useState } from 'react';
 import { getToken } from './api';
-import { accountIdentity, accountInitial } from './accountIdentity';
+import { accountIdentity, accountInitial, type AccountIdentity } from './accountIdentity';
+import { cognitoEnabled, loadAccountClaims } from './cognitoSession';
 
 export function AccountMenu({ signedIn, onOptions, onSignOut }: { signedIn: boolean; onOptions: () => void; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const [pictureFailed, setPictureFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const identity = accountIdentity(signedIn ? getToken() : '');
+  const [identity, setIdentity] = useState<AccountIdentity>(() => signedIn ? accountIdentity(getToken()) : {});
+  useEffect(() => {
+    if (!signedIn) { setIdentity({}); return; }
+    const token = getToken();
+    setIdentity(accountIdentity(token));
+    if (!cognitoEnabled) return;
+    let cancelled = false;
+    void loadAccountClaims().then(claims => {
+      if (!cancelled && claims) setIdentity(accountIdentity(token, claims));
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [signedIn]);
   const initial = accountInitial(identity);
   const label = identity.name || identity.email;
   const showPhoto = Boolean(identity.picture) && !pictureFailed;
