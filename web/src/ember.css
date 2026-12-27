@@ -43,6 +43,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* A slow startup keeps one typography stack for the entire navigation. */
+:root.ui-fonts-fallback {
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
+}
+.ui-fonts-fallback .song-card.interactive-song-card {
+  font-family: var(--font-ui);
+}
+
 html {
   scrollbar-gutter: stable;
 }

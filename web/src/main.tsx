@@ -42,6 +42,7 @@ import './reader-settings.css';
 import './history.css';
 import './recommendation.css';
 import './ember.css';
+import { prepareStartupFonts } from './startupFonts';
 
 type Library = { playlists: Playlist[]; items: PlaylistItem[]; songs: Song[]; artists?: SavedArtist[] };
 type ReaderDraftMode = 'preview' | 'draft';
@@ -567,4 +568,7 @@ function AuthGate({ configured, ready, error }: { configured: boolean; ready: bo
 function accountFonts(fonts: FontPreferences) { return { hebrew: fonts.hebrew, latin: fonts.latin, headingHebrew: fonts.heading.hebrew, headingLatin: fonts.heading.latin }; }
 function Navigation({ active, navigate, version, onHome, signedIn, onOptions, onSignOut }: { active: View; navigate: (view: View) => void; version: string; onHome: () => void; signedIn: boolean; onOptions: () => void; onSignOut: () => void }) { return <nav className="nav"><button type="button" className="nav-brand" aria-label="Chords home" onClick={onHome}><span className="brand-icon" aria-hidden="true" />chords<small className="app-version" aria-label={`Version ${version}`}>v{version}</small></button>{([['home',<SearchIcon />,'Home'],['library','♫','Library'],['create',<CreateIcon />,'Create'],['tuner',null,'Tuner']] as const).map(([view, icon, label]) => <button key={view} className={`${view === 'create' ? 'nav-item-create ' : ''}${active === view ? 'active' : ''}`.trim()} onClick={() => navigate(view)}><b>{view === 'tuner' ? <TuningForkIcon /> : icon}</b><span>{label}</span></button>)}<AccountMenu signedIn={signedIn} onOptions={onOptions} onSignOut={onSignOut}/></nav>; }
 if (import.meta.env.PROD && 'serviceWorker' in navigator) window.addEventListener('load', () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`));
-createRoot(document.getElementById('root')!).render(<App/>);
+void prepareStartupFonts(document.fonts).then(ready => {
+  document.documentElement.classList.toggle('ui-fonts-fallback', !ready);
+  createRoot(document.getElementById('root')!).render(<App/>);
+});
