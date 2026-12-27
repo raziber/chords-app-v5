@@ -2,6 +2,7 @@ import { BackButton, ErrorMessage } from './SharedUI';
 import { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from './api';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
+import { CatalogPlaylistSkeletons, readCatalogPlaceholderCount, saveCatalogPlaceholderCount, showHomeLoadingSkeletons } from './HomeLoadingSkeletons';
 import { PlaylistCover } from './PlaylistCover';
 import { duplicatePlaylist as createPlaylistCopy } from './playlistMutations';
 import { SongActionsMenu } from './SongActionsMenu';
@@ -14,6 +15,9 @@ import './playlist-bulk.css';
 
 export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlaylist, openSong, openArtist, addToQueue, playlists: libraryPlaylists, refreshLibrary, onError }: { selectedPlaylistId?: string; openPlaylist: (id: string) => void; closePlaylist: () => void; openSong: (song: Song, fallback?: Song[], source?: string) => void; openArtist: (artist: string) => void; addToQueue: (song: Song) => void; playlists: Playlist[]; refreshLibrary: () => void | Promise<void>; onError: (message: string) => void }) {
   const [playlists, setPlaylists] = useState<CatalogPlaylist[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(!isDemo);
+  const [catalogError, setCatalogError] = useState<string>();
+  const [placeholderCount, setPlaceholderCount] = useState(() => readCatalogPlaceholderCount());
   const [selected, setSelected] = useState<{ playlist: CatalogPlaylist; songs: Song[]; next_token?: string }>();
   const [loading, setLoading] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -24,10 +28,18 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   useEffect(() => {
     if (isDemo || selectedPlaylistId) return;
     let active = true;
-    setLoading(true);
-    api.catalogPlaylists().then(result => { if (active) setPlaylists(result.playlists); })
-      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load curated playlists.'); })
-      .finally(() => { if (active) setLoading(false); });
+    setCatalogLoading(true); setCatalogError(undefined);
+    api.catalogPlaylists().then(result => {
+      if (!active) return;
+      setPlaylists(result.playlists);
+      setPlaceholderCount(result.playlists.length);
+      saveCatalogPlaceholderCount(result.playlists.length);
+      setCatalogLoading(false);
+    }).catch(cause => {
+      if (!active) return;
+      setCatalogError(cause instanceof Error ? cause.message : 'Could not load curated playlists.');
+      setCatalogLoading(false);
+    });
     return () => { active = false; };
   }, [selectedPlaylistId]);
 
@@ -117,9 +129,12 @@ export function CatalogPlaylists({ selectedPlaylistId, openPlaylist, closePlayli
   }
 
   if (isDemo) return null;
-  return <section className="catalog-playlists" aria-labelledby="curated-playlists-title">
-    <div className="section-head"><h2 id="curated-playlists-title">Playlists</h2>{loading && <i role="status">Loading…</i>}</div>
-    {error && <ErrorMessage message={error} />}
-    <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><PlaylistCover playlist={{ ...playlist, kind: 'user' }} songs={playlist.preview_songs ?? []} size="large"/><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>
+  const showSkeletons = showHomeLoadingSkeletons(catalogLoading, playlists.length, Boolean(catalogError));
+  return <section className="catalog-playlists" aria-labelledby="curated-playlists-title" aria-busy={catalogLoading || undefined}>
+    <div className="section-head"><h2 id="curated-playlists-title">Playlists</h2></div>
+    {catalogError && <ErrorMessage message={catalogError} />}
+    {showSkeletons && <><span className="home-loading-status" role="status">Loading playlists…</span><CatalogPlaylistSkeletons count={placeholderCount} /></>}
+    {!showSkeletons && <div className="catalog-playlist-grid">{playlists.map(playlist => <button type="button" className="catalog-playlist-card" key={playlist.id} onClick={() => openPlaylist(playlist.id)}><PlaylistCover playlist={{ ...playlist, kind: 'user' }} songs={playlist.preview_songs ?? []} size="large"/><strong>{playlist.name}</strong><small>Curated playlist</small></button>)}</div>}
+    {!catalogLoading && !catalogError && playlists.length === 0 && <div className="empty">No curated playlists are available yet.</div>}
   </section>;
 }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, isDemo } from './api';
 import { ArtistCover } from './ArtistCover';
 import { CatalogPlaylists } from './CatalogPlaylists';
+import { showHomeLoadingSkeletons, SuggestedSkeletons } from './HomeLoadingSkeletons';
 import { InfiniteScrollTrigger } from './InfiniteScrollTrigger';
 import { displayChordName } from './music';
 import { loadRecommendationPool, peekRecommendationPool, type RecommendationPool } from './recommendationPool';
@@ -252,7 +253,7 @@ export function SearchScreen({ query, onQueryChange, openSong, openArtist, addTo
     <div hidden={Boolean(selectedPlaylistId)}>
     {!query.trim() && <div className="page-title home-heading"><h1>Find a song and play.</h1></div>}
     <SearchField className="search mobile-song-search" id="song-search" label="Search songs" placeholder="Song, artist, or band" value={query} onChange={changeQuery} clearLabel="Clear search" recent />
-    {activeHome && !ready && suggestedSongs.length === 0 && <section className="home-song-list" aria-label="Loading suggestions" aria-busy="true"><div className="section-head"><h2>Suggested</h2><i role="status">Loading…</i></div></section>}
+    {activeHome && showHomeLoadingSkeletons(!ready, suggestedSongs.length) && <section className="home-song-list" aria-labelledby="suggested-home-title" aria-busy="true"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><span className="home-loading-status" role="status">Loading suggestions…</span><SuggestedSkeletons /></section>}
     {!query.trim() && suggestedSongs.length > 0 && <section className="home-song-list" aria-labelledby="suggested-home-title"><div className="section-head"><h2 id="suggested-home-title">Suggested</h2></div><div className="song-list">{suggestedSongs.map(song => <HomeSongRow key={songIdentity(song)} song={song} openSong={item => openSong(item, suggestedSongs, 'Suggested')} openArtist={openArtist} addToQueue={addToQueue} playlists={playlists} refreshLibrary={refreshLibrary} onError={onError} />)}</div></section>}
     {showSongs && <><div className="section-head"><h2>{query ? 'Results' : 'Start playing'}</h2>{(isLoading || isSearchingLive) && <i role="status">{isLoading ? 'Loading…' : 'Searching more…'}</i>}</div>
     {error && <ErrorMessage message={error} onRetry={() => void search(query)} />}

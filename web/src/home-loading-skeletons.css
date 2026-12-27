@@ -1,0 +1,59 @@
+/* The skeletons reuse the real layout classes rather than approximate grids. */
+.home-loading-skeleton {
+  pointer-events: none;
+}
+.home-loading-skeleton .skeleton-fill,
+.home-loading-skeleton .skeleton-line {
+  background: color-mix(in srgb, var(--muted, #8c919a) 17%, transparent);
+}
+.home-loading-skeleton .skeleton-fill,
+.home-loading-skeleton .skeleton-line {
+  animation: home-skeleton-pulse 1.6s ease-in-out infinite alternate;
+}
+.home-loading-skeleton .skeleton-line {
+  display: block;
+  height: .72em;
+  border-radius: 4px;
+}
+.home-loading-skeleton .song-card-title-wrap {
+  padding-top: .2em;
+  padding-bottom: .2em;
+}
+.home-loading-skeleton .song-card-meta {
+  width: 100%;
+  padding-top: .17em;
+  padding-bottom: .17em;
+}
+.home-loading-skeleton .skeleton-title { width: min(68%, 220px); }
+.home-loading-skeleton .skeleton-artist { width: min(40%, 132px); }
+.catalog-playlists .catalog-playlist-card > strong {
+  /* Reserve the same two-line title area for every real and loading card. */
+  min-height: 2.5em;
+}
+.catalog-playlists .catalog-playlist-card > small { min-height: 1.25em; }
+.home-loading-skeleton .catalog-playlist-card > strong,
+.home-loading-skeleton .catalog-playlist-card > small {
+  display: flex;
+  align-items: center;
+}
+.home-loading-skeleton .catalog-playlist-card .skeleton-title { width: 82%; }
+.home-loading-skeleton .catalog-playlist-card .skeleton-caption { width: 60%; }
+.home-loading-skeleton .catalog-playlist-card .skeleton-fill {
+  background: color-mix(in srgb, var(--muted, #8c919a) 17%, transparent);
+}
+.home-loading-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes home-skeleton-pulse {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-loading-skeleton .skeleton-fill,
+  .home-loading-skeleton .skeleton-line { animation: none; }
+}
