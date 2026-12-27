@@ -107,13 +107,10 @@ describe('liveSearchProvider', () => {
 });
 
 describe('home song section', () => {
-  it('stays hidden until there is a search, a song, or a status to show', () => {
-    expect(showHomeSongSection('', 0, false, false)).toBe(false);
-    expect(showHomeSongSection('  ', 0, false, false)).toBe(false);
-    expect(showHomeSongSection('lucky', 0, false, false)).toBe(true);
-    expect(showHomeSongSection('', 3, false, false)).toBe(true);
-    expect(showHomeSongSection('', 0, true, false)).toBe(true);
-    expect(showHomeSongSection('', 0, false, true)).toBe(true);
+  it('shows Results only for a nonempty search, not idle Home', () => {
+    expect(showHomeSongSection('')).toBe(false);
+    expect(showHomeSongSection('  ')).toBe(false);
+    expect(showHomeSongSection('lucky')).toBe(true);
   });
 });
 

@@ -1,3 +1,8 @@
+/* Real artwork must never reveal the global accent gradient before decoding. */
+.cover.cover-image,
+.artist-cover.cover-image {
+  background: var(--surface, #14171f);
+}
 .cover {
   position: relative;
   flex: 0 0 42px;
